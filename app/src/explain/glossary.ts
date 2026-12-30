@@ -1,3 +1,5 @@
+import type { Lang } from "../i18n/lang";
+
 type Entry = { text: string; reading: string | null; meaning: string };
 
 /** 表記・読み・意味。表記は docs/japanese-style.md 2장을 따른다. 가나로만 쓰는 용어는 읽기가 null이다 */
@@ -55,3 +57,60 @@ export const GLOSSARY = {
 } as const satisfies Record<string, Entry>;
 
 export type TermId = keyof typeof GLOSSARY;
+
+/** 표기와 뜻은 docs/korean-style.md 2장을 따른다. 한국어에는 읽기를 붙이지 않는다 */
+const GLOSSARY_KO: Record<TermId, Entry & { reading: null }> = {
+  toitsu: { text: "또이츠", reading: null, meaning: "같은 패 2장" },
+  jantou: { text: "머리", reading: null, meaning: "화료형에 꼭 필요한 같은 패 2장" },
+  shuntsu: { text: "슌쯔", reading: null, meaning: "같은 종류로 이어진 숫자 3장" },
+  kootsu: { text: "커쯔", reading: null, meaning: "같은 패 3장" },
+  mentsu: { text: "몸통", reading: null, meaning: "슌쯔나 커쯔처럼 3장으로 된 한 묶음" },
+  taatsu: { text: "타쯔", reading: null, meaning: "한 장만 더 있으면 몸통이 되는 2장" },
+  ryanmen: { text: "양면", reading: null, meaning: "이어진 2장으로 양쪽 끝의 패를 기다리는 모양" },
+  kanchan: { text: "간짱", reading: null, meaning: "가운데 한 종류를 기다리는 모양" },
+  penchan: { text: "변짱", reading: null, meaning: "12로 3을, 89로 7을 기다리는 모양" },
+  shanpon: { text: "샤보", reading: null, meaning: "또이츠 두 개 중 하나가 커쯔가 되기를 기다리는 모양" },
+  tanki: { text: "단기", reading: null, meaning: "머리의 나머지 한 장을 기다리는 모양" },
+  koritsuhai: { text: "고립패", reading: null, meaning: "다른 패와 이어지지 않은 패" },
+  tenpai: { text: "텐파이", reading: null, meaning: "한 장만 더 있으면 화료하는 상태" },
+  iishanten: { text: "이샹텐", reading: null, meaning: "한 장만 더 있으면 텐파이가 되는 상태" },
+  ryanshanten: { text: "량샹텐", reading: null, meaning: "텐파이까지 2장 남은 상태" },
+  sanshanten: { text: "산샹텐", reading: null, meaning: "텐파이까지 3장 남은 상태" },
+  ukeire: { text: "유효패", reading: null, meaning: "뽑으면 손이 나아가는 패" },
+  genbutsu: { text: "현물", reading: null, meaning: "리치한 사람이 버린 패와, 리치 뒤에 통과된 패" },
+  suji: {
+    text: "스지", reading: null,
+    meaning: "세 칸 떨어져 양면 대기의 양 끝이 되는 패의 관계. 한쪽이 통과됐으면 다른 쪽도 양면 대기에는 쏘이지 않는다",
+  },
+  katasuji: { text: "한쪽 스지", reading: null, meaning: "4~6에서 한쪽 양면 대기만 사라진 상태" },
+  musuji: { text: "무스지", reading: null, meaning: "현물도 스지도 아닌 수패" },
+  kabe: { text: "벽", reading: null, meaning: "4장이 다 보여서 그 패를 쓰는 모양이 없는 것" },
+  anzenpai: { text: "안전패", reading: null, meaning: "쏘일 걱정이 없는 패" },
+  houjuu: { text: "방총", reading: null, meaning: "내가 버린 패로 론당하는 것" },
+  ori: { text: "내리기", reading: null, meaning: "화료보다 방총을 피하는 것을 앞세우기" },
+  oshi: { text: "밀기", reading: null, meaning: "위험을 알고도 손을 나아가게 하기" },
+  mawashi: { text: "돌려치기", reading: null, meaning: "위험한 패를 피하면서 텐파이나 화료를 노리기" },
+  oshihiki: { text: "공수 판단", reading: null, meaning: "밀지 내릴지의 판단" },
+  furiten: { text: "후리텐", reading: null, meaning: "내가 버린 패 등이 대기에 있어서 론할 수 없는 상태" },
+  dama: { text: "다마텐", reading: null, meaning: "텐파이인데 리치하지 않는 것" },
+  daten: { text: "타점", reading: null, meaning: "화료했을 때의 점수" },
+  chokugeki: { text: "직격", reading: null, meaning: "노린 사람에게서 론하는 것" },
+  menzen: { text: "멘젠", reading: null, meaning: "울지 않은 상태" },
+  yaku: { text: "역", reading: null, meaning: "화료하려면 하나는 있어야 하는 손의 조건" },
+  yakuman: { text: "역만", reading: null, meaning: "아주 어려운 역. 판이나 부와 상관없이 가장 높은 점수가 된다" },
+  mangan: { text: "만관", reading: null, meaning: "5판 등으로 닿는 점수. 친은 12000점, 나머지는 8000점" },
+  sanshokuDoujun: { text: "삼색동순", reading: null, meaning: "만, 통, 삭에서 같은 숫자의 슌쯔를 모으는 역" },
+  sanshokuDoukou: { text: "삼색동각", reading: null, meaning: "만, 통, 삭에서 같은 숫자의 커쯔를 모으는 역" },
+  shousangen: { text: "소삼원", reading: null, meaning: "백, 발, 중 가운데 둘은 커쯔, 나머지 하나는 머리로 만드는 역" },
+  haitei: { text: "해저로월", reading: null, meaning: "마지막 쯔모패로 화료하면 붙는 역" },
+  jihai: { text: "자패", reading: null, meaning: "동, 남, 서, 북, 백, 발, 중" },
+  tacha: { text: "다른 사람", reading: null, meaning: "나를 뺀 세 명" },
+  top: { text: "1위", reading: null, meaning: "점수가 가장 높은 등수" },
+  oya: { text: "친", reading: null, meaning: "동가인 사람. 화료 점수가 1.5배가 된다" },
+  nancha: { text: "남가", reading: null, meaning: "이번 국의 자풍이 남인 사람" },
+  shaacha: { text: "서가", reading: null, meaning: "이번 국의 자풍이 서인 사람" },
+  peecha: { text: "북가", reading: null, meaning: "이번 국의 자풍이 북인 사람" },
+};
+
+const GLOSSARIES: Record<Lang, Record<TermId, Entry>> = { ja: GLOSSARY, ko: GLOSSARY_KO };
+export const glossaryOf = (lang: Lang): Record<TermId, Entry> => GLOSSARIES[lang];

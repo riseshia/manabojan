@@ -44,7 +44,7 @@ describe("후리가나", () => {
 
   test("번역투와 쓰지 않기로 한 표기가 없다", () => {
     const banned = /リャンリャン|和了|聴|筋|維持|明確|おすすめ|undefined|NaN|null/;
-    expect(inlines.map(plainText).filter((text) => banned.test(text))).toEqual([]);
+    expect(inlines.map((each) => plainText(each)).filter((text) => banned.test(text))).toEqual([]);
   });
 
   test("여러 장짜리 모양에는 읽기를 붙이지 않는다", () => {

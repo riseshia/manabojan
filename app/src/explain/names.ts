@@ -1,19 +1,32 @@
 import type { PlayerIndex, TileFace, YakuId } from "@contract";
 import type { Candidate, Place, WaitShape } from "../advisor/types";
+import { DEFAULT_LANG, type Lang } from "../i18n/lang";
 import { type TermId } from "./glossary";
 import { join, line, num, term, tile, tiles } from "./inline";
 import type { Inline } from "./types";
 
-const YAKU_NAMES: Partial<Record<YakuId, string>> = {
+const YAKU_NAMES_JA = {
   riichi: "リーチ", doubleRiichi: "ダブルリーチ", menzenTsumo: "ツモ", pinfu: "ピンフ", tanyao: "タンヤオ", iipeikou: "イーペーコー",
   ittsuu: "イッツー", chanta: "チャンタ", junchan: "ジュンチャン",
   toitoi: "トイトイ", sanankou: "サンアンコー", honroutou: "ホンロートー", chiitoitsu: "チートイツ",
   honitsu: "ホンイツ", chinitsu: "チンイツ", ryanpeikou: "リャンペーコー", sankantsu: "サンカンツ", ippatsu: "リーチ一発",
   rinshan: "リンシャン", chankan: "チャンカン", haitei: "ハイテイ", houtei: "ホウテイ",
+} as const satisfies Partial<Record<YakuId, string>>;
+type NamedYaku = keyof typeof YAKU_NAMES_JA;
+const YAKU_NAMES: Record<Lang, Record<NamedYaku, string>> = {
+  ja: YAKU_NAMES_JA,
+  ko: {
+    riichi: "리치", doubleRiichi: "더블리치", menzenTsumo: "멘젠쯔모", pinfu: "핑후", tanyao: "탕야오", iipeikou: "이페코",
+    ittsuu: "일기통관", chanta: "찬타", junchan: "준찬타",
+    toitoi: "또이또이", sanankou: "산안커", honroutou: "혼노두", chiitoitsu: "치또이츠",
+    honitsu: "혼일색", chinitsu: "청일색", ryanpeikou: "량페코", sankantsu: "산깡쯔", ippatsu: "일발",
+    rinshan: "영상개화", chankan: "창깡", haitei: "해저로월", houtei: "하저로어",
+  },
 };
+const isNamed = (id: YakuId): id is NamedYaku => id in YAKU_NAMES_JA;
 
 /** 역만은 어떤 역이든 충분하므로 이름을 하나로 뭉친다 */
-export function yakuName(id: YakuId, seat: number, round: number): Inline[] {
+export function yakuName(id: YakuId, seat: number, round: number, lang: Lang = DEFAULT_LANG): Inline[] {
   switch (id) {
     case "yakuhaiHaku": return [tile("5z")];
     case "yakuhaiHatsu": return [tile("6z")];
@@ -23,7 +36,7 @@ export function yakuName(id: YakuId, seat: number, round: number): Inline[] {
     case "sanshokuDoujun": return [term("sanshokuDoujun")];
     case "sanshokuDoukou": return [term("sanshokuDoukou")];
     case "shousangen": return [term("shousangen")];
-    default: return YAKU_NAMES[id] ? line`${YAKU_NAMES[id]}` : [term("yakuman")];
+    default: return isNamed(id) ? line`${YAKU_NAMES[lang][id]}` : [term("yakuman")];
   }
 }
 
@@ -35,9 +48,9 @@ export function seatName(player: PlayerIndex, dealer: PlayerIndex): Inline {
 
 const SHANTEN_TERMS: readonly TermId[] = ["tenpai", "iishanten", "ryanshanten", "sanshanten"];
 
-export function shantenName(shanten: number): Inline[] {
+export function shantenName(shanten: number, lang: Lang = DEFAULT_LANG): Inline[] {
   const id = SHANTEN_TERMS[shanten];
-  return id ? [term(id)] : line`${shanten}シャンテン`;
+  return id ? [term(id)] : line`${shanten}${lang === "ja" ? "シャンテン" : "샹텐"}`;
 }
 
 export function placeName(place: Place): Inline[] {
@@ -49,19 +62,35 @@ const SHAPE_TERMS: Record<WaitShape, TermId> = {
 };
 export const shapeName = (shape: WaitShape): Inline => term(SHAPE_TERMS[shape]);
 
+type StepNames = {
+  discard: (tile: Inline, mode: "riichi" | "dama" | null) => Inline[];
+  chi: (use: Inline) => Inline[];
+  pon: string; pass: string; tsumo: string; ron: string; kan: string;
+};
+const STEP_NAMES: Record<Lang, StepNames> = {
+  ja: {
+    discard: (tile, mode) => line`${tile}切り${mode === "riichi" ? "リーチ" : mode === "dama" ? "（ダマ）" : ""}`,
+    chi: (use) => line`${use}でチー`,
+    pon: "ポン", pass: "スルー", tsumo: "ツモ", ron: "ロン", kan: "カン",
+  },
+  ko: {
+    discard: (tile, mode) => mode === "riichi" ? line`${tile} 버리고 리치` : line`${tile} 버리기${mode === "dama" ? " (다마텐)" : ""}`,
+    chi: (use) => line`${use}으로 치`,
+    pon: "퐁", pass: "스루", tsumo: "쯔모", ron: "론", kan: "깡",
+  },
+};
+
 /** 6索切り, 5萬切りリーチ, 5萬切り（ダマ）, ポン → 9萬切り */
-export function candidateTitle({ steps }: Candidate, candidates: Candidate[]): Inline[] {
+export function candidateTitle({ steps }: Candidate, candidates: Candidate[], lang: Lang = DEFAULT_LANG): Inline[] {
+  const names = STEP_NAMES[lang];
   const canRiichi = (tile: TileFace) => candidates.some(({ steps: [first] }) =>
     first.type === "discard" && first.riichi && first.tile === tile);
   return join(steps.map((action): Inline[] => {
     switch (action.type) {
-      case "discard": return line`${tile(action.tile)}切り${action.riichi ? "リーチ" : canRiichi(action.tile) ? "（ダマ）" : ""}`;
-      case "pon": return line`ポン`;
-      case "chi": return line`${tiles(action.use)}でチー`;
-      case "pass": return line`スルー`;
-      case "tsumo": return line`ツモ`;
-      case "ron": return line`ロン`;
-      default: return line`カン`;
+      case "discard": return names.discard(tile(action.tile), action.riichi ? "riichi" : canRiichi(action.tile) ? "dama" : null);
+      case "chi": return names.chi(tiles(action.use));
+      case "pon": case "pass": case "tsumo": case "ron": return line`${names[action.type]}`;
+      default: return line`${names.kan}`;
     }
   }), " → ");
 }

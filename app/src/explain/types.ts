@@ -1,8 +1,9 @@
 import type { TileFace } from "@contract";
-import type { Candidate, ReasonCode, TileRef } from "../advisor/types";
+import type { Candidate, Reason, ReasonCode, TileRef } from "../advisor/types";
+import type { Lang } from "../i18n/lang";
 import type { TermId } from "./glossary";
 
-/** 紙面の「数＋単位」。읽기는 numberReading에서 찾는다 */
+/** 수에 붙는 단위의 이름. 화면에 낼 글자와 읽기는 rubyOf가 언어에 맞춰 정한다 */
 export type Unit = "枚" | "種" | "点" | "翻" | "符" | "通り" | "巡" | "着";
 
 /** 후리가나는 tile, term, num에만 붙을 수 있다 */
@@ -18,7 +19,9 @@ export type Sentence = {
   code: ReasonCode | null;
   inlines: Inline[];
   level: "summary" | "detail";
-  label?: "計算値" | "推定";
+  basis: Reason["basis"];
+  /** basis를 고른 언어로 쓴 것: 計算値, 추정 */
+  label?: string;
   evidence: TileRef[];
 };
 
@@ -59,6 +62,7 @@ export type HintCard = Pick<CandidateCard, "candidateId" | "title" | "merits" | 
 };
 
 export type Explanation = {
+  lang: Lang;
   /** 推奨打牌에 들어갈 이름. 동률이면 여러 개 */
   recommended: Inline[][];
   /** 打牌：この一手 */

@@ -1,6 +1,8 @@
 import type { TileFace, TileKind } from "@contract";
 import { faceOf, isHonor } from "../advisor/tiles";
-import { GLOSSARY, type TermId } from "./glossary";
+import { resolveJosa } from "../i18n/josa";
+import { DEFAULT_LANG, type Lang } from "../i18n/lang";
+import { type TermId, glossaryOf } from "./glossary";
 import type { Inline, Unit } from "./types";
 
 type Part = Inline | Inline[] | string | number;
@@ -14,6 +16,16 @@ export function line(strings: TemplateStringsArray, ...parts: Part[]): Inline[] 
       : Array.isArray(part) ? part : [part];
     return [{ t: "text", s: text } as const, ...inlines];
   }));
+}
+
+/** 한국어 문장 틀. [은], [을] 같은 표시를 앞말의 받침에 맞는 조사로 바꾼다 */
+export function koLine(strings: TemplateStringsArray, ...parts: Part[]): Inline[] {
+  let before = "";
+  return line(strings, ...parts).map((inline) => {
+    const resolved: Inline = inline.t === "text" ? { t: "text", s: resolveJosa(inline.s, before) } : inline;
+    before += rubyOf(resolved, "ko").text;
+    return resolved;
+  });
 }
 
 /** 이웃한 text를 하나로 합치고 빈 것은 없앤다 */
@@ -37,32 +49,44 @@ export function join(items: Inline[][], separator: string): Inline[] {
   return merge(items.flatMap((item, index) => (index === 0 ? item : [{ t: "text", s: separator } as const, ...item])));
 }
 
-const SUIT_NAMES = ["萬", "筒", "索"] as const;
-const HONOR_NAMES = ["東", "南", "西", "北", "白", "發", "中"] as const;
+type TileNames = { suits: readonly [string, string, string]; honors: readonly string[]; red: string; dot: string; comma: string };
+const TILE_NAMES: Record<Lang, TileNames> = {
+  ja: { suits: ["萬", "筒", "索"], honors: ["東", "南", "西", "北", "白", "發", "中"], red: "赤", dot: "・", comma: "、" },
+  ko: { suits: ["만", "통", "삭"], honors: ["동", "남", "서", "북", "백", "발", "중"], red: "적", dot: "·", comma: ", " },
+};
 const RANK_READINGS = ["イー", "リャン", "サン", "スー", "ウー", "ロー", "チー", "パー", "キュー"] as const;
 const SUIT_READINGS = ["ワン", "ピン", "ソー"] as const;
 const HONOR_READINGS = ["トン", "ナン", "シャー", "ペー", "ハク", "ハツ", "チュン"] as const;
 
+/** 단위는 일본어 표기를 이름으로 쓴다. 화면에 낼 때 언어에 맞는 글자로 바꾼다 */
+const UNIT_NAMES: Record<Lang, Record<Unit, string>> = {
+  ja: { 枚: "枚", 種: "種", 点: "点", 翻: "翻", 符: "符", 通り: "通り", 巡: "巡", 着: "着" },
+  ko: { 枚: "장", 種: "종", 点: "점", 翻: "판", 符: "부", 通り: "가지", 巡: "순", 着: "위" },
+};
+
 /** 6・9萬、5・8索. 한 종류뿐이면 패 이름 조각이라 읽기가 붙는다 */
-export function kindList(kinds: readonly TileKind[]): Inline[] {
-  const groups = SUIT_NAMES.flatMap((name, suit): Inline[][] => {
+export function kindList(kinds: readonly TileKind[], lang: Lang = DEFAULT_LANG): Inline[] {
+  const { suits, dot, comma } = TILE_NAMES[lang];
+  const groups = suits.flatMap((name, suit): Inline[][] => {
     const inSuit = kinds.filter((kind) => Math.floor(kind / 9) === suit);
     if (inSuit.length === 0) return [];
     if (inSuit.length === 1) return [[tile(faceOf(inSuit[0]!))]];
-    return [line`${inSuit.map((kind) => (kind % 9) + 1).join("・")}${name}`];
+    return [line`${inSuit.map((kind) => (kind % 9) + 1).join(dot)}${name}`];
   });
-  return join([...groups, ...kinds.filter(isHonor).map((kind) => [tile(faceOf(kind))])], "、");
+  return join([...groups, ...kinds.filter(isHonor).map((kind) => [tile(faceOf(kind))])], comma);
 }
 
-export function tileText(face: TileFace): { text: string; reading: string } {
+/** 조각 하나의 글자와 읽기. 읽기는 일본어에만 있다 */
+type Ruby = { text: string; reading: string | null };
+
+export function tileText(face: TileFace, lang: Lang = DEFAULT_LANG): Ruby {
+  const { suits, honors, red } = TILE_NAMES[lang];
   const suit = "mpsz".indexOf(face[1]!);
   const rank = (Number(face[0]) || 5) - 1;
-  if (suit === 3) return { text: HONOR_NAMES[rank]!, reading: HONOR_READINGS[rank]! };
   const isRed = face[0] === "0";
-  return {
-    text: `${isRed ? "赤" : ""}${rank + 1}${SUIT_NAMES[suit]}`,
-    reading: `${isRed ? "アカ" : ""}${RANK_READINGS[rank]}${SUIT_READINGS[suit]}`,
-  };
+  const text = suit === 3 ? honors[rank]! : `${isRed ? red : ""}${rank + 1}${suits[suit]}`;
+  if (lang !== "ja") return { text, reading: null };
+  return { text, reading: suit === 3 ? HONOR_READINGS[rank]! : `${isRed ? "アカ" : ""}${RANK_READINGS[rank]}${SUIT_READINGS[suit]}` };
 }
 
 /** 단위의 읽기. 3翻부터는 그렇게 잘 읽지 않으므로 붙이지 않는다 */
@@ -72,26 +96,29 @@ export function numberReading(value: number, unit: Unit): string | null {
 }
 
 /** 조각 하나의 표기와 읽기. 화면의 ruby와 테스트가 함께 쓴다 */
-export function rubyOf(inline: Inline): { text: string; reading: string | null } {
+export function rubyOf(inline: Inline, lang: Lang = DEFAULT_LANG): Ruby {
   switch (inline.t) {
     case "text":
       return { text: inline.s, reading: null };
     case "tile":
-      return tileText(inline.face);
+      return tileText(inline.face, lang);
     case "tiles": {
-      const suit = SUIT_NAMES["mpsz".indexOf(inline.faces[0]![1]!)];
+      const suit = TILE_NAMES[lang].suits["mpsz".indexOf(inline.faces[0]![1]!)];
       const text = suit === undefined
-        ? inline.faces.map((face) => tileText(face).text).join("")
+        ? inline.faces.map((face) => tileText(face, lang).text).join("")
         : `${inline.faces.map((face) => Number(face[0]) || 5).join("")}${suit}`;
       return { text, reading: null };
     }
     case "term":
-      return GLOSSARY[inline.id];
+      return glossaryOf(lang)[inline.id];
     case "num":
-      return { text: `${inline.value}${inline.unit}`, reading: numberReading(inline.value, inline.unit) };
+      return {
+        text: `${inline.value}${UNIT_NAMES[lang][inline.unit]}`,
+        reading: lang === "ja" ? numberReading(inline.value, inline.unit) : null,
+      };
   }
 }
 
-export function plainText(inlines: Inline[]): string {
-  return inlines.map((inline) => rubyOf(inline).text).join("");
+export function plainText(inlines: Inline[], lang: Lang = DEFAULT_LANG): string {
+  return inlines.map((inline) => rubyOf(inline, lang).text).join("");
 }
