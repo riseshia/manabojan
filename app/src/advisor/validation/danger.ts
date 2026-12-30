@@ -1,5 +1,6 @@
 import { core } from "@core";
-import { dangerOf, dealInRate } from "../danger";
+import { dangerOf } from "../danger";
+import { exposureTo } from "../dealIn";
 import type { DangerByOpponent } from "../types";
 import { sightOf } from "../sight";
 import { kindOf } from "../tiles";
@@ -36,7 +37,7 @@ export function measureDanger(seed: number): DangerRecord {
       if (sight.threats.length === 1) {
         const danger = dangerOf(sight, threat!, kindOf(action.tile));
         const turn = view.players[player].river.length + 1;
-        const record = { label: danger.label, combinations: danger.combinations, shapes: shapesOf(danger), turn, predicted: dealInRate(danger, turn), actual: 0 };
+        const record = { label: danger.label, combinations: danger.combinations, shapes: shapesOf(danger), turn, predicted: exposureTo(sight, threat!, turn)(kindOf(action.tile), danger).rate, actual: 0 };
         discards.push(record);
         latest = { player, threat: threat!, record };
       }

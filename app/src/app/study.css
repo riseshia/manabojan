@@ -1,13 +1,21 @@
-/* 卓は16:9より縦長の窓では上下の中央に来る。窓の下端から測ると手牌に重なるので、中央から測る */
-.actions { position: fixed; z-index: 5; right: calc(156 * var(--u)); bottom: calc(50vh - 180 * var(--u)); display: flex; align-items: center; gap: var(--ui-space-3); }
+/* 下端から、手牌、順位の札、解説のカード、行動のボタンの順に積む。camera.tsのcreateWideStageが、この高さだけ卓を上へ寄せる */
+main { --cardBottom: calc(128 * var(--u)); --cardHeight: calc(112 * var(--u)); --cardTop: calc(var(--cardBottom) + var(--cardHeight)); }
+.actions .ui-button { position: relative; }
+.actions .ui-button[aria-current="true"] { outline: calc(3 * var(--u)) solid var(--ui-pick); outline-offset: calc(2 * var(--u)); }
+.actionRank { position: absolute; top: 0; right: 0; transform: translate(20%, -55%); }
+.actions { position: fixed; z-index: 5; right: calc(50vw - 628 * var(--u)); bottom: calc(var(--cardTop) + 8 * var(--u)); max-width: calc(520 * var(--u)); flex-wrap: wrap; justify-content: flex-end; display: flex; align-items: center; gap: var(--ui-space-3); }
 .actionsLead { padding: var(--ui-space-2) var(--ui-space-3); }
 .actions .ui-tile { display: inline-block; margin: 0 calc(1 * var(--u)); }
-/* 鳴き方ごとのボタン。行動の名前と、手牌から使う牌を書く */
-.actions .ui-button.is-use { min-width: 0; padding: 0 calc(12 * var(--u)); display: flex; align-items: center; justify-content: center; }
-.useLabel { margin-right: calc(6 * var(--u)); font-size: calc(20 * var(--u)); }
+/* 鳴き方ごとのボタン。行動の名前と、手牌から使う牌を書く。一段に収めて、自分の河に重ねない */
+.actions .ui-button.is-use { min-width: 0; padding: 0 calc(8 * var(--u)); display: flex; align-items: center; justify-content: center; }
+.useLabel { margin-right: calc(4 * var(--u)); font-size: calc(18 * var(--u)); }
+.actions.is-grid { gap: calc(8 * var(--u)); max-width: calc(540 * var(--u)); }
+html:not(.is-compact) .actions.is-grid .ui-button:not(.is-use) { min-width: calc(96 * var(--u)); }
+html:not(.is-compact) .actions.is-dense { max-width: none; }
 
-.keys { position: fixed; z-index: 5; right: var(--ui-space-3); bottom: var(--ui-space-3); display: grid; justify-items: end; gap: var(--ui-space-1); text-align: right; }
-.keys p { margin: 0; pointer-events: none; }
+/* 手牌の並び始めより左、自分の名札の上 */
+.keys { position: fixed; z-index: 5; left: calc(50vw - 628 * var(--u)); bottom: calc(80 * var(--u)); margin: 0; display: flex; gap: var(--ui-space-2); font-size: calc(13 * var(--u)); line-height: 1.4; white-space: nowrap; color: var(--ui-text-dim); }
+.keys .ui-key { min-width: 0; height: calc(18 * var(--u)); padding: 0 calc(4 * var(--u)); font-size: calc(11 * var(--u)); color: inherit; }
 .keys button { all: unset; cursor: pointer; }
 .keys button:hover { color: var(--ui-text); }
 
@@ -15,168 +23,141 @@
 
 .backToResult { position: fixed; z-index: 9; right: var(--ui-space-3); top: calc(68 * var(--u)); }
 
-.study { line-break: strict; --column: calc(344 * var(--u)); }
-.study .ui-tile { display: inline-block; width: calc(22 * var(--u)); height: calc(30 * var(--u)); vertical-align: middle; margin: 0 calc(1 * var(--u)) calc(3 * var(--u)); }
-.study p, .study h3, .study h4, .study ul, .study ol, .study dl, .study dd { margin: 0; padding: 0; }
-.study h3 { font-size: calc(20 * var(--u)); }
-.study h4 { font-weight: 400; }
-.study ol { list-style: none; }
-.study summary { cursor: pointer; font-weight: 700; }
-.study details p, .study details .ranking { margin-top: var(--ui-space-2); }
+.study { line-break: strict; }
+.study .ui-tile { display: inline-block; width: calc(20 * var(--u)); height: calc(27 * var(--u)); vertical-align: middle; margin: 0 calc(1 * var(--u)) calc(3 * var(--u)); }
+.study p, .study h3, .study h4, .study ul, .study dl, .study dd { margin: 0; padding: 0; }
+.study ul { list-style: none; }
 
-.answer { position: fixed; z-index: 6; box-sizing: border-box; right: var(--ui-space-3); top: calc(68 * var(--u)); width: var(--column); height: calc(404 * var(--u)); display: flex; flex-direction: column; }
-.answerBody { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ui-raised) transparent; padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-3); display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: calc(6 * var(--u)); line-height: 1.6; }
-.forecastList > div { display: grid; grid-template-columns: calc(112 * var(--u)) 1fr; column-gap: var(--ui-space-2); font-size: var(--ui-size-sub); }
-.forecastList dt { color: var(--ui-text-dim); }
-.verdict { font-size: var(--ui-size-sub); line-height: 1.4; display: flex; flex-wrap: wrap; column-gap: var(--ui-space-3); }
-.ranking { display: grid; gap: calc(6 * var(--u)); }
-.study .ranking > li { padding: var(--ui-space-1) var(--ui-space-2); }
-/* 「5통 버리기」は「5筒切り」より長い */
-[lang="ko"] .study { --column: calc(372 * var(--u)); }
-.columns { display: grid; grid-template-columns: 1fr calc(66 * var(--u)) calc(80 * var(--u)); column-gap: var(--ui-space-1); align-items: center; padding: 0 var(--ui-space-2); line-height: 1.4; }
-.columns.is-risk { grid-template-columns: 1fr calc(92 * var(--u)); }
-.columns > :not(:first-child) { text-align: center; white-space: nowrap; }
-.study .riskOverview { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--ui-space-3); padding: 0 var(--ui-space-2); font-size: var(--ui-size-sub); line-height: 1.4; }
-.now { min-height: calc(40 * var(--u)); }
-.now .ui-badge { margin-right: var(--ui-space-1); }
-.columns .basis { margin-left: 0; }
-.forecast { font-size: var(--ui-size-sub); line-height: 1.25; }
-.forecast > * { display: block; }
-.forecast small, .forecastList small:not(.basis) { font-size: inherit; color: var(--ui-text-dim); }
-.study .is-mine { box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--ui-pick); }
-.row { width: 100%; padding: 0; border: 0; border-radius: var(--ui-radius-small); background: none; font: inherit; line-height: 1.35; color: inherit; text-align: left; cursor: pointer; }
-.row:hover { background: var(--ui-raised); }
-.row:focus-visible, .study summary:focus-visible, .keys button:focus-visible { outline: calc(2 * var(--u)) solid var(--ui-pick); }
-.row .ui-badge { margin-right: var(--ui-space-1); }
-.headline { font-size: var(--ui-size-sub); }
-.headline .basis, .headline > .ui-sub { margin-right: var(--ui-space-2); }
-.headline > .ui-sub { display: inline-block; }
-.headline > .ui-sub:first-child { color: var(--ui-text); }
-.row strong { word-break: keep-all; overflow-wrap: anywhere; }
-.settingsButton { justify-self: start; min-width: 0; font-size: var(--ui-size-sub); }
-.basis { margin-left: var(--ui-space-1); padding: 0 var(--ui-space-1); border-radius: var(--ui-radius-small); box-shadow: inset 0 0 0 1px var(--ui-line); font-size: var(--ui-size-sub); color: var(--ui-text-dim); white-space: nowrap; }
-.evidence { text-decoration: underline var(--ui-advice); text-underline-offset: 0.25em; }
-.evidence:hover { background: var(--ui-raised); }
-.headline .noYaku { font-weight: 700; color: var(--ui-alert-text); }
-.peek .noYaku { padding: var(--ui-space-1) var(--ui-space-2); border-radius: var(--ui-radius-small); background: var(--ui-alert); font-weight: 700; }
-.peek .noYaku rt { color: inherit; }
-.card { border-top: 1px solid var(--ui-line-soft); margin-top: var(--ui-space-2); padding-top: var(--ui-space-1); }
-.study .card ul, .study .peek ul { padding-left: 1em; }
+/* 大きさは中身に関係なく固定する。牌を移るたびに動くと読みにくい */
+.card { position: fixed; z-index: 6; box-sizing: border-box; left: calc(50vw - 350 * var(--u)); width: calc(978 * var(--u)); bottom: var(--cardBottom); height: var(--cardHeight); }
+.cardMain { box-sizing: border-box; height: 100%; padding: calc(7 * var(--u)) var(--ui-space-3); display: grid; grid-template: calc(38 * var(--u)) minmax(0, 1fr) / calc(480 * var(--u)) 1fr 1fr; column-gap: var(--ui-space-4); }
+.cardMain > header { grid-area: 1 / 1 / 3 / 2; min-width: 0; }
+.card h3 { display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(38 * var(--u)); font-size: calc(20 * var(--u)); line-height: 1.2; white-space: nowrap; }
+.card h3 .ui-tile { flex: none; width: calc(26 * var(--u)); height: calc(35 * var(--u)); margin: 0; }
+.versus { grid-area: 1 / 1 / 3 / 2; width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-size: calc(16 * var(--u)); line-height: 1.2; white-space: nowrap; }
+.versus thead { height: calc(20 * var(--u)); font-size: calc(13 * var(--u)); color: var(--ui-text-dim); }
+.versus :is(th, td) { padding: 0; font-weight: 400; text-align: right; }
+.versus :is(th, td) rt { display: none; }
+.versus tr > th:first-child { text-align: left; }
+/* 列の幅は、最も長い値（約48000点、リャンシャンテンなど）に1文字ぶんの間を足したもの。牌を移っても列が動かない */
+.versus :is(.is-count, .is-wait) { width: 4.4em; }
+.versus .is-win { width: 4.9em; }
+.versus .is-points { width: 8.4em; }
+.versus.is-shanten .is-points { width: 6em; }
+.versus .is-top { width: 4.9em; }
+.versus .is-shanten { width: 9em; }
+.versus .is-safety { width: 4em; }
+.versus .is-dealInNow { width: 6.8em; }
+/* 韓国語の「切り」は長く、向聴数の名前は短い */
+[lang="ko"] .versus .is-shanten { width: 5em; }
+[lang="ko"] .versus .is-safety { width: 5em; }
+.versus td { font-weight: 700; }
+.winShape { display: flex; flex-flow: row-reverse wrap; column-gap: 0.5em; height: 1.3em; margin-left: 1em; overflow: hidden; font-size: 0.75em; font-weight: 400; line-height: 1.3; }
+.versus td.is-same { font-weight: 400; color: var(--ui-text-dim); }
+.versus tbody tr + tr { border-top: 1px solid var(--ui-line-soft); }
+.versus h3, .rival { display: flex; align-items: center; gap: calc(6 * var(--u)); font: 700 calc(17 * var(--u)) / 1.2 var(--ui-sans); height: auto; }
+.versus .ui-tile { flex: none; width: calc(23 * var(--u)); height: calc(31 * var(--u)); margin: 0; }
+.versus h3 > span:last-child .ui-tile, .rival > span:last-child .ui-tile { width: calc(17 * var(--u)); height: calc(23 * var(--u)); display: inline-block; }
+.versus th span .ui-tile:last-of-type { margin-right: calc(3 * var(--u)); }
+.is-rival { cursor: pointer; }
+.is-rival:hover { background: var(--ui-raised); }
+.rival { padding: 0; border: 0; background: none; font-weight: 400; color: inherit; cursor: pointer; }
+.contrast { grid-area: 1 / 2 / 2 / 4; display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; font-size: calc(19 * var(--u)); font-weight: 700; line-height: 1.3; }
+.contrast small { font-weight: 400; font-size: var(--ui-size-sub); color: var(--ui-text-dim); }
+.lines { grid-row: 2; display: grid; grid-template-columns: calc(20 * var(--u)) 1fr; min-width: 0; min-height: 0; font-size: calc(16 * var(--u)); line-height: calc(27 * var(--u)); }
+.lines.is-pro { grid-column: 2; }
+.lines.is-con { grid-column: 3; }
+.lines h4 { font-weight: 700; color: var(--ui-text-dim); }
+.lines ul { min-height: 0; height: 100%; }
+/* 行の数は、.linesの高さに入る数 */
+.lines .is-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
+.is-compact .lines .is-cut { -webkit-line-clamp: 1; }
+.lines .is-empty { color: var(--ui-text-dim); }
+.lines .is-empty rt { display: none; }
+.noYaku { font-weight: 700; color: var(--ui-alert-text); }
+/* 鳴くかどうかは右上のボタンを見て迷うので、比べる表をそのすぐ下に置く */
+html:not(.is-compact) .card.is-call .cardMain { grid-template-columns: 1fr 1fr calc(480 * var(--u)); }
+html:not(.is-compact) .card.is-call .versus { grid-column: 3; }
+html:not(.is-compact) .card.is-call .contrast { grid-column: 1 / 3; }
+html:not(.is-compact) .card.is-call .lines.is-pro { grid-column: 1; }
+html:not(.is-compact) .card.is-call .lines.is-con { grid-column: 2; }
 
-.peek { position: fixed; z-index: 7; box-sizing: border-box; left: var(--ui-space-3); bottom: calc(50vh - 248 * var(--u)); width: calc(336 * var(--u)); padding: var(--ui-space-3); display: grid; gap: var(--ui-space-2); line-height: 1.5; pointer-events: none; }
-.peek.is-raised { bottom: calc(50vh - 204 * var(--u)); }
-.peek.is-right { left: auto; right: var(--ui-space-3); bottom: calc(50vh - 112 * var(--u)); }
-.discards { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ui-space-2); }
+.card .rival:focus-visible, .keys button:focus-visible { outline: calc(2 * var(--u)) solid var(--ui-pick); }
 
 .overlay { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
-.overlay svg { position: absolute; width: 100%; height: 100%; }
-.overlay path { fill: none; stroke: var(--ui-advice); stroke-width: calc(2 * var(--u)); }
 .absent { position: absolute; box-sizing: border-box; border: calc(3 * var(--u)) dashed var(--ui-advice); border-radius: var(--ui-radius-small); }
-.absent .ui-badge { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); }
-.rank { position: absolute; transform: translate(-50%, -100%); flex-direction: column; line-height: 1.15; }
-.rank b { font-size: var(--ui-size-body); }
-
-.styleSettings { width: calc(420 * var(--u)); padding: var(--ui-space-4); border: 0; color: inherit; }
-.styleSettings::backdrop { background: var(--ui-scrim); }
-.study .styleSettings h2, .study .styleSettings p { margin: 0 0 var(--ui-space-3); }
-.styleSettings fieldset { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ui-space-2); margin: 0 0 var(--ui-space-4); padding: 0; border: 0; }
-.styleSettings legend { padding: 0 0 var(--ui-space-1); }
-.styleSettings label { padding: var(--ui-space-2) var(--ui-space-3); cursor: pointer; }
-.styleSettings input { accent-color: var(--ui-pick); }
-.styleSettings .ui-button { width: 100%; }
-
-@media (pointer: coarse) {
-  .answerBody, .styleSettings { touch-action: pan-y; overscroll-behavior: contain; }
-}
+.absent .ui-badge { white-space: pre; position: absolute; left: 50%; top: 100%; transform: translateX(-50%); }
+.rank { position: absolute; transform: translate(-50%, -100%); line-height: 1.3; }
 
 /* 手牌の上端までの高さ。camera.tsのcreateCompactStageと同じ計算 */
-.is-compact main { --strip: calc(min(52px, (100vw - var(--ui-safe-left) - var(--ui-safe-right) - 12px) / 14.6) * 1.52 + var(--ui-safe-bottom) + 4px); --edge: calc(var(--ui-safe-right) + 6px); --below-menu: calc(var(--ui-safe-top) + 56px); }
-.is-compact .answerToggle { top: calc(var(--ui-safe-top) + 6px); right: calc(var(--edge) + 52px); min-width: 76px; padding: 0 var(--ui-space-3); }
+.is-compact main { --strip: calc(min(52px, (100vw - var(--ui-safe-left) - var(--ui-safe-right) - 12px) / 14.6) * 1.52 + var(--ui-safe-bottom) + 4px); --edge: calc(var(--ui-safe-right) + 6px); --below-menu: calc(var(--ui-safe-top) + 56px); --side: 324px; }
+.is-compact .answerToggle { top: calc(var(--ui-safe-top) + 6px); right: calc(var(--edge) + 50px); min-width: 0; width: 76px; padding: 0; }
 .is-compact .backToResult { top: var(--below-menu); right: var(--edge); }
 
-.is-compact .actions { right: var(--edge); bottom: calc(var(--strip) + 8px); max-width: 196px; flex-wrap: wrap; justify-content: flex-end; gap: 8px; }
-.is-compact .actions .ui-button { flex: 1 1 88px; }
-.is-compact .actionsLead { padding: 4px 8px; font-size: var(--ui-size-sub); }
-.is-compact main .actions .ui-button.is-use { padding: 0 4px; }
+/* 横の画面は、右の列に上からメニュー、解説、行動のボタンを積む。列の幅はcamera.tsのCOMPACT_SIDE_WIDTHと対になる */
+.is-compact .actions { right: var(--edge); bottom: calc(var(--strip) + 6px); width: var(--side); max-width: none; flex-wrap: nowrap; gap: 6px; }
+.is-compact .actions .ui-button { flex: 1 1 auto; max-width: 130px; min-width: 0; height: 44px; padding: 0 6px; font-size: 16px; white-space: nowrap; }
 .is-compact .actions .ui-tile { width: 21px; height: 29px; }
 .is-compact .useLabel { margin-right: 3px; font-size: 16px; }
-.is-compact main .actions.is-grid { display: grid; grid-template-columns: 1fr 1fr; width: 196px; }
-.is-compact .actions.is-grid > :is(.ui-badge, :last-child:nth-of-type(3)) { grid-column: 1 / -1; }
-.is-compact .actions.is-grid > .ui-badge { justify-self: end; }
+.is-compact .actions.is-grid .ui-button { padding: 0 2px; }
+.is-compact:not(.is-portrait) .actions.is-grid .ui-tile { width: 18px; height: 25px; }
+.is-compact:not(.is-portrait) .actions.is-grid .useLabel { margin-right: 1px; font-size: 15px; }
 /* 使う牌は組み合わせごとに違うので、名前がなくても見分けられる */
-.is-compact main .actions.is-dense { grid-template-columns: repeat(3, 1fr); }
-.is-compact .actions.is-dense > :last-child:nth-of-type(5) { grid-column: span 2; }
 .is-compact .actions.is-dense .useLabel { display: none; }
-.is-compact .actions.is-grid .ui-button { min-width: 0; padding: 0 4px; }
-.is-compact nav.actions .ui-button { min-width: 0; padding: 0 10px; flex: 1 1 auto; white-space: nowrap; }
+.is-compact .actionsLead { padding: 4px 8px; font-size: var(--ui-size-sub); line-height: 1.3; }
 
-.is-compact .answer { right: var(--edge); top: var(--below-menu); bottom: calc(var(--strip) + 16px); height: auto; }
-.is-compact main:has(.answer) .actions { max-width: none; width: 300px; flex-wrap: nowrap; }
-.is-compact main:has(.answer) .actions .ui-button { flex: 1 1 0; min-width: 0; padding: 0 6px; }
-.is-compact main:has(.answer) .actions .actionsLead { flex: none; }
-.is-compact main:has(.answer) nav.actions .ui-button { flex: 1 1 auto; }
-.is-compact main:has(.actions > *) .answer { bottom: calc(var(--strip) + 74px); }
-.is-compact main:has(.answer) .actions { bottom: calc(var(--strip) + 18px); }
-.is-compact main:has(.answer) .actions.is-grid { width: 300px; }
-.is-compact main:has(.actions.is-grid) .answer { bottom: calc(var(--strip) + 130px); }
+.is-compact .card { left: auto; right: var(--edge); width: var(--side); top: var(--below-menu); bottom: calc(var(--strip) + 62px); height: auto; }
+.is-compact .cardMain { padding: 5px 10px; display: flex; flex-direction: column; }
+.is-compact .cardMain > header { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; min-height: 44px; }
+.is-compact .card h3 { grid-area: 1 / 1; height: 26px; font-size: 16px; gap: 5px; }
+.is-compact .card h3 .ui-tile { width: 18px; height: 24px; }
+.is-compact .card h3 rt { display: none; }
+.is-compact .contrast { flex: none; padding: 0 !important; min-height: 26px; font-size: 14px; line-height: 1.35; gap: 6px; }
+.is-compact .versus { flex: none; height: auto; font-size: 14px; }
+.is-compact .versus thead { height: 22px; font-size: 11px; }
+.is-compact .versus tbody tr { height: 32px; }
+.is-compact .versus :is(.is-win, .is-top) { width: 4.7em; }
+.is-compact .versus:not(.is-shanten) .is-points { width: 7.6em; }
+.is-compact:not(.is-portrait) .versus { font-size: 12px; }
+.is-compact:not(.is-portrait) .versus thead { height: 14px; font-size: 10px; }
+.is-compact:not(.is-portrait) .versus :is(h3, .rival) { font-size: 12px; }
+/* 幅が足りないので、名前と重なる牌の絵を省く */
+.is-compact:not(.is-portrait) .versus :is(h3, .rival) > .ui-tile { display: none; }
+.is-compact:not(.is-portrait) .versus tbody tr { height: 27px; }
+.is-compact:not(.is-portrait) .cardMain { padding: 3px 8px; }
+.is-compact:not(.is-portrait) .contrast { min-height: 22px; line-height: 1.2; }
+/* 低い画面では、差の文のほかは1行ずつにする */
+.is-compact:not(.is-portrait) .card .lines { line-height: 18px; font-size: 13px; }
+.is-compact:not(.is-portrait) .card .lines rt { display: none; }
+.is-compact .versus h3, .is-compact .rival { font-size: 13px; gap: 4px; }
+.is-compact .versus .ui-badge { padding: 0 4px; font-size: 12px; }
+.is-compact .versus .ui-tile { width: 17px; height: 23px; }
+.is-compact .lines { flex: 1 1 0; grid-template-columns: 16px 1fr; font-size: 14px; line-height: 20px; }
 
-.is-compact .peek, .is-compact .peek.is-raised { left: calc(var(--ui-safe-left) + 6px); bottom: calc(var(--strip) + 6px); width: 380px; max-height: calc(100dvh - var(--strip) - 10px); overflow: hidden; padding: 6px 12px; gap: 4px; line-height: 1.4; }
-.is-compact .peek > section:has(> h4) { display: grid; grid-template-columns: 62px 1fr; line-height: 1.5; }
-.is-compact .peek > section:has(> h4) > * { grid-column: 2; }
-.is-compact .peek > section > h4 { grid-area: 1 / 1; line-height: 1.8; }
-.is-compact .peek.is-right { left: auto; right: var(--edge); }
-
-.is-compact .columns:not(.is-risk) { grid-template-columns: 1fr 58px 66px; }
-.is-compact .headline { line-height: 1.7; }
 .is-compact .rank { padding: 0 5px; }
-.is-compact .rank b { font-size: var(--ui-size-sub); }
 
-.is-compact .styleSettings { box-sizing: border-box; width: min(452px, 100vw - 24px); max-height: calc(100dvh - 12px); overflow-y: auto; padding: 12px 16px; }
-.is-compact .styleSettings label { min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 6px; }
-.is-compact .study .styleSettings h2, .is-compact .study .styleSettings p { margin-bottom: 8px; }
-.is-compact .styleSettings fieldset { margin-bottom: 10px; }
-
-/* 低い画面では、メニューと行動のボタンを右の列にまとめ、解説をその左で上端まで伸ばす。条件はdevice.tsのLOW_QUERYと同じ */
-@media (pointer: coarse) and (max-height: 379px) and (min-width: 720px) {
-  .is-compact main { --beside: calc(var(--edge) + 134px); }
-  .is-compact .answer, .is-compact main:has(.actions > *) .answer { right: var(--beside); top: calc(var(--ui-safe-top) + 6px); bottom: calc(var(--strip) + 16px); }
-  .is-compact main:has(.answer) .actions { display: grid; grid-template-columns: 1fr 1fr; width: 128px; bottom: calc(var(--strip) + 8px); gap: 6px; }
-  .is-compact main:has(.answer) .actions .ui-button { padding: 0 2px; }
-  .is-compact main:has(.answer) .actions > :is(.actionsLead, .ui-badge), .is-compact main:has(.answer) .actions > :last-child:nth-child(odd), .is-compact main:has(.answer) .actions:not(:has(> :nth-child(3))) > *, .is-compact main:has(.answer) .actionsLead ~ :last-child { grid-column: 1 / -1; }
-  .is-compact main:has(.answer) .actions.is-grid { grid-template-columns: 1fr; width: 128px; gap: 4px; }
-  .is-compact main:has(.answer) .actions.is-grid .ui-button { height: 44px; }
-  .is-compact main:has(.actions.is-grid) .answer { bottom: calc(var(--strip) + 16px); }
-  .is-compact main:has(.answer) .actions.is-dense { grid-template-columns: 1fr 1fr; }
-  .is-compact main:has(.answer) .peek.is-right { right: var(--beside); }
-  .is-compact .peek:has(.discards):not(.is-right) { width: 500px; }
-  .is-compact .peek:has(.noYaku) { grid-template-columns: auto 1fr; align-items: center; column-gap: 12px; }
-  .is-compact .peek:has(.noYaku) > :not(h3, .noYaku) { grid-column: 1 / -1; }
-}
-
-/* 縦の画面。下から、手牌、選んだ牌が持ち上がる場所、ボタンの行、解説の順に積む。camera.tsのcreatePortraitStageと同じ計算 */
-.is-compact.is-portrait main { --strip: calc((100vw - 6px) / 14.4 * 1.5 + var(--ui-safe-bottom) + 4px); --band: calc(var(--strip) + 62px); --above: calc(var(--band) + 52px); --edge: calc(var(--ui-safe-right) + 6px); }
-.is-compact.is-portrait main:has(.answer) { --band: calc(var(--strip) + 30px); }
-.is-compact.is-portrait .answerToggle { top: auto; right: auto; left: calc(var(--ui-safe-left) + 120px); bottom: var(--band); min-width: 0; width: 64px; padding: 0; }
+/* 縦の画面。下から、手牌、選んだ牌が持ち上がる場所、ボタンの行、解説の順に積む。camera.tsのPORTRAIT_ROWSと同じ高さ */
+.is-compact.is-portrait main { --strip: calc((100vw - 6px) / 14.4 * 1.5 + var(--ui-safe-bottom) + 4px); --band: calc(var(--strip) + 62px); --above: calc(var(--band) + 52px); --cardHeight: 184px; }
+.is-compact.is-portrait .answerToggle { top: auto; right: auto; left: calc(var(--ui-safe-left) + 120px); bottom: var(--band); width: 64px; }
 .is-compact.is-portrait .backToResult { top: calc(var(--ui-safe-top) + 50px); }
-.is-compact.is-portrait main .actions, .is-compact.is-portrait main:has(.answer) .actions { bottom: var(--band); width: auto; max-width: 206px; gap: 6px; flex-wrap: wrap-reverse; }
-.is-compact.is-portrait main .actions .ui-button { flex: 1 1 60px; min-width: 60px; height: 44px; padding: 0 4px; font-size: 16px; white-space: nowrap; }
-.is-compact.is-portrait main .answer, .is-compact.is-portrait main:has(.actions > *) .answer { --column: auto; left: calc(var(--ui-safe-left) + 6px); right: var(--edge); top: auto; bottom: var(--above); height: calc(34.5dvh - 4px); width: auto; }
-.is-compact.is-portrait .peek, .is-compact.is-portrait .peek.is-raised { left: calc(var(--ui-safe-left) + 6px); right: var(--edge); bottom: var(--above); width: auto; max-height: 34dvh; }
-.is-compact.is-portrait main .actions.is-grid, .is-compact.is-portrait main:has(.answer) .actions.is-grid { width: min(206px, 100vw - 196px); }
-/* ボタンが二段になるぶん、解説の下端だけを上げる。上端が動くと卓も動く */
-.is-compact.is-portrait main:has(.actions.is-grid) .answer { bottom: calc(var(--above) + 50px); height: calc(34.5dvh - 54px); }
+.is-compact.is-portrait main .actions { bottom: var(--band); width: auto; max-width: 206px; flex-wrap: wrap-reverse; }
+.is-compact.is-portrait main .actions .ui-button { min-width: 60px; padding: 0 4px; }
+.is-compact.is-portrait main:has(.actions.is-grid) { --above: calc(var(--band) + 102px); }
+.is-compact.is-portrait main .actions.is-grid { display: grid; grid-template-columns: 1fr 1fr; width: min(206px, 100vw - 196px); }
+.is-compact.is-portrait main .actions.is-grid .ui-button { min-width: 0; max-width: none; }
+.is-compact.is-portrait .actions.is-grid > :is(.ui-badge, :last-child:nth-of-type(3)) { grid-column: 1 / -1; }
+.is-compact.is-portrait .actions.is-grid > .ui-badge { justify-self: end; }
+.is-compact.is-portrait main .actions.is-dense { grid-template-columns: repeat(3, 1fr); }
+.is-compact.is-portrait .actions.is-dense > :last-child:nth-of-type(5) { grid-column: span 2; }
+/* リーチの牌を選ぶ間は、問いかけを上の段に置いて、ボタンに一行を使わせる */
+.is-compact.is-portrait main .actionsLead { order: 1; }
+.is-compact.is-portrait main:has(.card) .actionsLead { display: none; }
+.is-compact.is-portrait main .card { left: calc(var(--ui-safe-left) + 6px); right: var(--edge); width: auto; top: auto; bottom: var(--above); height: var(--cardHeight); }
 /* 振り返りでは4つのボタンを一行に並べるので、自分の名札を外す */
 .is-compact.is-portrait main:has(nav.actions) .table3d-plate.is-me { display: none; }
 .is-compact.is-portrait main:has(nav.actions) .answerToggle { left: calc(var(--ui-safe-left) + 6px); }
-.is-compact.is-portrait main nav.actions, .is-compact.is-portrait main:has(.answer) nav.actions { max-width: none; flex-wrap: nowrap; }
-/* 理由が2行になっても、候補が二つ見えるだけの高さを空ける */
-.is-portrait .answerBody { padding-top: 4px; }
-.is-portrait .ranking { gap: 3px; }
-.is-portrait .study .ranking > li { padding-block: 2px; }
-/* 「큐슈큐하이」が収まる幅にする */
-[lang="ko"].is-compact.is-portrait main .actions .ui-button { flex-basis: auto; padding: 0 8px; }
+.is-compact.is-portrait main nav.actions { max-width: none; flex-wrap: nowrap; }
 @media (max-width: 383px) {
-  .is-compact.is-portrait main .actions.is-grid .ui-button { min-width: 0; }
   .is-portrait .actions .is-use .ui-tile { width: 17px; height: 23px; }
   .is-portrait .useLabel { margin-right: 2px; font-size: 15px; }
 }

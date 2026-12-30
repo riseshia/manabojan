@@ -1,5 +1,5 @@
 import type { ScreenBox } from "../table/types.ts";
-import { COMPACT_STYLE, handPoint, PORTRAIT_STYLE, type TableStyle, TILE_DEPTH, TILE_HEIGHT, TILE_WIDTH } from "./layout.ts";
+import { COMPACT_STYLE, handPoint, PORTRAIT_STYLE, type TableStyle, TILE_DEPTH, TILE_HEIGHT, TILE_WIDTH, WIDE_STYLE } from "./layout.ts";
 import { add, lookAt, multiply, perspective, type Pose, poseMatrix, transform, type Mat4, type Vec3 } from "./math.ts";
 
 export type Camera = { viewProjection: Mat4; eye: Vec3; width: number; height: number };
@@ -27,12 +27,6 @@ function createLensCamera(width: number, height: number, { focal, centerX, cente
   return { viewProjection: multiply(lens, lookAt(eye, TARGET, [0, 1, 0])), eye, width, height };
 }
 
-export function createCamera(width: number, height: number): Camera {
-  // 16:9より縦長の窓では、左右が切れないよう視野を広げる
-  const halfTan = HALF_FOV_TAN * Math.max(1, 16 / 9 / (width / height));
-  return createLensCamera(width, height, { focal: height / 2 / halfTan, centerX: width / 2, centerY: height / 2 });
-}
-
 type Sight = { depth: number; slope: number };
 
 /** 視線から見た奥行きと、縦の傾き */
@@ -58,11 +52,15 @@ const HAND_BACK = handPoint({ x: 0, up: TILE_HEIGHT, layer: 0, scale: 1 }, COMPA
 const FAR_EDGE: Vec3 = [0, 0.65, -9.35];
 const NEAR_EDGE: Vec3 = [0, 0, 7.4];
 /** 左右の河の外側まで */
-const RIVER_REACH = 7.8;
+const RIVER_REACH = 8;
 const TABLE_MARGIN = 4;
 
-/** 手牌は画面の幅いっぱいに、卓は残りの高さいっぱいに写す。coveredRightは解説の窓が隠す幅 */
-export function createCompactStage(width: number, height: number, insets: Insets, coveredRight: number): Stage {
+const MY_PLATE_ROOM = 114;
+/** 横の画面で、右端の解説・ボタン・メニューに空けておく幅。study.cssと同じ */
+export const COMPACT_SIDE_WIDTH = 336;
+
+/** 手牌は画面の幅いっぱいに、卓は残りの高さいっぱいに写す。解説を開いても卓が動かないよう、右の列はいつも空けておく */
+export function createCompactStage(width: number, height: number, insets: Insets): Stage {
   const usableWidth = width - insets.left - insets.right - HAND_MARGIN * 2;
   const { myRow } = COMPACT_STYLE;
   const tileWidth = Math.min(MAX_HAND_TILE, usableWidth / (-2 * myRow.handStart));
@@ -78,13 +76,18 @@ export function createCompactStage(width: number, height: number, insets: Insets
 
   const [far, near] = [sight(FAR_EDGE), sight(NEAR_EDGE)];
   const tableBottom = handTop - TABLE_MARGIN;
-  const visibleWidth = width - insets.left - insets.right - coveredRight;
+  const sideLeft = width - insets.right - COMPACT_SIDE_WIDTH;
   const focal = Math.min(
     (tableBottom - insets.top - TABLE_MARGIN) / (far.slope - near.slope),
-    (visibleWidth / 2 / RIVER_REACH) * DISTANCE,
+    ((sideLeft - insets.left) / 2 / RIVER_REACH) * DISTANCE,
   );
+  const reach = (focal * RIVER_REACH) / DISTANCE;
   return {
-    table: createLensCamera(width, height, { focal, centerX: insets.left + visibleWidth / 2, centerY: tableBottom + focal * near.slope }),
+    table: createLensCamera(width, height, {
+      focal,
+      centerX: Math.max(insets.left + reach, Math.min(insets.left + MY_PLATE_ROOM + reach, sideLeft - reach)),
+      centerY: tableBottom + focal * near.slope,
+    }),
     hand,
     style: { ...COMPACT_STYLE, myRow: { ...myRow, meldEnd: usableWidth / 2 / tileWidth } },
     handTop,
@@ -92,34 +95,55 @@ export function createCompactStage(width: number, height: number, insets: Insets
   };
 }
 
+/** PCの画面の下端から、手牌、順位の札、解説のカードを積んだ高さ（--u単位）。study.cssの--cardTopと同じ */
+const WIDE_CARD_TOP = 244;
+const WIDE_TOP = 4;
+// 対面の手牌の上端から、自分の河の3段目まで。自分の山は解説のカードに隠れてよい
+const [WIDE_FAR, WIDE_NEAR]: [Vec3, Vec3] = [[0, TILE_HEIGHT, -10.7], [0, 0, 7.4]];
+
+/** PC。手牌は下端に固定し、卓は解説のカードの場所をいつも空けて写す。開くたびに卓が動くと、河を見失う */
+export function createWideStage(width: number, height: number): Stage {
+  const unit = Math.min(width / 1280, height / 720);
+  const centerX = width / 2;
+  const fullFocal = (360 * unit) / HALF_FOV_TAN;
+  const hand = createLensCamera(width, height, { focal: fullFocal, centerX, centerY: height - 360 * unit });
+  const [far, near] = [sight(WIDE_FAR), sight(WIDE_NEAR)];
+  const [top, bottom] = [WIDE_TOP * unit, height - WIDE_CARD_TOP * unit];
+  const focal = Math.min(fullFocal, (bottom - top) / (far.slope - near.slope));
+  const rest = bottom - top - focal * (far.slope - near.slope);
+  const table = createLensCamera(width, height, { focal, centerX, centerY: bottom - rest / 2 + focal * near.slope });
+  return { table, hand, style: WIDE_STYLE, handTop: height - 102 * unit, bandTop: bottom };
+}
+
 const PORTRAIT_MARGIN = 3;
 const [PORTRAIT_FAR, PORTRAIT_NEAR]: [Vec3, Vec3] = [[0, 0.97, -8.95], [0, 0.83, 8.1]];
-/** 解説を開いている間は、対面の河から左右の河の手前の端までを見せる */
-const [OPEN_FAR, OPEN_NEAR]: [Vec3, Vec3] = [[0, 0.74, -7.4], [0, 0, 3.6]];
+/** 左右の河の手前の端。ここから下は解説のカードに隠れてよい */
+const PORTRAIT_SIDE_END: Vec3 = [0, 0, 4.15];
 const CORNER_EDGE = 7.45;
 /** 幅1に写る手牌の、画面での高さ */
 const PORTRAIT_HAND_RATIO = 1.5;
-/** 上の情報の行と名札、手牌のすぐ上のボタンと、選んだ牌が持ち上がる場所。CSSの--bandと対になる */
-export const PORTRAIT_ROWS = { status: 48, plates: 44, band: 52, raised: 62, raisedOpen: 30 };
+/** 上の名札の行、解説のカード、手牌のすぐ上のボタンと、選んだ牌が持ち上がる場所。CSSの--bandと--cardHeightと対になる */
+export const PORTRAIT_ROWS = { plates: 48, card: 188, band: 52, raised: 62 };
 
 /** 縦の画面。一つのカメラで、河が幅に収まるまで卓を拡大し、いちばん手前に自分の手牌を幅いっぱいに並べる */
-export function createPortraitStage(width: number, height: number, insets: Insets, coveredBottom: number): Stage {
+export function createPortraitStage(width: number, height: number, insets: Insets): Stage {
   const { myRow } = PORTRAIT_STYLE;
   const usableWidth = width - insets.left - insets.right - PORTRAIT_MARGIN * 2;
   const centerX = insets.left + PORTRAIT_MARGIN + usableWidth / 2;
-  const top = insets.top + PORTRAIT_ROWS.status + PORTRAIT_ROWS.plates;
+  const top = insets.top + PORTRAIT_ROWS.plates;
   const tileWidth = usableWidth / (-2 * myRow.handStart);
   const handBottom = height - insets.bottom - HAND_BOTTOM;
-  const isOpen = coveredBottom > 0;
-  // 解説を開いている間は牌の名前を出さないので、そのぶんを解説に回す
-  const raised = isOpen ? PORTRAIT_ROWS.raisedOpen : PORTRAIT_ROWS.raised;
-  const bandTop = handBottom - tileWidth * PORTRAIT_HAND_RATIO - raised - PORTRAIT_ROWS.band;
+  const bandTop = handBottom - tileWidth * PORTRAIT_HAND_RATIO - PORTRAIT_ROWS.raised - PORTRAIT_ROWS.band;
+  const cardTop = bandTop - PORTRAIT_ROWS.card;
 
-  const [far, near] = (isOpen ? [OPEN_FAR, OPEN_NEAR] : [PORTRAIT_FAR, PORTRAIT_NEAR]).map((edge) => sight(edge, PORTRAIT_VIEW)) as [Sight, Sight];
+  const [far, near, sideEnd] = [PORTRAIT_FAR, PORTRAIT_NEAR, PORTRAIT_SIDE_END].map((edge) => sight(edge, PORTRAIT_VIEW)) as [Sight, Sight, Sight];
   const corner = sight([0, 0, CORNER_EDGE], PORTRAIT_VIEW);
-  const focal = Math.min(((usableWidth / 2) * corner.depth) / CORNER_EDGE, (bandTop - coveredBottom - top) / (far.slope - near.slope));
-  // 余った高さは対面の奥に回し、自分の山と手牌を離さない
-  const centerY = bandTop - coveredBottom + focal * near.slope;
+  const focal = Math.min(
+    ((usableWidth / 2) * corner.depth) / CORNER_EDGE,
+    (cardTop - top) / (far.slope - sideEnd.slope),
+    (bandTop - top) / (far.slope - near.slope),
+  );
+  const centerY = Math.min(cardTop + focal * sideEnd.slope, bandTop + focal * near.slope);
   const camera = createLensCamera(width, height, { focal, centerX, centerY }, PORTRAIT_VIEW);
 
   // 手牌の下の端が画面の下に来る所まで、手前へ寄せる

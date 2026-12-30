@@ -174,6 +174,8 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
     createSolid([11.4, 0.5, 11.4], 0.05, MATERIAL.felt, [at([0, -0.5, 0])]),
     createSolid([0.72, 0.85, 12.6], 0.3, MATERIAL.wood, [at([-11.9, -0.12, 0]), at([11.9, -0.12, 0])]),
     createSolid([11.3, 0.85, 0.72], 0.3, MATERIAL.wood, [at([0, -0.12, -11.9]), at([0, -0.12, 11.9])]),
+    // 卓を奥へ寄せて写すので、手前の縁を伸ばさないと手牌の下に床が見える
+    createSolid([12.6, 0.85, 2.3], 0.3, MATERIAL.wood, [at([0, -0.12, 14.8])]),
     createSolid([2.42, 0.3, 2.42], 0.12, MATERIAL.console, [at([0, 0.16, 0])]),
     stickMesh,
   ];

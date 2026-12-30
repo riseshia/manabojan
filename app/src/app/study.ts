@@ -1,21 +1,20 @@
 import type { Action, PlayerView } from "@contract";
-import { advise, type Advice, type Candidate, type Style } from "../advisor/index";
-import { explain, explainHints, type Explanation, type HintCard } from "../explain/index";
+import { advise, type Advice, type Candidate, NORMAL_STYLE } from "../advisor/index";
+import { explain, type Explanation } from "../explain/index";
 import type { Lang } from "../i18n/lang";
 
-/** hintsは答えを見る前に出せるメリット・デメリット。推奨かどうかは読み取れない */
-export type Study = { advice: Advice; explanation: Explanation; hints: Record<Candidate["id"], HintCard> };
+export type Study = { advice: Advice; explanation: Explanation };
 
 /** 言語を切り替えても計算し直さないよう、どの言語の文も作っておく */
 export type Studies = Record<Lang, Study>;
 
-export type StudyRequest = { view: PlayerView; style: Style; decision: number };
+export type StudyRequest = { view: PlayerView; decision: number };
 export type StudyResponse = { decision: number; studies: Studies | null };
 
-export function studiesOf(view: PlayerView, style: Style): Studies | null {
-  const advice = advise(view, style);
+export function studiesOf(view: PlayerView): Studies | null {
+  const advice = advise(view, NORMAL_STYLE);
   if (!advice) return null;
-  const studyIn = (lang: Lang): Study => ({ advice, explanation: explain(advice, lang), hints: explainHints(advice, lang) });
+  const studyIn = (lang: Lang): Study => ({ advice, explanation: explain(advice, lang) });
   return { ja: studyIn("ja"), ko: studyIn("ko") };
 }
 

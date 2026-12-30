@@ -1,6 +1,7 @@
 import type { PlayerIndex, TileFace, TileKind, YakuId } from "@contract";
-import { DRAW_TENPAI_WALL } from "./constants";
+import { DRAW_TENPAI_WALL, NOTABLE_OPEN_DANGER } from "./constants";
 import type { Draft } from "./candidates";
+import { dangerOf } from "./danger";
 import { type Evaluation, canStillRiichi, drawsLeft, isKokushiHand, isYakumanHand } from "./evaluate";
 import type { HandGraph } from "./handGraph";
 import type { Judgement } from "./ranking";
@@ -8,7 +9,7 @@ import { type Scores, type Standing, afterRiichi, isFinalRound, placeOf, pointSt
 import { brokenShape, isIsolated, waitShapeOf } from "./shapes";
 import { type Sight, discardedCount, heldTiles, locationsOf } from "./sight";
 import { PLAYERS, countDora, countKinds, isDragon, isHonor, isYaochu, kindOf, tilesOf } from "./tiles";
-import type { Candidate, DangerByOpponent, DiscardAction, Rank, Reason, ReasonBody, ReasonCode, TileRef } from "./types";
+import type { CallComparison, Candidate, DangerByOpponent, DiscardAction, Rank, Reason, ReasonBody, ReasonCode, TileRef } from "./types";
 
 type Side = Reason["side"];
 type Options = { evidence?: TileRef[]; level?: Reason["level"]; isEstimated?: boolean };
@@ -20,34 +21,36 @@ type Input = { sight: Sight; graph: HandGraph; drafts: Draft[]; judgement: Judge
 const WEIGHT: Record<ReasonCode, number> = {
   WIN_NOW: 100, CALL_NO_YAKU: 98, WIN_ENDS_FIRST: 90, FURITEN: 85, SHANTEN_BACK: 80, WORTH_COST: 79, SHANTEN_ADVANCED: 78,
   YAKU_CONFIRMED: 76, YAKU_KEPT: 37, GENBUTSU: 74, WAIT: 72, UKEIRE: 70, UKEIRE_LESS: 68, UKEIRE_LOST: 68, UKEIRE_MORE: 68, WAIT_LESS: 68,
-  MUSUJI: 66, KATASUJI: 65, SUJI: 64, KABE: 64, HONOR_DANGER: 60, SAFE_TURNS: 58, SHANTEN_KEPT: 56,
+  CALL_COMPARED: 88, SAFETY_BY_PLAYER: 75, MUSUJI: 66, KATASUJI: 65, SUJI: 64, KABE: 64, OPEN_HAND_DANGER: 62, HONOR_DANGER: 60, SAFE_TURNS: 58, SHANTEN_KEPT: 56,
   RIICHI_RAISES_VALUE: 55, DAMA_NO_YAKU: 54, CALL_YAKU_UNSURE: 53, REVERSAL_EASIER: 52, VALUE_LESS: 50, VALUE_MORE: 50,
   DORA_LOST: 48, DEAL_IN_PLACE: 47, WIN_PLACE: 46, RIICHI_LOCKS: 45, DAMA_RON: 44, DAMA_CAN_FOLD: 43, FAR_FROM_WIN: 42,
-  SHAPE_BROKEN: 40, MENZEN_KEPT: 38, MENZEN_LOST: 38, CALLED_TILE_LEFT: 36, TILE_USEFUL: 34, SAFE_TILE_LATER: 33,
+  SHAPE_BROKEN: 40, CALLED_TILE_LEFT: 36, TILE_USEFUL: 34, SAFE_TILE_LATER: 33,
   WAIT_VALUES: 30, DRAW_TENPAI: 32, VALUE_RANGE: 28, ISOLATED: 26, ALMOST_EQUAL: 0,
 };
 
 /** 1위보다 나쁜 후보의 한 줄 이유로 고르는 순서 */
 const LOSS_ORDER: Record<Component, readonly ReasonCode[]> = {
-  risk: ["MUSUJI", "KATASUJI", "HONOR_DANGER", "SUJI", "KABE"],
+  risk: ["SAFETY_BY_PLAYER", "MUSUJI", "KATASUJI", "OPEN_HAND_DANGER", "HONOR_DANGER", "SUJI", "KABE"],
   attack: [
-    "CALL_NO_YAKU", "SHANTEN_BACK", "SHANTEN_KEPT", "FURITEN", "WAIT_LESS", "UKEIRE_LESS", "VALUE_LESS", "REVERSAL_EASIER",
+    "CALL_NO_YAKU", "CALL_COMPARED", "SHANTEN_BACK", "SHANTEN_KEPT", "FURITEN", "WAIT_LESS", "UKEIRE_LESS", "VALUE_LESS", "REVERSAL_EASIER",
     "RIICHI_LOCKS",
-    "SAFE_TURNS", "DORA_LOST", "SHAPE_BROKEN", "CALL_YAKU_UNSURE", "MENZEN_LOST",
+    "SAFE_TURNS", "DORA_LOST", "SHAPE_BROKEN", "CALL_YAKU_UNSURE",
   ],
   keep: ["DORA_LOST", "TILE_USEFUL", "SAFE_TILE_LATER", "SHAPE_BROKEN"],
 };
 /** 1위 후보의 한 줄 이유로 고르는 순서 */
 const TOP_ORDER: Record<"win" | "threat" | "quiet", readonly ReasonCode[]> = {
   win: ["WIN_NOW"],
-  threat: ["GENBUTSU", "KABE", "SUJI", "HONOR_DANGER", "WORTH_COST", "WAIT", "RIICHI_RAISES_VALUE", "DAMA_RON", "MENZEN_KEPT", "SHANTEN_KEPT", "UKEIRE"],
+  threat: ["CALL_COMPARED", "SAFETY_BY_PLAYER", "GENBUTSU", "KABE", "SUJI", "HONOR_DANGER", "WORTH_COST", "WAIT", "RIICHI_RAISES_VALUE", "DAMA_RON", "SHANTEN_KEPT", "UKEIRE"],
   quiet: [
-    "WIN_ENDS_FIRST", "WORTH_COST", "YAKU_CONFIRMED", "SHANTEN_ADVANCED", "MENZEN_KEPT", "RIICHI_RAISES_VALUE", "WAIT", "UKEIRE_MORE", "UKEIRE", "YAKU_KEPT",
+    "WIN_ENDS_FIRST", "CALL_COMPARED", "WORTH_COST", "YAKU_CONFIRMED", "SHANTEN_ADVANCED", "RIICHI_RAISES_VALUE", "WAIT", "UKEIRE_MORE", "UKEIRE", "YAKU_KEPT",
     "SHANTEN_KEPT", "ISOLATED",
   ],
 };
 const LOW_COMBINATIONS = 6;
 const MIN_VALUE_GAP = 1000;
+/** 울고 나서 버틸 수 있는 순이 이보다 많이 남으면 수비가 약해진다고 말하지 않는다 */
+const FEW_SAFE_TURNS = 3;
 
 export function discardOf({ steps }: Pick<Candidate, "steps">): DiscardAction | null {
   const last = steps.at(-1);
@@ -57,6 +60,7 @@ export function discardOf({ steps }: Pick<Candidate, "steps">): DiscardAction | 
 const isCall = ({ steps }: Candidate) => steps[0].type === "pon" || steps[0].type === "chi";
 /** 1위가 치르는 대가. 요약에서 숨기지 않는다 */
 export const COST_CODES: readonly ReasonCode[] = ["SHANTEN_BACK", "SHAPE_BROKEN"];
+const callKey = ({ steps: [first] }: Candidate) => (first.type === "pon" || first.type === "chi" ? `${first.type}:${first.use.join()}` : first.type);
 const isRiichi = (candidate: Candidate) => discardOf(candidate)?.riichi ?? false;
 
 export function explainReasons({ sight, graph, drafts, judgement }: Input): { candidates: Candidate[]; ranking: Rank[] } {
@@ -92,12 +96,14 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     addSpeed(candidate, rival, add);
     addValue(candidate, rival, add);
     if (candidate.shanten === 0) addWaits(draft, rival, add);
-    if (!isTurn) addCall(draft, add);
+    if (!isTurn) addCall(draft, rival !== null, add);
     const discard = discardOf(candidate);
     if (discard) {
       addTileUse(draft, discard.tile, add);
       if (rival === null) addLost(draft, discard.tile, reasons.some(({ code }) => code === "SHAPE_BROKEN"), add);
-      for (const danger of candidate.danger) addDanger(discard.tile, danger, add);
+      const isSplit = addSafetyByPlayer(draft, discard.tile, add);
+      for (const danger of candidate.danger) if (!isSplit || danger.label !== "genbutsu") addDanger(discard.tile, danger, add);
+      addOpenHands(draft, discard.tile, add);
       addSafeTurns(candidate, discard.tile, add);
     }
     addScore(candidate, add);
@@ -105,7 +111,17 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
       const worth = worthOf(draft, reasons);
       if (worth) add("pro", worth, { level: "summary" });
     }
-    return reasons.sort((a, b) => b.weight - a.weight);
+    return withoutRepeats(reasons).sort((a, b) => b.weight - a.weight);
+  }
+
+  /** 울기를 견준 말이 이미 담고 있는 이유는 따로 말하지 않는다 */
+  function withoutRepeats(reasons: Reason[]): Reason[] {
+    const compared = reasons.find((reason) => reason.code === "CALL_COMPARED");
+    if (compared?.code !== "CALL_COMPARED") return reasons;
+    const { lead, shanten: [passed, called], yaku } = compared;
+    const repeated: ReasonCode[] = lead === "gain" ? (called < passed ? ["SHANTEN_ADVANCED"] : ["YAKU_CONFIRMED"])
+      : yaku === "none" && reasons.some(({ code }) => code === "CALL_NO_YAKU") ? ["CALL_COMPARED"] : [];
+    return reasons.filter(({ code }) => !repeated.includes(code));
   }
 
   type Add = (side: Side, body: ReasonBody, options?: Options) => void;
@@ -221,12 +237,11 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     if (sight.threats.length > 0) add("pro", { code: "DAMA_CAN_FOLD" });
   }
 
-  function addCall({ candidate, reach }: Draft, add: Add): void {
+  function addCall(draft: Draft, isRanked: boolean, add: Add): void {
+    const { candidate, reach } = draft;
+    if (!canCall) return; // 론을 넘길지만 정하는 자리다
+    addComparison(draft, isRanked, add);
     if (!isCall(candidate)) {
-      if (!canCall) return; // 론을 넘길지만 정하는 자리다
-      const hasMenzen = view.hand.melds.every(({ type }) => type === "ankan");
-      const canRiichi = canStillRiichi(view, candidate.shanten, true);
-      if (hasMenzen) add("pro", { code: "MENZEN_KEPT", canRiichi }, { level: "summary" });
       if (view.legalActions.some(({ type }) => type === "pon")) {
         const kind = kindOf(view.respondingTo!.tile);
         add("con", { code: "CALLED_TILE_LEFT", kind, count: sight.unseen[kind]! });
@@ -247,8 +262,47 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
         add("pro", { code: "YAKU_KEPT", yaku: value.yaku, type: call.type, tile: view.respondingTo!.tile });
       }
     } else add("con", { code: "CALL_YAKU_UNSURE", isTsumoOnly: false }, { level: "summary" });
+  }
+
+  /** 울 때와 울지 않을 때를 견준다. 순위를 아는 자리면 1위에는 유리한 쪽을, 나머지에는 불리한 쪽을 앞세운다 */
+  function addComparison({ candidate }: Draft, isRanked: boolean, add: Add): void {
+    const isCalling = isCall(candidate);
+    const pass = drafts.find(({ candidate: { steps } }) => steps[0].type === "pass");
+    const call = isCalling ? draftOf.get(candidate.id)! : callToCompare(isRanked);
+    if (!pass || !call) return;
+    const comparison = compareCall(pass, call);
+    const { shanten: [passed, called], yaku, gained, points, safeTurns, losesRiichi } = comparison;
+    const hasGain = called < passed || gained.length > 0;
+    const hasCost = yaku !== "sure" || called >= passed || points !== null || safeTurns !== null || losesRiichi;
+    if (!hasGain && !hasCost) return;
+    const isWanted = isRanked ? ranks.get(candidate.id) === 1 : !isCalling || hasGain;
+    const wanted = isWanted === isCalling ? "gain" : "cost";
+    const lead = (wanted === "gain" ? hasGain : hasCost) ? wanted : wanted === "gain" ? "cost" : "gain";
+    add((lead === "gain") === isCalling ? "pro" : "con", { code: "CALL_COMPARED", lead, ...comparison }, { level: "summary" });
+  }
+
+  /** 스루와 견줄 울기. 순위를 말하면 안 되는 자리에서는 텐파이에 가장 가까운 것으로 고른다 */
+  function callToCompare(isRanked: boolean): Draft | undefined {
+    const calls = drafts.filter(({ candidate }) => isCall(candidate));
+    if (isRanked) return evaluations.map(({ id }) => draftOf.get(id)!).find(({ candidate }) => isCall(candidate));
+    return calls.sort(({ candidate: a }, { candidate: b }) => a.shanten - b.shanten || b.ukeire.total - a.ukeire.total)[0];
+  }
+
+  function compareCall(pass: Draft, call: Draft): CallComparison {
+    const [before, after] = [pass.candidate, call.candidate];
+    const isKnown = [before, after].every(({ value, isFuriten }) => value.basis === "completions" && value.noYaku !== "all" && !isFuriten);
+    const isCheaper = before.value.max - after.value.max >= MIN_VALUE_GAP;
+    const [passTurns, callTurns] = [before, after].map(({ safeTurns }) => safeTurns?.lowRisk ?? 0);
     const hasMenzen = view.hand.melds.every(({ type }) => type === "ankan");
-    if (hasMenzen && canStillRiichi(view, baseShanten, true)) add("con", { code: "MENZEN_LOST" });
+    const { noYaku, yaku } = after.value;
+    return {
+      shanten: [before.shanten, after.shanten],
+      yaku: noYaku === "all" ? (call.reach.tsumo > 0 ? "tsumoOnly" : "none") : noYaku === "none" && yaku.length > 0 ? "sure" : "some",
+      gained: noYaku === "none" ? yaku.filter((id) => !isYakuHeld(id)) : [],
+      points: isKnown && isCheaper ? [before.value.max, after.value.max] : null,
+      safeTurns: sight.threats.length > 0 && callTurns! < passTurns! && callTurns! <= FEW_SAFE_TURNS ? [passTurns!, callTurns!] : null,
+      losesRiichi: hasMenzen && canStillRiichi(view, before.shanten, true),
+    };
   }
 
   /** 울기 전부터 석 장을 갖춘 역패인가 */
@@ -338,6 +392,30 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     }
   }
 
+  /** 조심할 사람마다 안전한 정도가 갈리는지. 말했으면 true */
+  function addSafetyByPlayer({ candidate, input }: Draft, tile: TileFace, add: Add): boolean {
+    const isNotable = ({ player, rate }: Draft["input"]["exposures"][number]) =>
+      rate >= NOTABLE_OPEN_DANGER && meldCount(player) > 0 && !sight.threats.includes(player);
+    const open = input.exposures.filter(isNotable).map(({ player }) => dangerOf(sight, player, kindOf(tile)));
+    const dangers = [...candidate.danger, ...open];
+    if (dangers.length < 2 || candidate.danger.every(({ label }) => label !== "genbutsu")) return false;
+    const labels = dangers.map(({ player, label }) => ({ player, label, melds: sight.threats.includes(player) ? 0 : meldCount(player) }));
+    const isSafe = dangers.every(({ label, combinations }) => !["musuji", "katasuji"].includes(label) && (label !== "honor" || combinations <= LOW_COMBINATIONS));
+    add(isSafe ? "pro" : "con", { code: "SAFETY_BY_PLAYER", tile, labels }, { evidence: dangers.flatMap(({ evidence }) => evidence), level: "summary" });
+    return true;
+  }
+
+  const meldCount = (player: PlayerIndex) => view.players[player].melds.filter(({ type }) => type !== "ankan").length;
+
+  function addOpenHands({ input }: Draft, tile: TileFace, add: Add): void {
+    for (const { player, rate, cause } of input.exposures) {
+      const melds = view.players[player].melds.flatMap(({ type }, meldIndex): Extract<TileRef, { at: "meld" }>[] =>
+        type === "ankan" ? [] : [{ at: "meld", player, meldIndex }]);
+      if (rate < NOTABLE_OPEN_DANGER || melds.length === 0) continue;
+      add("con", { code: "OPEN_HAND_DANGER", tile, player, melds: melds.length, cause }, { evidence: melds, level: "summary", isEstimated: true });
+    }
+  }
+
   function addSafeTurns({ danger, safeTurns }: Candidate, tile: TileFace, add: Add): void {
     if (!safeTurns) return;
     const isGenbutsu = danger.every(({ label }) => label === "genbutsu");
@@ -383,8 +461,11 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
   }
 
   function headlineOf(candidate: Candidate, reasons: Reason[], used: Set<ReasonCode>): Reason {
+    // 같은 울기에서 버릴 패만 다른 후보는 울기의 득실이 같다. 가장 나은 하나에만 말하고, 나머지는 버리는 패로 견준다.
+    const first = evaluations.find(({ id }) => callKey(draftOf.get(id)!.candidate) === callKey(candidate));
+    const usable = first!.id === candidate.id ? reasons : reasons.filter(({ code }) => code !== "CALL_COMPARED");
     const find = (codes: readonly ReasonCode[], side?: Side) =>
-      codes.flatMap((code) => reasons.find((reason) => reason.code === code && (!side || reason.side === side)) ?? [])[0];
+      codes.flatMap((code) => usable.find((reason) => reason.code === code && (!side || reason.side === side)) ?? [])[0];
     // 화료할 수 없게 된다는 사실은 순위와 상관없이 가장 먼저 보여야 한다.
     const noYaku = find(["CALL_NO_YAKU"]);
     if (noYaku) return noYaku;
@@ -392,7 +473,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     const isJointTop = ranks.get(candidate.id) === 1;
     if (isJointTop) {
       const order = TOP_ORDER[candidate.plan === "win" ? "win" : sight.threats.length > 0 ? "threat" : "quiet"];
-      const found = find(order.filter((code) => !isTenpai || !used.has(code)), "pro") ?? find(order, "pro") ?? reasons.find(({ side }) => side === "pro");
+      const found = find(order.filter((code) => !isTenpai || !used.has(code)), "pro") ?? find(order, "pro") ?? usable.find(({ side }) => side === "pro");
       if (found) {
         if (isTenpai) used.add(found.code);
         return found;
@@ -408,7 +489,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
         const found = find(LOSS_ORDER[component], component === "risk" ? undefined : "con");
         if (found) return found;
       }
-      const largest = reasons.find(({ side }) => side === "con");
+      const largest = usable.find(({ side }) => side === "con");
       if (largest) return largest;
     }
     return {

@@ -113,10 +113,32 @@
 .is-compact .standings li .ui-digits { font-size: 22px; }
 
 /* 卓を続けて押していると、出てきたばかりのボタンまで押してしまう */
+/* 続きがあるときだけ、下の縁を明るくする */
+.is-compact :is(.result-body, .result-step) { background: linear-gradient(to top, #0b2422 60%, transparent) bottom / 100% 30px no-repeat local, linear-gradient(to top, #f3ecd966, transparent) bottom / 100% 16px no-repeat scroll; }
+/* 役が多くて左の列が続くときも、本場と供託を足した受け取りは見えたままにする */
+.is-compact .result-total { position: sticky; top: 0; }
+
 @media (pointer: coarse) {
   .result-scrim { animation: result-guard 350ms step-end; }
 }
 @keyframes result-guard { from { pointer-events: none; } }
+
+/* 低い横の画面では、計算の手順が一度に見えるよう、ボタンを右の列に移して牌を小さくする */
+@media (pointer: coarse) and (max-height: 379px) {
+  .is-compact .result-hand { padding: 17px 8px 6px; }
+  .is-compact .result-hand .ui-tile, .is-compact .result-hand.is-tight .ui-tile { width: 24px; height: 33px; }
+  .is-compact .result.is-calculation { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 124px; gap: 5px 12px; padding: 5px 12px; }
+  .is-compact .is-calculation .result-hand { grid-column: 1; margin: 0; padding: 4px 8px 7px; }
+  .is-compact .is-calculation .result-hand .is-win > span { left: 100%; bottom: 50%; transform: translate(8px, 50%); }
+  .is-compact .is-calculation .result-nav { grid-area: 2 / 1; }
+  .is-compact .is-calculation .result-nav .ui-button { height: 40px; }
+  .is-compact .is-calculation .result-step { grid-area: 3 / 1; gap: 4px; line-height: 1.3; }
+  .is-compact .is-calculation .result-rows > div { padding: 1px 0; line-height: 1.2; }
+  .is-compact .is-calculation .result-limits li { padding: 2px; line-height: 1.2; }
+  .is-compact .is-calculation .result-foot { grid-area: 1 / 2 / 4 / 3; flex-direction: column; }
+  .is-compact .is-calculation .result-foot .ui-button { min-width: 0; width: 100%; padding: 0; }
+  .is-compact .is-calculation .result-foot .result-tabs { flex-direction: column; margin: 50px 0 0; }
+}
 
 @media (pointer: coarse) and (max-height: 319px) {
   .is-compact .result { padding: 4px 14px 6px; gap: 3px; }

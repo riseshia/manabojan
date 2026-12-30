@@ -58,7 +58,9 @@ export function phraseOf(reason: Reason, { advice, candidate, lang, isHint = fal
       return say.worthWidth({ other, count, otherCount, backTo: candidate.shanten > against.shanten ? candidate.shanten : null });
     }
     case "SHANTEN_KEPT": return say.shantenKept(reason);
-    case "SHANTEN_BACK": return reason.from === 0 ? say.tenpaiBroken(reason) : say.shantenBack(reason);
+    case "SHANTEN_BACK":
+      if (reason.from < 0) return say.winPassed(reason);
+      return reason.from === 0 ? say.tenpaiBroken(reason) : say.shantenBack(reason);
     case "SHANTEN_ADVANCED": return say.shantenAdvanced(reason);
     case "FAR_FROM_WIN": return say.farFromWin(reason);
 
@@ -116,6 +118,16 @@ export function phraseOf(reason: Reason, { advice, candidate, lang, isHint = fal
         seat: seat(reason.player), missing: reason.missing, open: ryanmenOf(reason.remaining), combinations: reason.combinations,
       });
     case "HONOR_DANGER": return say.honorDanger({ tile: reason.tile, seat: seat(reason.player), rest: restOf(reason) });
+    case "OPEN_HAND_DANGER":
+      return say.openHandDanger({ tile: reason.tile, seat: seat(reason.player), melds: reason.melds, cause: reason.cause });
+    case "SAFETY_BY_PLAYER": {
+      const labels = [...reason.labels].sort((a, b) => fromDealer(a.player) - fromDealer(b.player));
+      return say.safetyByPlayer({
+        tile: reason.tile,
+        safe: labels.filter(({ label }) => label === "genbutsu").map(({ player }) => [seat(player)]),
+        risky: labels.flatMap(({ player, label, melds }) => (label === "genbutsu" ? [] : [{ seat: seat(player), label, melds }])),
+      });
+    }
     case "SAFE_TURNS":
       return reason.copies >= reason.turns
         ? say.safeTurnsOwn(reason)
@@ -137,8 +149,7 @@ export function phraseOf(reason: Reason, { advice, candidate, lang, isHint = fal
     case "CALL_NO_YAKU": return candidate.shanten === 0 ? say.callNoYaku(candidate) : say.callNoYakuYet(candidate);
     case "DRAW_TENPAI": return say.drawTenpai({});
     case "CALL_YAKU_UNSURE": return reason.isTsumoOnly ? say.callYakuTsumoOnly({}) : say.callYakuUnsure({});
-    case "MENZEN_LOST": return say.menzenLost({});
-    case "MENZEN_KEPT": return say.menzenKept(reason);
+    case "CALL_COMPARED": return say.callCompared({ ...reason, yaku: yakuNames(reason.gained), state: reason.yaku });
     case "CALLED_TILE_LEFT": {
       const tile = faceOf(reason.kind);
       return reason.count === 0 ? say.calledTileGone({ tile }) : say.calledTileLeft({ tile, count: reason.count });

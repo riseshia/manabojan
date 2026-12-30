@@ -15,7 +15,7 @@ function ryanmenList(blocked: TileKind[][]): Inline[] {
   return join(blocked.map((holds) => line`${pictures(holds)} ${term("ryanmen")}`), ", ");
 }
 
-/** 68통 간짱, 89통 변짱, 샤보, 단기 */
+/** 68통 간짱, 89통 변짱, 샨퐁, 단기 */
 function remainingList(remaining: DangerShape[]): Inline[] {
   return join(remaining.map(({ shape, holds }) =>
     shape === "shanpon" || shape === "tanki" ? [shapeName(shape)] : line`${pictures(holds)} ${shapeName(shape)}`,
@@ -46,12 +46,12 @@ function pointsRange(min: number, max: number): Inline[] {
 }
 
 const CONFIDENCE_LABELS: Record<Confidence, string> = {
-  clear: "확실한 차이", close: "근소한 차이", split: "의견이 갈림", outOfScope: "추천 없음",
+  clear: "확실한 차이", close: "근소한 차이", split: "의견이 갈림",
 };
 const LEVEL_WORDS: Record<Level, string> = { low: "낮췄을 때", mid: "보통으로 했을 때", high: "높였을 때" };
 const PLAN_LABELS: Record<PlanVerdict, Inline[]> = {
   push: [term("oshi")], detour: [term("mawashi")], fold: [term("ori")], win: line`화료`,
-  split: line`의견이 갈림`, outOfScope: line`추천 없음`,
+  split: line`의견이 갈림`,
 };
 
 const gap = (points: number): Inline[] => (points === 0 ? line`동점` : line`${num(points, "点")} 차이`);
@@ -111,6 +111,7 @@ export const ko: Phrasebook = {
       body: line`유효패가 ${num(count, "枚")}[으로], ${other}의 ${num(otherCount, "枚")}보다 많아요.`,
     }),
     shantenKept: ({ shanten }) => ({ line: line`${shantenName(shanten)} 그대로`, body: line`${shantenName(shanten)} 그대로예요.` }),
+    winPassed: ({ to }) => ({ line: line`화료를 넘기게 된다`, body: line`쯔모 화료를 넘기고 ${shantenName(to)}[으로] 돌아가요.` }),
     tenpaiBroken: ({ to }) => ({ line: line`텐파이가 깨진다`, body: line`텐파이를 깨고 ${shantenName(to)}[으로] 돌아가요.` }),
     shantenBack: ({ from, to }) => ({
       line: line`${shantenName(to)}[으로] 돌아간다`, body: line`${shantenName(from)}에서 ${shantenName(to)}[으로] 돌아가요.`,
@@ -176,7 +177,7 @@ export const ko: Phrasebook = {
       line: line`다음에 위험한 패를 뽑으면 내릴 수 있다`, body: line`리치하지 않았으니, 다음에 위험한 패를 뽑으면 내릴 수 있어요.`,
     }),
     riichiLocks: () => ({
-      line: line`리치하면 내릴 수 없다`, body: line`리치한 뒤에는 ${term("tacha")}이 리치해도 내릴 수 없어요.`,
+      line: line`리치하면 내릴 수 없다`, body: line`리치한 뒤에는 ${term("tacha")}가 리치해도 내릴 수 없어요.`,
     }),
     furitenMissed: () => ({
       line: line`넘기면 이번 국에는 더 이상 론할 수 없다`,
@@ -235,6 +236,23 @@ export const ko: Phrasebook = {
       line: line`${seat}에게 ${term("musuji")}, 쏘이는 조합 ${num(combinations, "通り")}`,
       body: line`${kindList(missing)}[이] 아직 통과되지 않아서, ${ryanmenList(open)} 대기에 쏘일 수 있어요. ${patterns(combinations)}`,
     }),
+    openHandDanger: ({ tile: face, seat, melds, cause }) => ({
+      line: line`${melds}번 운 ${seat}에게 쏘일 수 있다`,
+      body: line`${seat}[은] ${melds}번 울어서 이미 텐파이일 수 있어요. ${
+        cause === "suit" ? line`운 수패는 1색뿐이고, ${tile(face)}도 같은 색이에요.`
+          : cause === "dora" ? line`${tile(face)}[은] 도라라서, 쏘이면 크게 잃어요.`
+          : line`${tile(face)}[은] 아직 통과되지 않았어요.`}`,
+    }),
+    safetyByPlayer: ({ tile: face, safe, risky }) => {
+      const reason = { suji: line`${term("suji")}`, kabe: line`${term("kabe")} 바깥`, katasuji: line`${term("katasuji")}`, musuji: line`${term("musuji")}`, honor: line`아직 통과되지 않은 ${term("jihai")}` };
+      const risks = (tail: Inline[]) => join(risky.map(({ seat, label }) => line`${seat}에게는 ${reason[label]}`), ", ").concat(tail);
+      if (risky.length === 0) return { line: line`${join(safe, ", ")} 모두의 ${term("genbutsu")}`, body: line`${tile(face)}[은] ${join(safe, ", ")} 모두에게 ${term("genbutsu")}이라 쏘이지 않아요.` };
+      const isLow = risky.every(({ label }) => label === "suji" || label === "kabe");
+      return {
+        line: line`${join(safe, ", ")}에게는 ${term("genbutsu")}, ${risks([])}`,
+        body: line`${tile(face)}[은] ${join(safe, ", ")}에게는 ${term("genbutsu")}이지만, ${risks([])}[이라] ${isLow ? "위험이 낮은 편이어도 쏘일 수 있어요." : "쏘일 수 있어요."}`,
+      };
+    },
     honorDanger: ({ tile: face, seat, rest }) => ({
       line: line`${term("jihai")}, ${seat}에게 쏘이는 조합 ${num(rest.combinations, "通り")}`,
       body: rest.level === "none"
@@ -286,7 +304,7 @@ export const ko: Phrasebook = {
       line: line`${term("yaku")}을 만들 길이 아직 안 보인다`,
       body: line`울면 ${shantenName(shanten)}[이] 되지만, ${term("yaku")}을 만들 길이 아직 안 보여요. 이대로 빨리만 가면 텐파이해도 화료하지 못할 수 있어요.`,
     }),
-    drawTenpai: () => ({ line: line`유국 때 텐파이료는 노릴 수 있다`, body: line`화료하지 못해도 유국 때 텐파이료는 노릴 수 있어요.` }),
+    drawTenpai: () => ({ line: line`류쿄쿠 때 텐파이료는 노릴 수 있다`, body: line`화료하지 못해도 류쿄쿠 때 텐파이료는 노릴 수 있어요.` }),
     callYakuTsumoOnly: () => ({
       line: line`쯔모할 때만 ${term("yaku")}이 붙어 론할 수 없다`,
       body: line`울면 쯔모할 때만 ${term("yaku")}이 붙어요. 론으로는 화료할 수 없어요.`,
@@ -294,12 +312,28 @@ export const ko: Phrasebook = {
     callYakuUnsure: () => ({
       line: line`${term("yaku")}이 아직 확정되지 않는다`, body: line`울어도 아직 ${term("yaku")}이 확정되지 않아요.`,
     }),
-    menzenLost: () => ({
-      line: line`${term("menzen")}이 깨져 리치할 수 없다`, body: line`울면 ${term("menzen")}이 깨져서 리치할 수 없어요.`,
-    }),
-    menzenKept: ({ canRiichi }) => canRiichi
-      ? { line: line`${term("menzen")}이라 리치할 수 있다`, body: line`울지 않으면 ${term("menzen")} 그대로라, 리치할 수 있고 수비하기도 좋아요.` }
-      : { line: line`${term("menzen")}이라 수비하기 좋다`, body: line`울지 않으면 손패가 줄지 않아서 수비하기 좋아요.` },
+    callCompared: ({ lead, shanten: [passed, called], state, yaku, points, safeTurns, losesRiichi }) => {
+      const gains = [
+        ...(called < passed ? [called === 0
+          ? { line: line`울면 바로 텐파이가 된다`, say: line`울면 바로 텐파이예요` }
+          : { line: line`울면 텐파이까지 ${num(called, "枚")} 남는다`, say: line`울면 텐파이까지 ${num(called, "枚")} 남아요(안 울면 ${num(passed, "枚")})` }] : []),
+        ...(yaku.length > 0
+          ? [{ line: line`울면 ${join(yaku, "·")}[이] 확정된다`, say: line`울면 ${join(yaku, "·")}[이] 확정돼서, 어느 대기로도 화료할 수 있어요` }] : []),
+      ];
+      const costs = [
+        ...(state === "none" ? [{ line: line`울면 ${term("yaku")}이 없어 화료하기 어렵다`, say: line`울면 ${term("yaku")}을 만들 길이 안 보여서, 텐파이해도 화료하지 못할 수 있어요` }] : []),
+        ...(called > passed ? [{ line: line`울면 텐파이에서 멀어진다`, say: line`울면 텐파이에서 멀어져요` }] : []),
+        ...(called === passed ? [{ line: line`울어도 텐파이에 가까워지지 않는다`, say: line`울어도 텐파이에 가까워지지 않아요` }] : []),
+        ...(points ? [{ line: line`울면 최대 ${num(points[0], "点")}에서 ${num(points[1], "点")}[으로] 싸진다`, say: line`울면 론 ${term("daten")}이 최대 ${num(points[0], "点")}에서 ${num(points[1], "点")}[으로] 떨어져요` }] : []),
+        ...(safeTurns ? [{ line: line`울면 버틸 수 있는 게 ${num(safeTurns[0], "巡")}에서 ${num(safeTurns[1], "巡")}[으로] 준다`, say: line`울면 손패가 줄어, 덜 위험한 패로 버틸 수 있는 게 ${num(safeTurns[0], "巡")}에서 ${num(safeTurns[1], "巡")}[으로] 줄어요` }] : []),
+        ...(state === "tsumoOnly" ? [{ line: line`울면 론할 수 없다`, say: line`울면 쯔모할 때만 ${term("yaku")}이 붙어서 론할 수 없어요` }] : []),
+        ...(state === "some" ? [{ line: line`울면 화료하지 못하는 대기가 남을 수 있다`, say: line`울면 ${term("yaku")}이 안 붙어 화료하지 못하는 대기가 남을 수 있어요` }] : []),
+        ...(losesRiichi ? [{ line: line`울면 리치할 수 없다`, say: line`울면 리치할 수 없어요` }] : []),
+      ];
+      const [first, rest] = lead === "gain" ? [gains, costs] : [costs, gains];
+      const say = (facts: typeof gains) => join(facts.slice(0, 2).map((fact) => line`${fact.say}.`), " ");
+      return { line: first[0]!.line, body: line`${say(first)}${rest.length > 0 ? line` ${lead === "gain" ? "다만 " : "그 대신 "}${say(rest)}` : ""}` };
+    },
     calledTileGone: ({ tile: face }) => ({
       line: line`${tile(face)}[은] 더 남아 있지 않다`, body: line`${tile(face)}[은] 더 남아 있지 않아요.`,
     }),
@@ -323,7 +357,6 @@ export const ko: Phrasebook = {
     yaku: (yaku) => join(yaku.map(({ name, rate }) => line`${name} ${rate}`), ", "),
   },
   summary: {
-    noAdvice: () => line`이 국면에서는 추천을 내지 않아요. 아래 수치는 참고만 해 주세요.`,
     conclusion: ({ confidence, titles }) => {
       const all = join(titles, ", ");
       switch (confidence) {
@@ -347,8 +380,6 @@ export const ko: Phrasebook = {
   notices: {
     cpuOnly: () => line`화료율 같은 수치는 이 게임의 CPU를 상대할 때의 어림값이에요. 사람을 상대하면 달라져요.`,
     styleChanged: (standard) => line`성향 설정 때문에 추천이 달라졌어요(표준 설정이면 ${standard}).`,
-    multipleRiichi: (seats) => line`${join(seats, ", ")}[이] 리치해서 추천은 내지 않아요.`,
-    openHand: (seat) => line`${seat}[이] 3번 이상 울었어요. 운 손이 얼마나 위험한지는 아직 계산하지 못해서 추천은 내지 않아요.`,
     outlineValue: () => line`화료까지 먼 손이 있어서, 그 ${term("daten")}은 대략 어림한 값이에요.`,
     callProvisional: () => line`울지 말지의 순위는 아직 잠정이에요.`,
   },
@@ -377,7 +408,7 @@ export const ko: Phrasebook = {
   },
 };
 
-/** 남가나 북가, 친이나 서가 */
+/** 난차나 페차, 친이나 샤차 */
 function joinOr(items: Inline[][]): Inline[] {
   return items.reduce((all, item) => line`${all}[이나] ${item}`);
 }

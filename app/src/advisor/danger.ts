@@ -1,5 +1,4 @@
 import type { PlayerIndex, TileKind } from "@contract";
-import { DANGER_TURN, DANGER_WEIGHT, HONOR_DANGER_WEIGHT, MAX_DEAL_IN } from "./constants";
 import { type Sight, genbutsuOf, locationsOf } from "./sight";
 import { isHonor, shifted } from "./tiles";
 import type { DangerByOpponent, DangerShape, SafetyLabel, SafeTurns, TileRef } from "./types";
@@ -86,11 +85,4 @@ export function safeTurnsOf(discarded: TileKind, rest: TileKind[], dangers: Map<
   const turns = (isSafe: (kind: TileKind) => boolean) =>
     isSafe(discarded) ? 1 + rest.filter(isSafe).length : 0;
   return { genbutsu: turns(isGenbutsu), lowRisk: turns(isLow) };
-}
-
-/** 방총 확률의 추정 */
-export function dealInRate({ label, shapes }: DangerByOpponent, turn: number): number {
-  const raw = shapes.reduce((sum, { shape, combinations }) =>
-    sum + combinations * (label === "honor" ? HONOR_DANGER_WEIGHT : DANGER_WEIGHT[shape]), 0);
-  return Math.min(MAX_DEAL_IN, raw * Math.max(DANGER_TURN.min, DANGER_TURN.perTurn * turn));
 }

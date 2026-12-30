@@ -14,7 +14,6 @@ export type ForecastRecord = {
   /** 1위 행동을 골랐는가, 무작위 행동을 골랐는가 */
   isTop: boolean;
   isCall: boolean;
-  isOutOfScope: boolean;
   plan: Plan;
   shanten: number;
   turn: number;
@@ -77,7 +76,7 @@ export function measureForecast(seed: number): ForecastRecord | null {
   const probeAt = Math.floor(random() * decisions);
   const isTop = random() < 0.5;
   let passed = 0;
-  let probe: Pick<ForecastRecord, "isCall" | "isOutOfScope" | "plan" | "shanten" | "turn" | "predicted"> | null = null;
+  let probe: Pick<ForecastRecord, "isCall" | "plan" | "shanten" | "turn" | "predicted"> | null = null;
   let forced: ReturnType<typeof core.simpleCpu> | null = null;
   const result = playRound(start, randomFrom(wallSeed), (view, player) => {
     if (player !== hero) return null;
@@ -91,10 +90,10 @@ export function measureForecast(seed: number): ForecastRecord | null {
     }
     if (probe) return recommend(view).action;
     if (!isMine(view, player) || passed++ < probeAt) return null;
-    const { candidates, ranking, kind, discardConfidence } = advise(view)!;
+    const { candidates, ranking, kind } = advise(view)!;
     const chosen = isTop ? candidates.find(({ id }) => id === ranking[0]!.candidateId)! : candidates[Math.floor(random() * candidates.length)]!;
     probe = {
-      isCall: kind === "call", isOutOfScope: discardConfidence === "outOfScope", plan: chosen.plan, shanten: chosen.shanten,
+      isCall: kind === "call", plan: chosen.plan, shanten: chosen.shanten,
       turn: view.players[hero].river.length + 1, predicted: chosen.forecast,
     };
     forced = chosen.steps[1] ?? null;
@@ -105,7 +104,7 @@ export function measureForecast(seed: number): ForecastRecord | null {
   const mine = wins.find(({ winner }) => winner === hero);
   const [first] = finishMatch(start, result, random);
   return {
-    seed, isTop, ...(probe as Pick<ForecastRecord, "isCall" | "isOutOfScope" | "plan" | "shanten" | "turn" | "predicted">),
+    seed, isTop, ...(probe as Pick<ForecastRecord, "isCall" | "plan" | "shanten" | "turn" | "predicted">),
     won: mine ? 1 : 0,
     dealtIn: wins.some(({ from }) => from === hero) ? 1 : 0,
     points: mine ? totalPoints(mine.value.points) : null,

@@ -1,46 +1,18 @@
 import { expect, test } from "vitest";
 import { EXAMPLES } from "../advisor/testing/examples";
-import { NORMAL_STYLE } from "../advisor/index";
-import { plainText, type ForecastLine, type Sentence } from "../explain/index";
-import { groupByRank, isDefense, splitRanking } from "./Answer";
+import type { Sentence } from "../explain/index";
 import { ja } from "../i18n/text/ja";
-import { changeOf, rateText } from "./Forecast";
 import { absentTiles, evidenceKeys, stepMarks } from "./marks";
+import { badgeRank, bestOf, columnsOf, comparedLines, contrastOf, differs, isDefense, valueOf } from "./ranking";
 import { sceneOf } from "./scene";
-import { candidatesFor, studiesOf } from "./study";
+import { studiesOf } from "./study";
 
-const examples = Object.entries(EXAMPLES).map(([name, view]) => ({ name, view, study: studiesOf(view, NORMAL_STYLE)!.ja }));
+const examples = Object.entries(EXAMPLES).map(([name, view]) => ({ name, view, study: studiesOf(view)!.ja }));
 const keys = Array.from({ length: 136 }, (_, i) => "tile-" + i);
-const texts = (sentences: Sentence[]) => sentences.map(({ inlines }) => plainText(inlines));
-
-test.each(examples)("$name: hints never compare a tile with the recommended one", ({ study }) => {
-  for (const { merits, demerits, safety } of Object.values(study.hints)) {
-    expect(texts([...merits, ...demerits, ...safety]).join("\n")).not.toMatch(/切り|より|推奨|に減る|まま回せる/);
-  }
-});
-
-test.each(examples)("$name: the tile count is shown for every candidate that keeps the shanten", ({ study, view }) => {
-  if (view.respondingTo) return;
-  const best = Math.min(...study.advice.candidates.map(({ shanten }) => shanten));
-  for (const { id, shanten, ukeire } of study.advice.candidates) {
-    if (best <= 0 || shanten !== best) continue;
-    expect(texts(study.hints[id]!.merits).join()).toContain(`${ukeire.total}枚`);
-  }
-});
-
-test("a call that leaves no yaku is reported apart from the other demerits", () => {
-  const { study, view } = examples.find(({ name }) => name === "nine")!;
-  const noYaku = study.advice.candidates.filter(({ reasons }) => reasons.some(({ code }) => code === "CALL_NO_YAKU"));
-  expect(noYaku.length).toBeGreaterThan(0);
-  for (const { id } of noYaku) expect(study.hints[id]!.noYaku).not.toBeNull();
-  const pass = candidatesFor(study, view.legalActions.filter(({ type }) => type === "pass"));
-  expect(pass.map(({ id }) => study.hints[id]!.noYaku)).toEqual([null]);
-});
 
 test("actions are numbered from 1 without gaps in a call decision", () => {
   const { study } = examples.find(({ name }) => name === "eight")!;
-  const { main } = splitRanking(study);
-  expect(main.map(({ rank }) => rank)).toEqual([1, 2]);
+  expect(comparedLines(study).map(({ rank }) => rank)).toEqual([1, 2]);
 });
 
 test("every visible piece of evidence points to a tile on the table", () => {
@@ -62,39 +34,60 @@ function repeatedInHand(evidence: Sentence["evidence"]) {
 test("a call marks the tiles it uses and the discard as different tiles", () => {
   const { study, view } = examples.find(({ name }) => name === "eight")!;
   const scene = sceneOf(view, undefined, {}, { keys });
-  const [top] = splitRanking(study).main;
+  const [top] = comparedLines(study);
   const candidate = study.advice.candidates.find(({ id }) => id === top!.candidateId)!;
   const marks = stepMarks(candidate, scene, ja.marks);
   expect(marks.map(({ kind }) => kind)).toEqual(["use", "use", "discard"]);
   expect(new Set(marks.map(({ key }) => key)).size).toBe(3);
 });
 
-test("forecast changes compare the rounded values that are shown", () => {
-  const lineOf = (win: string, points: number): ForecastLine[] => [
-    { id: "win", label: [], value: [{ t: "text", s: win }] },
-    { id: "points", label: [], value: [{ t: "text", s: "約" }, { t: "num", value: points, unit: "点" }] },
-  ];
-  const [win, points] = lineOf("約25%", 5000);
-  expect(changeOf(win!, lineOf("約35%", 4000), "ja")).toEqual({ from: "35%", to: "25%" });
-  expect(changeOf(points!, lineOf("約35%", 4000), "ja")).toEqual({ from: "4000", to: "5000点" });
-  expect(changeOf(win!, lineOf("約25%", 4000), "ja")).toBe("same");
-  expect(changeOf(win!, null, "ja")).toBeNull();
-});
-
-test.each(examples)("$name: hints carry no forecast, which would reveal the recommendation", ({ study }) => {
-  for (const hint of Object.values(study.hints)) expect(hint).not.toHaveProperty("forecast");
-});
-
 test("the risk of the discard replaces the win rate only when defending against a riichi", () => {
   expect(examples.filter(({ study }) => isDefense(study)).map(({ name }) => name)).toEqual(["three", "four"]);
 });
 
-test("tied discards share one row and every one of the top three ranks is kept", () => {
-  const { study } = examples.find(({ name }) => name === "three")!;
-  const groups = groupByRank(splitRanking(study).main);
-  expect(groups.map((lines) => lines.map(({ title }) => plainText(title)))).toEqual([["4筒切り"], ["南切り", "白切り", "中切り"], ["1萬切り"]]);
+test("every action in a call decision has a rank, and the best action is the first one shown", () => {
+  const { study, view } = examples.find(({ name }) => name === "eight")!;
+  const ranks = view.legalActions.map((action) => badgeRank(study, [action]));
+  expect(ranks).not.toContain(null);
+  const best = bestOf(study, view.legalActions)!;
+  expect(badgeRank(study, [best.steps[0]])).toBe(1);
 });
 
-test("a small chance is never shown as zero", () => {
-  expect([0, 0.02, 0.056, 0.13].map((chance) => rateText(chance, ja.forecast))).toEqual(["5%未満", "5%未満", "約5%", "約15%"]);
+test.each(examples)("$name: every ranked candidate is contrasted with another one", ({ study }) => {
+  if (comparedLines(study).length < 2) return;
+  for (const { candidateId } of study.explanation.ranking) {
+    const contrast = contrastOf(study, candidateId);
+    expect(contrast).not.toBeNull();
+    expect(contrast!.rivalId).not.toBe(candidateId);
+  }
+});
+
+test.each(examples)("$name: at most three columns are compared, and the top rate only when it decides", ({ study }) => {
+  if (comparedLines(study).length < 2) return;
+  for (const { candidateId } of study.explanation.ranking) {
+    const pair = [candidateId, contrastOf(study, candidateId)!.rivalId].map((id) => study.advice.candidates.find((each) => each.id === id)!);
+    const columns = columnsOf(study, pair);
+    expect(columns.length).toBeGreaterThan(0);
+    expect(columns.length).toBeLessThanOrEqual(3);
+    if (columns.includes("top")) expect(differs(study, pair, "top")).toBe(true);
+  }
+});
+
+test("リーチがなくても、鳴いた人に危ない牌なら放銃率を比べる", () => {
+  const { study } = examples.find(({ name }) => name === "one")!;
+  const pair = study.advice.candidates.slice(0, 2);
+  expect(columnsOf(study, pair)).not.toContain("dealInNow");
+  const line = { id: "dealInNow" as const, label: [], value: [{ t: "text" as const, s: "約10%" }] };
+  const cards = Object.fromEntries(Object.entries(study.explanation.cards).map(([id, card]) => [id, { ...card, forecast: [...card.forecast, line] }]));
+  expect(columnsOf({ ...study, explanation: { ...study.explanation, cards } }, pair)).toContain("dealInNow");
+});
+
+test("リーチが二人なら、より危ない相手への安全度を見せる", () => {
+  const { study } = examples.find(({ name }) => name === "three")!;
+  const candidate = study.advice.candidates[0]!;
+  const danger = [
+    { player: 1 as const, label: "genbutsu" as const, combinations: 0, shapes: [], evidence: [] },
+    { player: 2 as const, label: "musuji" as const, combinations: 5, shapes: [], evidence: [] },
+  ];
+  expect(valueOf(study, { ...candidate, danger }, "safety")).toEqual([{ t: "term", id: "musuji" }]);
 });

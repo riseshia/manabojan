@@ -9,6 +9,8 @@ import type { ForecastLine, Inline } from "./types";
 const RATE_STEP = 5;
 const POINT_STEP = 500;
 const SHOWN_YAKU = 3;
+/** 1위라도 이만큼 위험하면 요약에서 밝힌다. 리치가 없을 때 이번 타패의 방총률을 내는 기준이기도 하다 */
+export const RISKY_DEAL_IN = 0.05;
 
 function rateOf(chance: number): RateFacts {
   const percent = Math.round((chance * 100) / RATE_STEP) * RATE_STEP;
@@ -18,8 +20,7 @@ function rateOf(chance: number): RateFacts {
 }
 
 /** 화면에 낼 예측값. 상황이 평가 범위를 벗어나면 비어 있다 */
-export function forecastLines({ forecast, danger }: Pick<Candidate, "forecast" | "danger">, advice: Advice, lang: Lang): ForecastLine[] {
-  if (advice.discardConfidence === "outOfScope") return [];
+export function forecastLines({ forecast, steps }: Pick<Candidate, "forecast" | "steps">, advice: Advice, lang: Lang): ForecastLine[] {
   const say = bookOf(lang).forecast;
   const { win, dealIn, dealInNow, points, han, yaku, top } = forecast;
   const seat = (advice.me - advice.dealer + 4) % 4;
@@ -30,8 +31,9 @@ export function forecastLines({ forecast, danger }: Pick<Candidate, "forecast" |
 
   add("win", rate(win));
   add("dealIn", rate(dealIn));
-  // 리치한 사람에게 이번 타패로 쏘일 확률. 버리지 않거나 리치가 없으면 따로 보지 않는다.
-  if (danger.length > 0) add("dealInNow", rate(dealInNow));
+  // 이번 타패로 쏘일 확률. 리치가 없으면 어느 후보든 눈에 띄게 위험할 때만, 모든 후보에 함께 낸다.
+  const isAtRisk = advice.candidates.some((candidate) => candidate.danger.length > 0 || candidate.forecast.dealInNow >= RISKY_DEAL_IN);
+  if (isAtRisk && steps.at(-1)!.type === "discard") add("dealInNow", rate(dealInNow));
   // 화료할 일이 거의 없으면 화료했을 때의 값은 뜻이 없다.
   if (points !== null && win * 100 >= RATE_STEP / 2) {
     add("points", say.points(isWon ? points : Math.max(1000, Math.round(points / POINT_STEP) * POINT_STEP), isWon));

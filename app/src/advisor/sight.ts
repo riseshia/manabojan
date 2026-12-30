@@ -58,6 +58,20 @@ export function genbutsuOf({ view }: Sight, player: PlayerIndex): Map<TileKind, 
   return safe;
 }
 
+/**
+ * 그 사람의 손이 마지막으로 바뀐 뒤(손에서 내거나 운 뒤)에 남이 버렸는데 론하지 않은 종류.
+ * 손이 그대로이니 지금도 론하지 못한다. 리치하지 않은 사람에게도 통한다.
+ */
+export function passedSinceChange({ view }: Sight, player: PlayerIndex): Set<TileKind> {
+  const others = PLAYERS.filter((other) => other !== player).flatMap((other) => view.players[other].river);
+  const changedAt = Math.max(
+    -1,
+    ...view.players[player].river.filter(({ tsumogiri }) => !tsumogiri).map(({ seq }) => seq),
+    ...others.filter(({ calledBy }) => calledBy === player).map(({ seq }) => seq),
+  );
+  return new Set(others.filter(({ seq }) => seq > changedAt).map(({ tile }) => kindOf(tile)));
+}
+
 /** 어떤 종류가 보이는 자리 전부. 벽의 근거로 쓴다 */
 export function locationsOf({ view }: Sight, kind: TileKind): TileRef[] {
   const isKind = (tile: TileFace) => kindOf(tile) === kind;

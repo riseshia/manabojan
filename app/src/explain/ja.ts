@@ -47,12 +47,12 @@ function pointsRange(min: number, max: number): Inline[] {
 }
 
 const CONFIDENCE_LABELS: Record<Confidence, string> = {
-  clear: "この一手", close: "微差", split: "意見が分かれる", outOfScope: "推奨なし",
+  clear: "この一手", close: "微差", split: "意見が分かれる",
 };
 const LEVEL_WORDS: Record<Level, string> = { low: "弱める", mid: "普通にする", high: "強める" };
 const PLAN_LABELS: Record<PlanVerdict, Inline[]> = {
   push: [term("oshi")], detour: [term("mawashi")], fold: [term("ori")], win: line`アガリ`,
-  split: line`意見が分かれる`, outOfScope: line`推奨なし`,
+  split: line`意見が分かれる`,
 };
 
 const gap = (points: number): Inline[] => (points === 0 ? line`同点` : line`${num(points, "点")}差`);
@@ -115,6 +115,7 @@ export const ja: Phrasebook = {
       body: line`受け入れは${num(count, "枚")}で、${other}の${num(otherCount, "枚")}より広くなります。`,
     }),
     shantenKept: ({ shanten }) => ({ line: line`${shantenName(shanten)}のまま`, body: line`${shantenName(shanten)}のままです。` }),
+    winPassed: ({ to }) => ({ line: line`アガリを見送ることになる`, body: line`ツモアガリを見送って、${shantenName(to)}に戻ります。` }),
     tenpaiBroken: ({ to }) => ({ line: line`テンパイが崩れる`, body: line`テンパイを崩して、${shantenName(to)}に戻ります。` }),
     shantenBack: ({ from, to }) => ({
       line: line`${shantenName(to)}に戻る`, body: line`${shantenName(from)}から${shantenName(to)}に戻ります。`,
@@ -136,7 +137,7 @@ export const ja: Phrasebook = {
     },
     waitLess: ({ kinds, count, diff, top }) => ({
       line: line`待ちが${num(count, "枚")}に減る`,
-      body: line`待ちは${kindList(kinds)}の${num(count, "枚")}で、${top}より${num(diff, "枚")}少なくなります。`,
+      body: line`${kinds.length > 0 ? line`待ちは${kindList(kinds)}の` : "残りの待ちは"}${num(count, "枚")}で、${top}より${num(diff, "枚")}少なくなります。`,
     }),
     waitValues: ({ isRiichi, values }) => {
       const all = join(values.map(({ tile: face, ron, detail }) => {
@@ -241,6 +242,23 @@ export const ja: Phrasebook = {
       line: line`${seat}に${term("musuji")}で、当たるのは${num(combinations, "通り")}`,
       body: line`${kindList(missing)}が通っていないので、${ryanmenList(open)}に当たる可能性があります。${patterns(combinations)}`,
     }),
+    openHandDanger: ({ tile: face, seat, melds, cause }) => ({
+      line: line`${melds}つ鳴いている${seat}に当たることがある`,
+      body: line`${seat}は${melds}つ鳴いていて、テンパイしている可能性があります。${
+        cause === "suit" ? line`鳴いた数牌は1色だけで、${tile(face)}も同じ色です。`
+          : cause === "dora" ? line`${tile(face)}はドラなので、当たると高くつきます。`
+          : line`${tile(face)}はまだ通っていません。`}`,
+    }),
+    safetyByPlayer: ({ tile: face, safe, risky }) => {
+      const reason = { suji: line`${term("suji")}`, kabe: line`${term("kabe")}の外側`, katasuji: line`${term("katasuji")}`, musuji: line`${term("musuji")}`, honor: line`まだ通っていない${term("jihai")}` };
+      const risks = (tail: string) => join(risky.map(({ seat, label }) => line`${seat}には${reason[label]}`), "、").concat(line`${tail}`);
+      if (risky.length === 0) return { line: line`${join(safe, "と")}の${term("genbutsu")}`, body: line`${tile(face)}は${join(safe, "と")}の${term("genbutsu")}なので、当たりません。` };
+      const isLow = risky.every(({ label }) => label === "suji" || label === "kabe");
+      return {
+        line: line`${join(safe, "と")}には${term("genbutsu")}、${risks("")}`,
+        body: line`${tile(face)}は${join(safe, "と")}には${term("genbutsu")}ですが、${risks(isLow ? "なので、危険は低めでも、当たることがあります。" : "なので、当たることがあります。")}`,
+      };
+    },
     honorDanger: ({ tile: face, seat, rest }) => ({
       line: line`${term("jihai")}で、${seat}に当たるのは${num(rest.combinations, "通り")}`,
       body: rest.level === "none"
@@ -301,12 +319,28 @@ export const ja: Phrasebook = {
     callYakuUnsure: () => ({
       line: line`${term("yaku")}がまだ確定しない`, body: line`鳴いた時点では、まだ${term("yaku")}が確定しません。`,
     }),
-    menzenLost: () => ({
-      line: line`${term("menzen")}ではなくなり、リーチできない`, body: line`鳴くと${term("menzen")}ではなくなり、リーチはできません。`,
-    }),
-    menzenKept: ({ canRiichi }) => canRiichi
-      ? { line: line`${term("menzen")}のままで、リーチできる`, body: line`鳴かなければ${term("menzen")}のままなので、リーチができ、守備力も残ります。` }
-      : { line: line`${term("menzen")}のままで、守りやすい`, body: line`鳴かなければ手牌が減らないので、守備力が残ります。` },
+    callCompared: ({ lead, shanten: [passed, called], state, yaku, points, safeTurns, losesRiichi }) => {
+      const gains = [
+        ...(called < passed ? [called === 0
+          ? { line: line`鳴けばすぐテンパイ`, say: line`鳴けばすぐテンパイです` }
+          : { line: line`鳴けばテンパイまであと${num(called, "枚")}`, say: line`鳴けばテンパイまであと${num(called, "枚")}になります（鳴かなければ${num(passed, "枚")}）` }] : []),
+        ...(yaku.length > 0
+          ? [{ line: line`鳴けば${join(yaku, "・")}が確定する`, say: line`鳴けば${join(yaku, "・")}が確定して、どの待ちでもアガれます` }] : []),
+      ];
+      const costs = [
+        ...(state === "none" ? [{ line: line`鳴くと${term("yaku")}がなく、アガりにくい`, say: line`鳴くと${term("yaku")}の見込みがなく、テンパイしてもアガれないおそれがあります` }] : []),
+        ...(called > passed ? [{ line: line`鳴くとテンパイから遠ざかる`, say: line`鳴くとテンパイから遠ざかります` }] : []),
+        ...(called === passed ? [{ line: line`鳴いてもテンパイに近づかない`, say: line`鳴いてもテンパイには近づきません` }] : []),
+        ...(points ? [{ line: line`鳴くと最大${num(points[0], "点")}が${num(points[1], "点")}に下がる`, say: line`鳴くとロンの${term("daten")}が最大${num(points[0], "点")}から${num(points[1], "点")}に下がります` }] : []),
+        ...(safeTurns ? [{ line: line`鳴くと守れるのが${num(safeTurns[0], "巡")}から${num(safeTurns[1], "巡")}に減る`, say: line`鳴くと手牌が減り、危険度の低い牌でしのげるのが${num(safeTurns[0], "巡")}から${num(safeTurns[1], "巡")}になります` }] : []),
+        ...(state === "tsumoOnly" ? [{ line: line`鳴くとロンできない`, say: line`鳴くと${term("yaku")}が付くのはツモのときだけで、ロンできません` }] : []),
+        ...(state === "some" ? [{ line: line`鳴くとアガれない待ちが残ることがある`, say: line`鳴くと${term("yaku")}が付かず、アガれない待ちが残ることがあります` }] : []),
+        ...(losesRiichi ? [{ line: line`鳴くとリーチできない`, say: line`鳴くとリーチできなくなります` }] : []),
+      ];
+      const [first, rest] = lead === "gain" ? [gains, costs] : [costs, gains];
+      const say = (facts: typeof gains) => join(facts.slice(0, 2).map((fact) => line`${fact.say}。`), "");
+      return { line: first[0]!.line, body: line`${say(first)}${rest.length > 0 ? line`${lead === "gain" ? "ただし、" : "一方、"}${say(rest)}` : ""}` };
+    },
     calledTileGone: ({ tile: face }) => ({
       line: line`${tile(face)}はもう残っていない`, body: line`${tile(face)}はもう残っていません。`,
     }),
@@ -330,7 +364,6 @@ export const ja: Phrasebook = {
     yaku: (yaku) => join(yaku.map(({ name, rate }) => line`${name} ${rate}`), "、"),
   },
   summary: {
-    noAdvice: () => line`この局面には推奨を出していません。下の数値は参考にしてください。`,
     conclusion: ({ confidence, titles }) => {
       const all = join(titles, "、");
       switch (confidence) {
@@ -354,8 +387,6 @@ export const ja: Phrasebook = {
   notices: {
     cpuOnly: () => line`アガリ率などの数値は、このゲームのCPUを相手にしたときの目安です。人が相手だと変わります。`,
     styleChanged: (standard) => line`打ち方の設定により、推奨打牌が変わっています（標準設定なら${standard}）。`,
-    multipleRiichi: (seats) => line`${join(seats, "と")}がリーチしているため、推奨は出していません。`,
-    openHand: (seat) => line`${seat}が3回以上鳴いています。鳴いた手への危険度はまだ計算できないため、推奨は出していません。`,
     outlineValue: () => line`アガリまで遠い手があるので、その${term("daten")}は大まかな見積もりです。`,
     callProvisional: () => line`鳴くかどうかの順位は暫定です。`,
   },

@@ -5,8 +5,8 @@ import { tileText } from "../explain/inline.ts";
 import { useLang, useText } from "../i18n/LangProvider.tsx";
 import { useIsCompact, useIsPortrait, uiUnit } from "../ui/device.ts";
 import { isClickOfTouch, usePress } from "../ui/press.ts";
-import { rich, term } from "../ui/ruby.tsx";
-import { type Camera, createCamera, createCompactStage, createPortraitStage, type Insets, PORTRAIT_ROWS, project, projectTile, type Stage } from "./camera.ts";
+import { term } from "../ui/ruby.tsx";
+import { createCompactStage, createPortraitStage, createWideStage, type Insets, PORTRAIT_ROWS, project, projectTile, type Stage } from "./camera.ts";
 import { drawCenterPanel, panelSignature } from "./centerPanel.ts";
 import { doraIndicators, layoutTable, type Placement, SIDES, type TableStyle } from "./layout.ts";
 import { add, type Pose, type Vec3 } from "./math.ts";
@@ -50,37 +50,41 @@ const PLATE_ANCHOR: Record<Side, Vec3> = {
   across: [7.2, 0, -11.95],
   left: [-12.88, 0, 0],
 };
+const WIDE_PLATE_REACH = 36;
+function widePlateAt(side: Side, { table, hand }: Stage, unit: number): { x: number; y: number } {
+  const { x, y } = project(side === "me" ? hand : table, PLATE_ANCHOR[side]);
+  return { x, y: Math.max(WIDE_PLATE_REACH * unit, y) };
+}
 /** 宣言の札を出す点。河の3段目の外側で、宣言牌と副露した牌を隠さない */
 const CALLOUT_ANCHOR: Record<Side, Vec3> = { me: [0, 0, 6.8], right: [7.3, 0, 0], across: [0, 0, -8], left: [-7.3, 0, 0] };
 const CALLOUT_MS = 1400;
 /** 画面の端で切れないための、宣言の札の幅の半分 */
 const CALLOUT_REACH = 70;
 
-/** スマホの名札。左右は卓の横、対面はその手牌の隣に寄せ、画面の端で止める */
+/** スマホの名札 */
 const COMPACT_PLATE = { width: 108, height: 44, margin: 6 };
-const COMPACT_PLATE_ANCHOR: Record<"side" | "across", Vec3> = { side: [9.5, 0, 0], across: [5.1, 0, -8.6] };
+/** 右上のメニューと「解説」のボタンの幅。study.cssと同じ */
+const COMPACT_TOP_BUTTONS = 138;
 
-function compactPlateAt(side: Side, { table, handTop }: Stage, insets: Insets, coveredRight: number): { x: number; y: number } {
+/** 横の画面では、右の列の上にあるボタンの並びに下家と対面の名札を続ける */
+function compactPlateAt(side: Side, { table, handTop }: Stage, insets: Insets): { x: number; y: number } {
   const { width, height, margin } = COMPACT_PLATE;
-  const [anchorX, y, z] = COMPACT_PLATE_ANCHOR.side;
-  const left = project(table, [-anchorX, y, z]);
-  const right = project(table, [anchorX, y, z]);
-  const leftEdge = Math.max(left.x - margin, insets.left + margin + width);
-  if (side === "left") return { x: leftEdge, y: left.y };
-  // 卓に寄せると、上家の副露に重なる
-  if (side === "me") return { x: insets.left + margin + width, y: handTop - margin };
-  if (side === "right") return { x: Math.min(right.x + margin, table.width - insets.right - margin - width), y: right.y };
-  const across = project(table, COMPACT_PLATE_ANCHOR.across).x;
-  return { x: Math.min(across, table.width - insets.right - coveredRight - margin - width), y: insets.top + margin + height / 2 };
+  const x = insets.left + margin;
+  if (side === "me") return { x, y: handTop - margin - height / 2 };
+  if (side === "left") return { x, y: project(table, [-RIVER_SIDE, 0, 0]).y };
+  const right = table.width - insets.right - COMPACT_TOP_BUTTONS - width;
+  return { x: side === "right" ? right : right - margin - width, y: insets.top + margin + height / 2 };
 }
+const RIVER_SIDE = 9.5;
 
-/** 縦の画面では、相手3人の名札を卓の奥に座っている順に、自分の名札をボタンの行の左に置く */
-function portraitPlateAt(side: Side, { table, bandTop }: Stage, insets: Insets): { x: number; y: number } {
-  const { width, height, margin } = COMPACT_PLATE;
-  const y = insets.top + PORTRAIT_ROWS.status + height / 2;
+/** 縦の画面では、相手3人の名札をメニューの左に一行で、自分の名札をボタンの行の左に置く */
+function portraitPlateAt(side: Side, { table, bandTop }: Stage, insets: Insets): { x: number; y: number; width?: number } {
+  const { width: full, height, margin } = COMPACT_PLATE;
   if (side === "me") return { x: insets.left + margin, y: bandTop + PORTRAIT_ROWS.band - height / 2 };
-  if (side === "left") return { x: insets.left + margin, y };
-  return { x: side === "right" ? table.width - insets.right - margin - width : (table.width - width) / 2, y };
+  const gap = 4;
+  const width = Math.min(full, (table.width - insets.left - insets.right - 48 - gap * 4) / 3);
+  const index = side === "left" ? 0 : side === "across" ? 1 : 2;
+  return { x: insets.left + gap + index * (width + gap), y: insets.top + 2 + height / 2, width };
 }
 
 const RAISED_SCALE = 1.5;
@@ -125,7 +129,7 @@ function toRenderTile(
   };
 }
 
-export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ scene, marks, selectableKeys, onIntent, wins, coveredRight = 0, coveredBottom = 0 }, ref) {
+export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ scene, marks, selectableKeys, onIntent, wins }, ref) {
   const lang = useLang();
   const text = useText();
   const tileName = (face: TileFace) => tileText(face, lang).text;
@@ -227,25 +231,18 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
   }, [contextGeneration]);
 
   const { insets } = size;
-  const stage = useMemo(
-    () => {
-      const { width, height, insets } = size;
-      if (isPortrait) return createPortraitStage(width, height, insets, coveredBottom * height);
-      return isCompact ? createCompactStage(width, height, insets, coveredRight) : null;
-    },
-    [isCompact, isPortrait, size, coveredRight, coveredBottom],
-  );
-  const wideCamera = useMemo(() => createCamera(size.width, size.height), [size]);
-  const camera: Camera = stage?.table ?? wideCamera;
-  const handCamera: Camera = stage?.hand ?? wideCamera;
-  // 解説を開いて卓だけが動くときは、牌を並べ直さない
-  const styleKey = JSON.stringify(stage?.style.myRow);
-  const placements = useMemo(() => layoutTable(scene, stage?.style), [scene, isCompact, isPortrait, styleKey]);
+  const stage = useMemo(() => {
+    const { width, height, insets } = size;
+    if (isPortrait) return createPortraitStage(width, height, insets);
+    return isCompact ? createCompactStage(width, height, insets) : createWideStage(width, height);
+  }, [isCompact, isPortrait, size]);
+  const { table: camera, hand: handCamera } = stage;
+  const placements = useMemo(() => layoutTable(scene, stage.style), [scene, stage]);
   const selectedKey = marks.find(({ key, kind }) => kind === "selected" && placements.some((tile) => tile.key === key && tile.zone === "hand" && tile.side === "me"))?.key;
   const raised = useMemo(() => {
     const placement = isPortrait && placements.find(({ key }) => key === selectedKey);
-    return placement ? { key: placement.key, pose: raisedPose(placement.pose, stage!.style.myRow) } : null;
-  }, [isPortrait, placements, selectedKey]);
+    return placement ? { key: placement.key, pose: raisedPose(placement.pose, stage.style.myRow) } : null;
+  }, [isPortrait, placements, selectedKey, stage]);
   const boxes = useMemo(
     () => new Map(placements.map(({ key, pose, isFloating }) => [key, projectTile(isFloating ? handCamera : camera, raised?.key === key ? raised.pose : pose)])),
     [placements, raised, camera, handCamera],
@@ -262,7 +259,8 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
     renderer?.setRiichi({ me: isAccepted("me"), right: isAccepted("right"), across: isAccepted("across"), left: isAccepted("left") });
   }, [renderer, riichiSignature]);
   useEffect(() => {
-    const hasEvidence = marks.some((mark) => mark.kind === "evidence");
+    const rivers = new Set(placements.filter(({ zone }) => zone === "river").map(({ key }) => key));
+    const hasEvidence = marks.some(({ key, kind }) => kind === "evidence" && rivers.has(key));
     const isRiichi = calloutsBetween(previousSceneRef.current, scene).some(({ kind }) => kind === "riichi");
     renderer?.setTiles(
       placements.map((placement) => {
@@ -311,24 +309,15 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
     };
     return myTiles.map(({ key }) => key).reduce<string | null>((near, key) => (near === null || distanceTo(key) < distanceTo(near) ? key : near), null);
   };
-  const hold = (key: string | null) => {
-    if (key !== null && key === hoveredKey) return;
-    setHoveredKey(key);
-    onIntent({ kind: "hold", key });
+  const keyOf = ({ x, y }: { x: number; y: number }) => (raised && contains(boxes.get(raised.key)!, x, y) ? raised.key : keyAt(x));
+  const press = (kind: "select" | "flick" | "pick", key: string | null) => {
+    if (key && selectableKeys.includes(key)) onIntent({ kind, key });
   };
   const handPress = usePress({
     isSwipeable: true,
-    onTap: ({ x, y }) => {
-      const key = raised && contains(boxes.get(raised.key)!, x, y) ? raised.key : keyAt(x);
-      if (key && selectableKeys.includes(key)) onIntent({ kind: "select", key });
-    },
-    onSlide: (x) => {
-      const key = keyAt(x);
-      if (key && selectableKeys.includes(key)) onIntent({ kind: "slide", key });
-    },
-    onHold: (x) => hold(keyAt(x)),
-    onHoldMove: (x) => hold(keyAt(x)),
-    onHoldEnd: () => hold(null),
+    onTap: (at, _, isSwipe) => press(isSwipe ? "flick" : "select", keyOf(at)),
+    onSlide: (x) => press("pick", keyAt(x)),
+    onHold: (at) => press("pick", keyOf(at)),
   });
   const feltPress = usePress({ onTap: () => onIntent({ kind: "clear" }) });
   const dora = doraIndicators(scene.wall);
@@ -337,7 +326,7 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
   const callouts: Callout[] = wins?.length ? wins.map(({ side, kind }) => ({ side, kind })) : called.callouts;
 
   return (
-    <div ref={rootRef} className={`table3d ui ${coveredRight > 0 ? "is-covered" : ""}`} style={{ "--u": `${unit}px` }}>
+    <div ref={rootRef} className="table3d ui" style={{ "--u": `${unit}px` }}>
       <canvas key={canvasGeneration} ref={canvasRef} className={status === "ready" ? "is-ready" : ""} aria-hidden="true" {...feltPress.handlers} />
       <div className="table3d-vignette" />
       {notice && (
@@ -347,27 +336,15 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
         </div>
       )}
 
-      <section className="table3d-round ui-panel">
-        <div className="table3d-dora-title">{rich(text.table.dora)}</div>
-        <div className="table3d-dora" role="img" aria-label={`${text.table.doraName} ${dora.map(tileName).join(text.listComma)}`}>
-          {Array.from({ length: 5 }, (_, index) => {
-            const face = dora[index];
-            return <i key={index} className={`ui-tile ${face ? "" : "is-back"}`} style={face === undefined ? undefined : { backgroundImage: `url("${tileImageUrl(face)}")` }} />;
-          })}
-        </div>
-        <div className="table3d-stakes">
-          <span><b className="ui-digits">{scene.honba}</b>{rich(text.table.honba)}</span>
-          <span>{rich(text.table.deposits)}{text.wordGap}<b className="ui-digits">{scene.deposits * 1000}</b>{text.pointUnit}</span>
-        </div>
-      </section>
+      <div className="table3d-dora" role="img" aria-label={`${text.table.doraName} ${dora.map(tileName).join(text.listComma)}`}>
+        {dora.map((face, index) => <i key={index} className="ui-tile" style={{ backgroundImage: `url("${tileImageUrl(face)}")` }} />)}
+      </div>
 
       {SIDES.map((side) => {
         const seat = scene.seats[side];
-        // 解説を開いている間は、窓に隠れる名札と、河や副露に重なる名札を出さない
-        if (coveredRight > 0 && side !== "across") return null;
-        const { x, y } = isPortrait ? portraitPlateAt(side, stage!, insets) : stage ? compactPlateAt(side, stage, insets, coveredRight) : project(camera, PLATE_ANCHOR[side]);
+        const { x, y, width } = isPortrait ? portraitPlateAt(side, stage, insets) : { ...(isCompact ? compactPlateAt(side, stage, insets) : widePlateAt(side, stage, unit)), width: undefined };
         return (
-          <section key={side} className={`table3d-plate ui-panel is-${side} ${seat.isTurn ? "is-turn" : ""}`} style={{ left: x, top: y }}>
+          <section key={side} className={`table3d-plate ui-panel is-${side} ${seat.isTurn ? "is-turn" : ""}`} style={{ left: x, top: y, width }}>
             <span className={`ui-wind ${seat.isDealer ? "is-dealer" : ""}`}>{text.winds[seat.wind]}</span>
             <span className="table3d-name">
               {nameOf(side)}

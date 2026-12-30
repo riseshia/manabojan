@@ -2,7 +2,7 @@ import type { PlayerIndex, TileFace, YakuId } from "@contract";
 import type { Candidate, Place, WaitShape } from "../advisor/types";
 import { DEFAULT_LANG, type Lang } from "../i18n/lang";
 import { type TermId } from "./glossary";
-import { join, line, num, term, tile, tiles } from "./inline";
+import { join, line, num, rankReading, term, tile, tiles } from "./inline";
 import type { Inline } from "./types";
 
 const YAKU_NAMES_JA = {
@@ -17,10 +17,10 @@ const YAKU_NAMES: Record<Lang, Record<NamedYaku, string>> = {
   ja: YAKU_NAMES_JA,
   ko: {
     riichi: "리치", doubleRiichi: "더블리치", menzenTsumo: "멘젠쯔모", pinfu: "핑후", tanyao: "탕야오", iipeikou: "이페코",
-    ittsuu: "일기통관", chanta: "찬타", junchan: "준찬타",
-    toitoi: "또이또이", sanankou: "산안커", honroutou: "혼노두", chiitoitsu: "치또이츠",
-    honitsu: "혼일색", chinitsu: "청일색", ryanpeikou: "량페코", sankantsu: "산깡쯔", ippatsu: "일발",
-    rinshan: "영상개화", chankan: "창깡", haitei: "해저로월", houtei: "하저로어",
+    ittsuu: "잇츠", chanta: "찬타", junchan: "준찬",
+    toitoi: "또이또이", sanankou: "산안코", honroutou: "혼로토", chiitoitsu: "치또이츠",
+    honitsu: "혼이츠", chinitsu: "친이츠", ryanpeikou: "량페코", sankantsu: "산깡츠", ippatsu: "잇파츠",
+    rinshan: "린샨", chankan: "창깡", haitei: "하이테이", houtei: "호테이",
   },
 };
 const isNamed = (id: YakuId): id is NamedYaku => id in YAKU_NAMES_JA;
@@ -50,7 +50,7 @@ const SHANTEN_TERMS: readonly TermId[] = ["tenpai", "iishanten", "ryanshanten", 
 
 export function shantenName(shanten: number, lang: Lang = DEFAULT_LANG): Inline[] {
   const id = SHANTEN_TERMS[shanten];
-  return id ? [term(id)] : line`${shanten}${lang === "ja" ? "シャンテン" : "샹텐"}`;
+  return id ? [term(id)] : line`${lang === "ja" ? `${shanten}シャンテン` : `${rankReading(shanten, lang)}샹텐`}`;
 }
 
 export function placeName(place: Place): Inline[] {

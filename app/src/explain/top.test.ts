@@ -27,7 +27,7 @@ test("1위의 한 줄 이유는 자기에게 유리한 사실이고, 자기 자�
 
 test("1위가 샹텐을 되돌리거나 형태를 깨면 요약이 말한다", () => {
   let told = 0;
-  for (const advice of advices.filter(({ discardConfidence }) => discardConfidence !== "outOfScope")) {
+  for (const advice of advices) {
     const said = explain(advice).summary.map(({ code }) => code);
     for (const { candidate } of topsOf(advice).slice(0, 3)) {
       const cost = has(candidate, "SHANTEN_BACK") ? "SHANTEN_BACK" : has(candidate, "SHAPE_BROKEN") ? "SHAPE_BROKEN" : null;
@@ -61,6 +61,6 @@ test("울기 순위가 잠정이라는 알림은 울 수 있을 때만 나온다
   for (const view of [...ronOnly, ...calls.filter(canCall).slice(0, 15)]) {
     const { limits, candidates } = advise(view)!;
     expect(limits.some(({ code }) => code === "CALL_RANKING_PROVISIONAL")).toBe(canCall(view));
-    if (!canCall(view)) expect(candidates.some((candidate) => has(candidate, "MENZEN_KEPT"))).toBe(false);
+    if (!canCall(view)) expect(candidates.some((candidate) => has(candidate, "CALL_COMPARED"))).toBe(false);
   }
 });

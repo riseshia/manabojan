@@ -4,6 +4,7 @@ import { EXAMPLES } from "../advisor/testing/examples";
 import { roundViews } from "../advisor/testing/rounds";
 import type { Advice, Style } from "../advisor/types";
 import { LANGS, type Lang, explain, explainHints, glossaryOf, plainText, rubyOf } from "./index";
+import { shantenName } from "./names";
 import { type Phrasebook, bookOf } from "./phrasebook";
 import { isKorean, koreanProblems, skeletonOf, wrongJosa } from "./testing/checks";
 
@@ -12,7 +13,8 @@ vi.setConfig({ testTimeout: 120_000 });
 const CAUTIOUS: Style = { firstPlaceDrive: "low", bigLossAversion: "high" };
 /** 문장 틀을 하나도 빠짐없이 쓰게 되는 국면들. 틀을 늘렸는데 여기서 안 쓰이면 국면을 더한다 */
 const COVERING: [seed: number, index: number][] = [
-  [50170, 47], [50079, 82], [50022, 6], [50099, 38], [50115, 53], [50011, 48], [50002, 36], [50008, 57], [50095, 37], [50004, 45],
+  [50158, 37], [50083, 56], [50159, 5], [50066, 49], [50119, 66], [50008, 65], [50085, 51], [50013, 58], [50065, 34], [50095, 37],
+  [50011, 60], [50004, 45], [27, 37],
 ];
 const covering = COVERING.map(([seed, index]) => advise(roundViews(seed)[index]!, (seed + index) % 4 === 0 ? CAUTIOUS : undefined)!);
 const random = [21, 22, 23, 24, 25, 26, 27, 28].flatMap((seed) =>
@@ -57,23 +59,33 @@ test("조사 검사는 어긋난 조사를 찾아낸다", () => {
 });
 
 test("남은 대기가 없으면 패 이름 자리를 비워 두지 않는다", () => {
-  const { body } = bookOf("ko").reasons.waitLess({ kinds: [], count: 0, diff: 6, top: [{ t: "tile", face: "5m" }] });
-  expect(plainText(body, "ko")).toBe("남은 대기는 0장으로, 5만보다 6장 적어요.");
+  const bodyIn = (lang: Lang) =>
+    plainText(bookOf(lang).reasons.waitLess({ kinds: [], count: 0, diff: 6, top: [{ t: "tile", face: "5m" }] }).body, lang);
+  expect(bodyIn("ko")).toBe("남은 대기는 0장으로, 5만보다 6장 적어요.");
+  expect(bodyIn("ja")).toBe("残りの待ちは0枚で、5萬より6枚少なくなります。");
 });
 
-test("한국어 용어 설명과 이름표에도 일본어가 없고, 읽기가 붙지 않는다", () => {
+test("한국어 용어 설명과 이름표에도 일본어가 없고, 읽기는 패 이름에만 한글로 붙는다", () => {
   for (const { text, meaning, reading } of Object.values(glossaryOf("ko"))) {
     expect([text, meaning].every(isKorean)).toBe(true);
     expect(reading).toBeNull();
   }
   expect(Object.values(bookOf("ko").basis)).toEqual(["계산값", "추정"]);
-  for (const face of ["1m", "0p", "9s", "6z"]) expect(rubyOf({ t: "tile", face }, "ko").reading).toBeNull();
+  expect(["1m", "2p", "9s", "0m", "0p"].map((face) => rubyOf({ t: "tile", face }, "ko").reading)).toEqual(["이완", "량핀", "큐소", "아카우완", "아카우핀"]);
+  expect(["1z", "2z", "3z", "4z", "5z", "6z", "7z"].map((face) => rubyOf({ t: "tile", face }, "ko").reading))
+    .toEqual(["톤", "난", "샤", "페", "하쿠", "하츠", "춘"]);
+  expect(rubyOf({ t: "tile", face: "9s" }).reading).toBe("キューソー");
+  expect(rubyOf({ t: "tiles", faces: ["4p", "5p"] }, "ko").reading).toBeNull();
   expect(["1m", "9p", "3s", "0m", "1z", "6z"].map((face) => rubyOf({ t: "tile", face }, "ko").text)).toEqual(["1만", "9통", "3삭", "적5만", "동", "발"]);
   expect(rubyOf({ t: "num", value: 1, unit: "翻" }, "ko")).toEqual({ text: "1판", reading: null });
 });
 
+test("먼 샹텐도 숫자가 아니라 소리로 적는다", () => {
+  expect([1, 3, 4, 6].map((shanten) => plainText(shantenName(shanten, "ko"), "ko"))).toEqual(["이샹텐", "산샹텐", "스샹텐", "로샹텐"]);
+});
+
 test("한국어 후보 이름과 요약", () => {
   const { explanation } = say(advise(EXAMPLES.five)!, "ko");
-  expect(plainText(explanation.ranking[0]!.headline.inlines, "ko")).toBe("서가의 현물이고, 이샹텐을 지킬 수 있다");
-  expect(plainText(explanation.planVerdict!, "ko")).toBe("공수 판단: 돌려치기");
+  expect(plainText(explanation.ranking[0]!.headline.inlines, "ko")).toBe("샤차의 현물이고, 이샹텐을 지킬 수 있다");
+  expect(plainText(explanation.planVerdict!, "ko")).toBe("오시히키: 마와시우치");
 });

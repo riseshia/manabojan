@@ -5,12 +5,10 @@ import { ko } from "./ko";
 /** 値を入れる文も、その場の値で組んで調べる */
 const SAMPLES: Record<string, unknown[][]> = {
   round: [[0, 1], [1, 4]],
-  tileCount: [[3]], points: [[1000]], ruby: [[true], [false]], effects: [[true], [false]], voice: [[true], [false]],
+  points: [[1000]], ruby: [[true], [false]], effects: [[true], [false]], voice: [[true], [false]],
   discard: [["9s", false], ["0m", true], ["1z", false]],
   useName: [["chi", ["4p", "0p"]], ["kan", ["1z"]]],
-  rank: [[1]], shortRank: [[1]], combinations: [[2, 2], [2, 5]],
-  under: [[5]], about: [[10]], upTo: [[10]], between: [[5, 10]],
-  more: [[2]], counts: [[true], [false]],
+  discardName: [["6s", "riichi"], ["6s", "dama"], ["6s", null]], rank: [[1]], shortRank: [[1]], honbaCount: [[2]], depositPoints: [[1000]],
   yakumanTimes: [[2]], allPay: [[4000]], split: [[2000, 4000]], fuHan: [[30, 2]], fu: [[30]], han: [[2]],
   discarder: [["나"], ["CPU 2"]], pao: [["CPU 1"]], nagashi: [[["나", "CPU 1"]]], tenpaiCount: [[0], [2], [4]],
   notenPayment: [[{ notenCount: 1, payment: 3000, tenpaiCount: 3, income: 1000 }], [{ notenCount: 2, payment: 1500, tenpaiCount: 2, income: 1500 }]],

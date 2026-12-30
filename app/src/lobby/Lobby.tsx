@@ -3,6 +3,7 @@ import { tileImageUrl } from "../table3d/tileImages";
 import { markCompact } from "../ui/device";
 import { isSoundOn, setSoundOn, type SoundGroup, wakeSound } from "../audio/player";
 import { LangPicker, LangProvider, useText } from "../i18n/LangProvider";
+import { rich } from "../ui/ruby";
 import "../ui/theme.css";
 import "./lobby.css";
 
@@ -14,12 +15,11 @@ const Game = lazy(async () => ({ default: (await gameModule).App }));
 function Match() {
   const container = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
-  const settings = useRef<HTMLDialogElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [isRubyOn, setRubyOn] = useState(true);
   const [sounds, setSounds] = useState({ effects: isSoundOn("effects"), voice: isSoundOn("voice") });
-  const { menu: say, settings: { title: settingsTitle } } = useText();
+  const { menu: say } = useText();
 
   useLayoutEffect(() => {
     const root = container.current!;
@@ -36,9 +36,8 @@ function Match() {
   useEffect(() => {
     if (!isMenuOpen) return;
     // Clicking the backdrop moves focus out of the dialog, so its own handlers would miss keys.
-    // Shift may have been pressed before the menu opened; the game still needs to see its release.
     function block(event: KeyboardEvent) {
-      if (event.type === "keydown" || event.key !== "Shift") event.stopImmediatePropagation();
+      event.stopImmediatePropagation();
     }
     window.addEventListener("keydown", block, true);
     window.addEventListener("keyup", block, true);
@@ -58,11 +57,6 @@ function Match() {
     setSounds({ ...sounds, [group]: !sounds[group] });
   }
 
-  function openSettings() {
-    menu.current!.close();
-    settings.current!.showModal();
-  }
-
   function onMenuClose() {
     setMenuOpen(false);
     // The dialog hands focus back to this button, where Enter and Space would reopen the menu.
@@ -71,7 +65,7 @@ function Match() {
 
   return (
     <div ref={container}>
-      <Game isRubyOn={isRubyOn} settings={settings} onExit={() => history.back()} />
+      <Game isRubyOn={isRubyOn} onExit={() => history.back()} />
       <button ref={menuButton} className="matchMenu ui-button is-icon" aria-label={say.title} aria-haspopup="dialog" onClick={openMenu}>
         <svg viewBox="0 0 22 22" aria-hidden="true">
           <path d="M2 5H20 M2 11H20 M2 17H20" stroke="currentColor" strokeWidth="2" />
@@ -82,12 +76,12 @@ function Match() {
         <button className="ui-button" role="switch" aria-checked={isRubyOn} onClick={() => setRubyOn(!isRubyOn)}>
           {say.ruby(isRubyOn)}
         </button>
-        <button className="ui-button" onClick={openSettings}>{settingsTitle}</button>
         {(["effects", "voice"] as const).map((group) => (
           <button key={group} className="ui-button" role="switch" aria-checked={sounds[group]} onClick={() => toggleSound(group)}>
             {say[group](sounds[group])}
           </button>
         ))}
+        <p className="ui-sub">{rich(say.estimateNote)}</p>
         {/* 音声の規約で求められている表示 */}
         <p className="ui-sub" lang="ja">VOICEVOX:ずんだもん</p>
         <LangPicker />
@@ -102,7 +96,7 @@ export function Lobby() {
   const [isPlaying, setPlaying] = useState(false);
 
   useEffect(() => {
-    // 指で長押しすると出るメニューは、長押しで見る解説のじゃまになる
+    // 指で長押しすると出るメニューは、牌を選ぶじゃまになる
     function block(event: MouseEvent) {
       if (matchMedia("(pointer: coarse)").matches || (event as PointerEvent).pointerType === "touch") event.preventDefault();
     }

@@ -1,11 +1,11 @@
 import { core } from "@core";
 import type { Hand, PlayerIndex, PlayerView, TileFace, TileKind, WinValue, YakuId } from "@contract";
 import {
-  BIG_LOSS_AVERSION, BIG_LOSS_POINTS, CALL_BACK_COST, CALL_CHANCE, DETOUR_HIT, DRAW_TENPAI_WALL, FOLD_CALL_COST, FOLD_SHANTEN_COST,
-  FUTURE_DEAL_IN, HAN_TO_COME, KEEP_VALUE, MIN_WALL_FOR_RIICHI, OTHERS_END_BY_TURN, RIICHI_ENDS, RIICHI_EXTRA_HAN, RIICHI_LOSS, RON_CHANCE, STEP_BACK_COST, TENPAI_HOLD, TYPICAL_UKEIRE, TYPICAL_WIN, WAIT_AVAILABILITY,
+  BIG_LOSS_AVERSION, BIG_LOSS_POINTS, CALL_BACK_COST, CALL_CHANCE, DETOUR_HIT, DRAW_TENPAI_WALL, FOLD_CALL_COST, FOLD_RIICHI_COUNT, FOLD_SHANTEN_COST,
+  FUTURE_DEAL_IN, HAN_TO_COME, KEEP_VALUE, LOSS_POINTS, MIN_WALL_FOR_RIICHI, OTHERS_END_BY_TURN, QUIET_DEAL_IN, RIICHI_ENDS, RIICHI_EXTRA_HAN, RON_CHANCE, STEP_BACK_COST, TENPAI_HOLD, TYPICAL_UKEIRE, TYPICAL_WIN, WAIT_AVAILABILITY,
   WIDENING, WIDTH_CARRY, type Wobble,
 } from "./constants";
-import { dealInRate } from "./danger";
+import type { Exposure } from "./dealIn";
 import { type HandNode, type LeafValue, type LeafWait, type Widening, leavesOf } from "./handGraph";
 import {
   type Standing, afterRiichi, currentTopChance, currentValue, pointsFor, settleWin, settledTopChance, settledValue, totalPoints,
@@ -32,6 +32,8 @@ export type EvaluationInput = {
   discard: TileFace | null;
   isRiichi: boolean;
   danger: DangerByOpponent[];
+  /** 이 타패가 상대 셋에게 쏘일 확률. 리치하지 않은 사람도 들어 있다. 버리지 않으면 빈 배열 */
+  exposures: Exposure[];
   safeTurns: SafeTurns | null;
   /** 지금 화료하는 후보만 */
   win: { value: WinValue; from: PlayerIndex | null } | null;
@@ -84,11 +86,16 @@ function widthsAhead({ shanten, ukeire }: HandNode): number[] {
  * 그래서 화면에 내는 확률이 순위와 어긋나지 않는다.
  */
 type Curve = { gain: number[]; stats: Stats[] };
-/** [화료, 방총, 화료 점수, 역만이 아닌 화료의 판수, 1등 확률의 변화, 역만, 역마다의 확률…]. 순위만 구할 때는 화료뿐이다 */
+/** 자의 점수. 친은 1.5배 */
+const MANGAN_POINTS = 8000;
+const HANEMAN_POINTS = 12000;
+/** [화료, 방총, 화료 점수, 역만이 아닌 화료의 판수, 1등 확률의 변화, 역만, 만관 이상, 하네만 이상, 역마다의 확률…]. 순위만 구할 때는 화료뿐이다 */
 type Stats = number[];
 /** 접었을 때의 값. 손을 살리는 길이 이보다 나빠지면 접는다. null이면 접지 않는다 */
 type Floor = { value: number; stats: Stats } | null;
-const STAT = { win: 0, dealIn: 1, points: 2, han: 3, top: 4, yakuman: 5, yaku: 6 } as const;
+/** 앞으로 뽑을 횟수가 t번 남은 턴에 내가 방총하는 비율. 이번 타패는 따로 세므로 다음 턴부터다 */
+type DealIn = (t: number) => number;
+const STAT = { win: 0, dealIn: 1, points: 2, han: 3, top: 4, yakuman: 5, mangan: 6, haneman: 7, yaku: 8 } as const;
 
 function addScaled(into: Stats, from: Stats, scale: number): void {
   for (let i = 0; i < into.length; i++) into[i]! += from[i]! * scale;
@@ -136,6 +143,9 @@ export function createEvaluator(sight: Sight) {
   /** 리치 중에 론을 넘기면 그 국이 끝날 때까지 론할 수 없다 */
   const isMissingRon = isLocked && view.legalActions.some(({ type }) => type === "ron");
 
+  /** 同巡フリテンは次のツモで解けるので、鳴くか決める番だけ、それまでのロンを除く */
+  const isRonDelayed = view.furiten.temporary && view.respondingTo !== null;
+
   function evaluate(input: EvaluationInput, scenario: Scenario, isDetailed = false): Evaluation {
     const { style, standing, wobble } = scenario;
     const now = currentValue(standing, style);
@@ -147,8 +157,11 @@ export function createEvaluator(sight: Sight) {
       const { value, from } = input.win;
       const settled = settleWin(standing, me, from, value.points);
       const attack = settledValue(settled, me, style) - now;
+      const total = totalPoints(value.points);
+      const reaches = (points: number) => (total >= points * (isDealer ? 1.5 : 1) ? 1 : 0);
       const forecast: Forecast = {
-        win: 1, dealIn: 0, dealInNow: 0, points: totalPoints(value.points), han: value.yakuman > 0 ? null : value.han,
+        win: 1, dealIn: 0, dealInNow: 0, points: total, han: value.yakuman > 0 ? null : value.han,
+        mangan: reaches(MANGAN_POINTS), haneman: reaches(HANEMAN_POINTS),
         yaku: value.yaku.map(({ id }) => ({ id, chance: 1 })), top: settledTopChance(settled, me),
       };
       return { id: input.id, total: attack, attack, risk: 0, keep: 0, plan: "win", isBackward: false, dealInNow: 0, forecast, policies: null };
@@ -174,6 +187,12 @@ export function createEvaluator(sight: Sight) {
       return whole === han ? of(han) : of(whole) * (whole + 1 - han) + of(whole + 1) * (han - whole);
     }
 
+    /** リーチなら、一発と裏ドラで付く翻の割合で平均する */
+    function meanOf(han: number, isRiichi: boolean, of: (han: number) => number): number {
+      if (!isRiichi) return atHan(han, of);
+      return RIICHI_EXTRA_HAN.reduce<number>((sum, share, extra) => sum + share * atHan(han + extra, of), 0);
+    }
+
     /** 이 값으로 화료할 때의 stats */
     function winStats(value: LeafValue, method: "ron" | "tsumo", isRiichi: boolean): Stats {
       const stats = noStats();
@@ -184,12 +203,14 @@ export function createEvaluator(sight: Sight) {
       const sources: (PlayerIndex | null)[] = method === "ron" ? opponents : [null];
       const topAt = (han: number) =>
         sources.reduce<number>((sum, from) => sum + settledTopChance(settleWin(base, me, from, pay(han)), me), 0) / sources.length;
-      const mix = (of: (han: number) => number) =>
-        isRiichi ? atHan(value.han, of) * (1 - RIICHI_EXTRA_HAN) + atHan(value.han + 1, of) * RIICHI_EXTRA_HAN : atHan(value.han, of);
+      const mix = (of: (han: number) => number) => meanOf(value.han, isRiichi, of);
       stats[STAT.points] = mix((han) => totalPoints(pay(han)));
       // 역만은 판으로 세지 않는다.
       if (value.yakuman > 0) stats[STAT.yakuman] = 1;
-      else stats[STAT.han] = value.han + (isRiichi ? RIICHI_EXTRA_HAN : 0);
+      else stats[STAT.han] = mix((han) => han);
+      const reaches = (points: number) => mix((han) => (totalPoints(pay(han)) >= points * (isDealer ? 1.5 : 1) ? 1 : 0));
+      stats[STAT.mangan] = reaches(MANGAN_POINTS);
+      stats[STAT.haneman] = reaches(HANEMAN_POINTS);
       stats[STAT.top] = mix(topAt) - topNow;
       for (const id of value.yaku) stats[yakuSlots.get(id)!] = 1;
       return stats;
@@ -201,24 +222,21 @@ export function createEvaluator(sight: Sight) {
       const known = gains.get(key);
       if (known !== undefined) return known;
       const base = isRiichi && !isLocked ? afterRiichi(standing) : standing;
-      const at = (exact: number): number => atHan(exact, (han) => {
+      const gain = meanOf(value.han, isRiichi, (han) => {
         const points = pointsFor(han, value.fu, isDealer, method, value.yakuman);
         const sources: (PlayerIndex | null)[] = method === "ron" ? opponents : [null];
         const values = sources.map((from) => settledValue(settleWin(base, me, from, points), me, style));
         const total = values.reduce((sum, value) => sum + value, 0);
         return total / sources.length - now;
       });
-      const gain = isRiichi
-        ? at(value.han) * (1 - RIICHI_EXTRA_HAN) + at(value.han + 1) * RIICHI_EXTRA_HAN
-        : at(value.han);
       gains.set(key, gain);
       return gain;
     }
 
-    function lossTo(player: PlayerIndex): number {
-      const isRivalDealer = player === standing.dealer;
-      const distribution: readonly (readonly [number, number])[] = isRivalDealer ? RIICHI_LOSS.dealer : RIICHI_LOSS.nonDealer;
-      return distribution.reduce((sum, [points, share]) => {
+    const lossPoints = (player: PlayerIndex, kind: Exposure["loss"]) => LOSS_POINTS[kind][player === standing.dealer ? "dealer" : "nonDealer"];
+
+    function lossTo(player: PlayerIndex, kind: Exposure["loss"] = "riichi"): number {
+      return lossPoints(player, kind).reduce((sum, [points, share]) => {
         const settled = settleWin(standing, player, me, { ron: points * wobble.loss });
         const loss = Math.max(0, now - settledValue(settled, me, style));
         return sum + share * loss * (points >= BIG_LOSS_POINTS ? BIG_LOSS_AVERSION[style.bigLossAversion] : 1);
@@ -226,9 +244,8 @@ export function createEvaluator(sight: Sight) {
     }
 
     /** 이 사람에게 쏘였을 때 1등 확률의 변화 */
-    function topLossTo(player: PlayerIndex): number {
-      const distribution: readonly (readonly [number, number])[] = player === standing.dealer ? RIICHI_LOSS.dealer : RIICHI_LOSS.nonDealer;
-      return distribution.reduce((sum, [points, share]) =>
+    function topLossTo(player: PlayerIndex, kind: Exposure["loss"] = "riichi"): number {
+      return lossPoints(player, kind).reduce((sum, [points, share]) =>
         sum + share * (settledTopChance(settleWin(standing, player, me, { ron: points }), me) - topNow), 0);
     }
 
@@ -274,6 +291,8 @@ export function createEvaluator(sight: Sight) {
       return stats;
     }
 
+    const quietDealIn = (stance: keyof typeof QUIET_DEAL_IN): DealIn => () => QUIET_DEAL_IN[stance] * wobble.dealIn;
+
     const cap = (rate: number) => Math.min(0.95, rate * WAIT_AVAILABILITY * wobble.win);
 
     function isRonBlocked(waits: LeafWait[]): boolean {
@@ -288,11 +307,12 @@ export function createEvaluator(sight: Sight) {
     }
 
     /** riichiLater를 주면 다마로 두다가 나중에 리치하는 선택도 넣는다 */
-    function leafCurve(node: HandNode, isRiichi: boolean, dealIn: number, floor: Floor, hit = 1, riichiLater?: Curve): Curve {
+    function leafCurve(node: HandNode, isRiichi: boolean, dealIn: DealIn, floor: Floor, hit = 1, riichiLater?: Curve): Curve {
       const isFuriten = isRonBlocked(node.waits) || view.furiten.riichi || isMissingRon;
       let rate = 0;
       let gain = 0;
       const won = noStats();
+      const drawnOnly = { rate: 0, gain: 0, won: noStats() };
       const extra = node.waits.length > 0 ? scenario.extraWaits / node.waits.length : 0;
       for (const wait of node.waits) {
         const drawn = Math.max(0, wait.count + (wait.count > 0 ? extra : 0)) / unseenTotal;
@@ -302,6 +322,11 @@ export function createEvaluator(sight: Sight) {
           rate += drawn;
           gain += drawn * gainOf(tsumo, "tsumo", isRiichi);
           addScaled(won, winStats(tsumo, "tsumo", isRiichi), drawn);
+          if (isRonDelayed) {
+            drawnOnly.rate += drawn;
+            drawnOnly.gain += drawn * gainOf(tsumo, "tsumo", isRiichi);
+            addScaled(drawnOnly.won, winStats(tsumo, "tsumo", isRiichi), drawn);
+          }
         }
         if (ron && !isFuriten) {
           rate += drawn * RON_CHANCE;
@@ -309,21 +334,24 @@ export function createEvaluator(sight: Sight) {
           addScaled(won, winStats(ron, "ron", isRiichi), drawn * RON_CHANCE);
         }
       }
-      const scale = rate > 0 ? (cap(rate) / rate) * hit : 0;
+      const scaleOf = (total: number) => (total > 0 ? (cap(total) / total) * hit : 0);
+      const scale = scaleOf(rate);
       const canWin = rate > 0 || node.isMenzen;
       const curve: Curve = { gain: [canWin || view.wallCount <= DRAW_TENPAI_WALL ? tenpaiBonus : 0], stats: [noStats()] };
       for (let t = 1; t <= draws; t++) {
         const later = riichiLater && riichiLater.gain[t - 1]! > curve.gain[t - 1]! ? riichiLater : curve;
-        const next = gain * scale + (1 - rate * scale) * carry(t, dealIn, later.gain[t - 1]!);
+        const turnWin = isRonDelayed && t === draws ? { ...drawnOnly, scale: scaleOf(drawnOnly.rate) } : { rate, gain, won, scale };
+        const missed = 1 - turnWin.rate * turnWin.scale;
+        const next = turnWin.gain * turnWin.scale + missed * carry(t, dealIn(t), later.gain[t - 1]!);
         const stats = noStats();
-        addScaled(stats, won, scale);
-        addScaled(stats, carryStats(t, dealIn, later.stats[t - 1]!), 1 - rate * scale);
+        addScaled(stats, turnWin.won, turnWin.scale);
+        addScaled(stats, carryStats(t, dealIn(t), later.stats[t - 1]!), missed);
         push(curve, next, stats, isRiichi ? null : floor);
       }
       return curve;
     }
 
-    function outlineCurve(node: HandNode, dealIn: number, hit: number, floor: Floor): Curve {
+    function outlineCurve(node: HandNode, dealIn: DealIn, hit: number, floor: Floor): Curve {
       const value = outlineOf(node);
       const canRiichi = node.isMenzen;
       const widths = widthsAhead(node);
@@ -347,7 +375,7 @@ export function createEvaluator(sight: Sight) {
      * 샹텐이 하나 줄기를 기다리는 손. 기다리는 동안 손이 넓어지는 것도 센다.
      * 이걸 빼면 좁은 1샹텐이 실제보다 나빠 보여, 일부러 샹텐을 되돌리는 타패가 이긴다.
      */
-    function advance(steps: { rate: number; curves: Curve[] }[], stage: Stage, dealIn: number, floor: Floor): Curve {
+    function advance(steps: { rate: number; curves: Curve[] }[], stage: Stage, dealIn: DealIn, floor: Floor): Curve {
       const total = steps.reduce((sum, { rate }) => sum + rate, 0);
       // 유효패를 뽑았을 때의 평균값. 손이 넓어져도 이 값은 같다고 본다.
       const reached: Curve = { gain: [], stats: [] };
@@ -380,7 +408,7 @@ export function createEvaluator(sight: Sight) {
             addScaled(stats, widened.stats[t - 1]!, share);
           }
           addScaled(stats, curve.stats[t - 1]!, rest);
-          push(curve, carry(t, dealIn, gain + rest * stay), carryStats(t, dealIn, stats), floor);
+          push(curve, carry(t, dealIn(t), gain + rest * stay), carryStats(t, dealIn(t), stats), floor);
         }
         return curve;
       }
@@ -401,12 +429,16 @@ export function createEvaluator(sight: Sight) {
       return { ...curve, gain: curve.gain.map((gain, t) => gain - stickLoss * (1 - curve.stats[t]![STAT.win]!)) };
     }
 
-    type Policy = { dealIn: number; riichiDealIn: number; hit: number; floor: Floor };
+    type Policy = { dealIn: DealIn; riichiDealIn: DealIn; hit: number; floor: Floor };
 
-    /** [다마, 리치]. 리치할 수 없거나 돌아가는 중이면 다마뿐이다 */
-    function tenpaiCurves(node: HandNode, { dealIn, riichiDealIn, hit, floor }: Policy): Curve[] {
+    /**
+     * [다마, 리치]. 리치할 수 없거나 돌아가는 중이면 다마뿐이다.
+     * 다마로 두어도 다음 턴에 리치할 수 있으므로 순위에는 그 길을 넣는다. 다만 지금 다마를 고른 후보의 예측에는 넣지 않는다(isDamaOnly).
+     * 섞으면 론할 수 없는 다마의 화료율이 리치와 거의 같아 보인다.
+     */
+    function tenpaiCurves(node: HandNode, { dealIn, riichiDealIn, hit, floor }: Policy, isDamaOnly: boolean): Curve[] {
       const canRiichi = node.isMenzen && hit === 1 && standing.scores[me] >= RIICHI_COST && node.waits.length > 0;
-      if (!canRiichi) return [leafCurve(node, false, dealIn, floor, hit)];
+      if (!canRiichi || isDamaOnly) return [leafCurve(node, false, dealIn, floor, hit)];
       const riichi = withStick(leafCurve(node, true, riichiDealIn, floor));
       return [leafCurve(node, false, dealIn, floor, hit, riichi), riichi];
     }
@@ -418,7 +450,7 @@ export function createEvaluator(sight: Sight) {
         const known = memo.get(node);
         if (known) return known;
         let curves: Curve[];
-        if (node.shanten <= 0) curves = tenpaiCurves(node, policy);
+        if (node.shanten <= 0) curves = tenpaiCurves(node, policy, isDetailed && node === root && input.discard !== null);
         else if (!node.draws || input.isOutlined) curves = [outlineCurve(node, dealIn, hit, floor)];
         else {
           const steps = node.draws.map(({ count, by, children }) => {
@@ -434,16 +466,19 @@ export function createEvaluator(sight: Sight) {
       return visit(root)[0]!;
     }
 
-    const dealInNow = 1 - input.danger.reduce(
-      (safe, danger) => safe * (1 - Math.min(0.5, dealInRate(danger, turn) * wobble.dealIn)), 1,
-    );
-    const lossNow = input.danger.reduce((sum, danger) => sum + dealInRate(danger, turn) * losses.get(danger.player)!, 0) /
-      Math.max(1e-9, input.danger.reduce((sum, danger) => sum + dealInRate(danger, turn), 0));
+    const exposures = input.exposures.filter(({ rate }) => rate > 0);
+    const dealInNow = 1 - exposures.reduce((safe, { rate }) => safe * (1 - Math.min(0.5, rate * wobble.dealIn)), 1);
+    /** この打牌の放銃で失う分。二人に同時にロンされれば両方に払うので、相手ごとに足す */
+    const lossNowOf = (of: (player: PlayerIndex, kind: Exposure["loss"]) => number) =>
+      exposures.reduce((sum, { player, rate, loss }) => sum + Math.min(0.5, rate * wobble.dealIn) * of(player, loss), 0);
+    const risk = -lossNowOf((player, kind) => (kind === "riichi" ? losses.get(player)! : lossTo(player, kind)));
 
     const hasCalled = view.respondingTo !== null && input.discard !== null;
-    const pushRate = FUTURE_DEAL_IN.push * threats.length * wobble.dealIn;
-    const quietRate = input.node.isMenzen ? FUTURE_DEAL_IN.quiet : FUTURE_DEAL_IN.quietOpen;
-    const quiet = { dealIn: quietRate, riichiDealIn: FUTURE_DEAL_IN.quietRiichi, hit: 1, floor: null };
+    const steady = (rate: number): DealIn => () => rate * threats.length * wobble.dealIn;
+    const pushRate = steady(FUTURE_DEAL_IN.push);
+    const quiet = {
+      dealIn: quietDealIn(input.node.isMenzen ? "menzen" : "open"), riichiDealIn: quietDealIn("riichi"), hit: 1, floor: null,
+    };
     let attack: number;
     let stats: Stats;
     let plan: Plan;
@@ -464,7 +499,7 @@ export function createEvaluator(sight: Sight) {
       const floor = { value: fold, stats: folded.stats };
       const pushed = curveOf(input.node, { dealIn: pushRate, riichiDealIn: pushRate, hit: 1, floor });
       const detoured = curveOf(input.node, {
-        dealIn: FUTURE_DEAL_IN.detour * threats.length * wobble.dealIn, riichiDealIn: pushRate, hit: DETOUR_HIT, floor,
+        dealIn: steady(FUTURE_DEAL_IN.detour), riichiDealIn: pushRate, hit: DETOUR_HIT, floor,
       });
       const [pushValue, detourValue] = [pushed.gain[draws]!, detoured.gain[draws]!];
       policies = { push: pushValue, detour: detourValue, fold };
@@ -474,7 +509,6 @@ export function createEvaluator(sight: Sight) {
       else plan = detourValue > pushValue || (isSafeNow && input.node.shanten > 0) ? "detour" : "push";
       stats = plan === "fold" ? folded.stats : (detourValue > pushValue ? detoured : pushed).stats[draws]!;
     }
-    const risk = -dealInNow * lossNow;
     attack *= 1 - dealInNow;
     const isBack = input.stepsBack > 0;
     const backCost = !isBack ? 0 : hasCalled ? CALL_BACK_COST : hasThreat ? 0 : STEP_BACK_COST;
@@ -483,8 +517,7 @@ export function createEvaluator(sight: Sight) {
 
     function forecastOf(future: Stats): Forecast {
       const kept = 1 - dealInNow;
-      const topLossNow = input.danger.reduce((sum, danger) => sum + dealInRate(danger, turn) * topLossTo(danger.player), 0) /
-        Math.max(1e-9, input.danger.reduce((sum, danger) => sum + dealInRate(danger, turn), 0));
+      const topLossNow = lossNowOf(topLossTo);
       const win = future[STAT.win]!;
       const normal = win - future[STAT.yakuman]!;
       const perWin = (stat: number) => (win > 0 ? future[stat]! / win : null);
@@ -496,7 +529,9 @@ export function createEvaluator(sight: Sight) {
         han: normal > 0 && normal >= future[STAT.yakuman]! ? future[STAT.han]! / normal : null,
         yaku: yakuIds.map((id, index) => ({ id, chance: perWin(STAT.yaku + index) ?? 0 }))
           .filter(({ chance }) => chance > 0).sort((a, b) => b.chance - a.chance),
-        top: topNow + dealInNow * topLossNow + kept * future[STAT.top]!,
+        mangan: perWin(STAT.mangan) ?? 0,
+        haneman: perWin(STAT.haneman) ?? 0,
+        top: topNow + topLossNow + kept * future[STAT.top]!,
       };
     }
 
@@ -507,7 +542,7 @@ export function createEvaluator(sight: Sight) {
       let value = 0;
       for (let t = 1; t <= draws; t++) {
         const rate = t <= covered.genbutsu ? 0 : t <= covered.lowRisk ? FUTURE_DEAL_IN.foldLowRisk : FUTURE_DEAL_IN.foldNoSafeTile;
-        const dealIn = rate * threats.length * wobble.dealIn;
+        const dealIn = rate * FOLD_RIICHI_COUNT[threats.length]! * wobble.dealIn;
         value += alive * ((1 - dealIn) * othersEnd(t) * othersWin.gain - dealIn * averageLoss);
         if (isDetailed) {
           stats[STAT.dealIn]! += alive * dealIn;

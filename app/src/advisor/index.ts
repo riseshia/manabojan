@@ -3,6 +3,7 @@ import { createDrafts } from "./candidates";
 import { MIN_WALL_FOR_RIICHI, SOURCE } from "./constants";
 import { createEvaluator } from "./evaluate";
 import { goalOf } from "./goal";
+import { guideOf } from "./guide";
 import { createHandGraph } from "./handGraph";
 import { flipsOf, judge, limitsOf, topUnder } from "./ranking";
 import { explainReasons } from "./reasons";
@@ -17,13 +18,12 @@ export function advise(view: PlayerView, style: Style = NORMAL_STYLE): Advice | 
   const graph = createHandGraph(sight, canRiichi);
   const drafts = createDrafts(sight, graph);
   const evaluator = createEvaluator(sight);
-  const limits = limitsOf(sight, drafts);
-  const isOutOfScope = limits.some(({ code }) => code === "MULTIPLE_RIICHI" || code === "OPEN_HAND_THREAT");
-  const judgement = judge(evaluator, drafts, view, style, isOutOfScope);
+  const judgement = judge(evaluator, drafts, view, style);
   const topId = judgement.evaluations[0]!.id;
   const standardTop = topUnder(evaluator, drafts, view, NORMAL_STYLE);
   const goal = goalOf(view, drafts);
   const { candidates, ranking } = explainReasons({ sight, graph, drafts, judgement });
+  const { guide, opinions } = guideOf({ sight, drafts, candidates, judgement });
   return {
     decisionId: view.decisionId,
     kind: view.respondingTo ? "call" : "turn",
@@ -37,8 +37,11 @@ export function advise(view: PlayerView, style: Style = NORMAL_STYLE): Advice | 
     flips: flipsOf(evaluator, drafts, sight, style, topId),
     standardTop: standardTop === topId ? null : standardTop,
     discardConfidence: judgement.discardConfidence,
+    lead: judgement.lead,
     planConfidence: judgement.planConfidence,
-    limits,
+    guide,
+    opinions,
+    limits: limitsOf(sight, drafts),
     isProvisional: SOURCE === "provisional",
     unrated: view.legalActions.filter(({ type }) => ["ankan", "kakan", "minkan", "kyuushu"].includes(type)),
   };

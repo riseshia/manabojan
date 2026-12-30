@@ -1,5 +1,4 @@
-import type { Level, Limit, TileFace, YakuId } from "@contract";
-import type { Style } from "../../advisor/index";
+import type { Limit, TileFace, YakuId } from "@contract";
 import { tileText } from "../../explain/inline";
 import type { ActionKind } from "../../table/types";
 
@@ -29,18 +28,10 @@ export const ja = {
   cancel: "キャンセル",
   listDot: "・",
   listComma: "、",
-  /** 語と数を並べるときの間 */
-  wordGap: "",
   computing: "計算中",
   explainFailed: "解説を計算できませんでした。",
   merits: "メリット",
   demerits: "デメリット",
-  safety: "安全度",
-  estimated: "推定",
-  calculated: "計算値",
-  waits: "待ち",
-  ukeire: "受け入れ",
-  tileCount: (count: number) => `${count}枚`,
   points: (points: number | string) => `${points}点`,
   pointUnit: "点",
 
@@ -51,15 +42,10 @@ export const ja = {
     ruby: (isOn: boolean) => `ふりがな：${isOn ? "オン" : "オフ"}`,
     effects: (isOn: boolean) => `効果音：${isOn ? "オン" : "オフ"}`,
     voice: (isOn: boolean) => `ボイス：${isOn ? "オン" : "オフ"}`,
+    estimateNote: "解説の確率と平均[打点 ダテン]は、CPUを相手にしたときの[推定 スイテイ]です。",
     language: "表示する言語",
     quit: "対局をやめる",
     quitNote: "やめると、この対局は再開できません。",
-  },
-  settings: {
-    title: "打ち方の設定",
-    levels: { low: "弱い", mid: "普通", high: "強い" } as Record<Level, string>,
-    axes: { firstPlaceDrive: "トップを狙う", bigLossAversion: "大きな[放銃 ホウジュウ]を避ける" } as Record<keyof Style, string>,
-    note: "変わるのは推奨の順位だけです。枚数や点数などの計算値は変わりません。",
   },
 
   actions,
@@ -75,57 +61,29 @@ export const ja = {
     next: "次へ",
     backToResult: "結果に戻る",
     answer: "解説",
-    peek: "＋カーソル",
-    peekNote: "メリット・デメリット",
     step: "前後へ",
-    pick: "選ぶ",
     discard: "切る",
     cancel: "取消",
-    closeAnswer: "解説を閉じる",
-    openAnswer: "解説を見る",
+    compare: "見比べる",
+    confirm: "決定",
   },
   marks: { use: "使う", discard: "切る" },
 
   answer: {
-    title: "解説",
-    provisional: "順位は暫定",
-    cpuOnly: "CPU相手の目安",
-    chosen: "選択",
-    now: "いまの局面",
     rank: (rank: number) => `${rank}位`,
-    reference: "参考",
-    details: "くわしい理由",
-    conditions: "推奨が変わる条件",
-    otherDiscards: "鳴いたあとのほかの切り方",
-    otherRanks: "ほかの順位",
-    otherCandidates: "ほかの候補",
-    unrated: "カンと[九種九牌 キュウシュキュウハイ]は、まだ順位に入っていません。",
-    riichiSuffix: "リーチ",
-    againstSuffix: "に",
-    combinations: (min: number, max: number) => `${min === max ? min : `${min}〜${max}`}通り`,
-  },
-  forecast: {
-    title: "見込み",
-    winRate: "アガリ率",
-    averagePoints: "平均[打点 ダテン]",
-    risk: "この牌で[放銃 ホウジュウ]",
-    same: "同じ",
-    under: (percent: number) => `${percent}%未満`,
-    about: (percent: number) => `約${percent}%`,
-    upTo: (percent: number) => `約${percent}%以下`,
-    between: (low: number, high: number) => `約${low}〜${high}%`,
-  },
-  peek: {
-    title: "メリットとデメリット",
-    more: (count: number) => `ほか${count}件は解説で見られます`,
-    byDiscard: "切る牌によって異なります",
-    counts: (isWait: boolean) => `切る[牌 ハイ]と、${isWait ? "待ち" : "受け入れ"}の枚数`,
-    noYaku: "[役 ヤク]なし",
-    noMerits: "目立ったメリットはありません",
-    noDemerits: "目立ったデメリットはありません",
+    /** スマホで牌やボタンの札に収まる短さにする */
+    shortRank: (rank: number) => `${rank}位`,
+    candidates: "候補",
+    /** 狭い表の中での呼び名。牌の絵が横に付く */
+    discardName: (face: TileFace, mode: "riichi" | "dama" | null) => `${tileOf(face)}切り${mode === "riichi" ? "リーチ" : mode === "dama" ? "（ダマ）" : ""}`,
+    columns: { count: "受け入れ", wait: "待ち", shanten: "進み具合", safety: "安全度" },
+    /** 比べる相手の名前のあとに置く */
+    rivalSuffix: "なら ",
+    noDifference: "差はほとんどありません",
+    noLines: "特にありません",
     unsupported: "この行動の解説には、まだ対応していません。",
+    absentSuffix: "なし",
   },
-  overlay: { absentSuffix: "なし", recommended: "推奨", shortRank: (rank: number) => `${rank}位` },
 
   table: {
     loading: "卓を準備しています",
@@ -135,8 +93,8 @@ export const ja = {
     remaining: "残り",
     dora: "[ドラ表示牌 ドラヒョウジハイ]",
     doraName: "ドラ表示牌",
-    honba: "[本場 ホンバ]",
-    deposits: "[供託 キョウタク]",
+    honbaCount: (count: number) => `${count}本場`,
+    depositPoints: (points: number) => `供託${points}`,
     called: "鳴",
   },
 

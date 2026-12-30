@@ -1,5 +1,5 @@
 import type { Level, TileFace, TileKind } from "@contract";
-import type { Candidate, Confidence, DangerShape, Place, PlaceRoute, Reason, ReasonBody, Style, WaitShape } from "../advisor/types";
+import type { CallComparison, Candidate, Confidence, DangerShape, Place, PlaceRoute, Reason, ReasonBody, SafetyLabel, Style, WaitShape } from "../advisor/types";
 import type { Lang } from "../i18n/lang";
 import { ja } from "./ja";
 import { ko } from "./ko";
@@ -30,6 +30,8 @@ export type ReasonFacts = {
   worthGrowth: { other: Inline[]; count: number; otherCount: number };
   worthWidth: { other: Inline[]; count: number; otherCount: number; backTo: number | null };
   shantenKept: { shanten: number };
+  /** 쯔모 화료를 넘기고 버린다 */
+  winPassed: { to: number };
   tenpaiBroken: { to: number };
   shantenBack: { from: number; to: number };
   shantenAdvanced: { from: number; to: number };
@@ -62,6 +64,8 @@ export type ReasonFacts = {
   kabe: { wall: TileKind[]; blocked: TileKind[][]; rest: Rest };
   katasuji: { seat: Inline; by: TileKind; blocked: TileKind[][]; open: TileKind[][]; combinations: number };
   musuji: { seat: Inline; missing: TileKind[]; open: TileKind[][]; combinations: number };
+  openHandDanger: { tile: TileFace; seat: Inline; melds: number; cause: "suit" | "dora" | null };
+  safetyByPlayer: { tile: TileFace; safe: Inline[][]; risky: { seat: Inline; label: Exclude<SafetyLabel, "genbutsu">; melds: number }[] };
   honorDanger: { tile: TileFace; seat: Inline; rest: Rest };
   safeTurnsOwn: { tile: TileFace; copies: number; turns: number };
   safeTurnsMixed: { isAllGenbutsu: boolean; turns: number };
@@ -76,15 +80,14 @@ export type ReasonFacts = {
   drawTenpai: object;
   callYakuTsumoOnly: object;
   callYakuUnsure: object;
-  menzenLost: object;
-  menzenKept: { canRiichi: boolean };
+  callCompared: Omit<CallComparison, "gained" | "yaku"> & Yaku & { state: CallComparison["yaku"]; lead: "gain" | "cost" };
   calledTileGone: { tile: TileFace };
   calledTileLeft: { tile: TileFace; count: number };
   winNow: { points: number };
 };
 
 export type RateFacts = { percent: number; bound: "under" | "over" | "about" | "exact" };
-export type PlanVerdict = Exclude<Candidate["plan"], "build"> | "split" | "outOfScope";
+export type PlanVerdict = Exclude<Candidate["plan"], "build"> | "split";
 export type RouteFacts = Pick<PlaceRoute, "method" | "payment"> & { seat: Inline | null; points: number };
 export type CheapWin = { type: "stays"; place: Place } | { type: "dealerContinues" } | { type: "continues" };
 
@@ -100,7 +103,6 @@ export type Phrasebook = {
     yaku: (yaku: { name: Inline[]; rate: Inline[] }[]) => Inline[];
   };
   summary: {
-    noAdvice: () => Inline[];
     conclusion: (facts: { confidence: "split" | "tied" | "close" | "clear"; titles: Inline[][] }) => Inline[];
     /** 공동 1위에서 어느 후보의 이야기인지 */
     lead: (title: Inline[]) => Inline[];
@@ -116,8 +118,6 @@ export type Phrasebook = {
   notices: {
     cpuOnly: () => Inline[];
     styleChanged: (standard: Inline[]) => Inline[];
-    multipleRiichi: (seats: Inline[][]) => Inline[];
-    openHand: (seat: Inline) => Inline[];
     outlineValue: () => Inline[];
     callProvisional: () => Inline[];
   };

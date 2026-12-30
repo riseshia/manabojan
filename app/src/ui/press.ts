@@ -13,12 +13,10 @@ export const isClickOfTouch = () => performance.now() - releasedAt < CLICK_AFTER
 
 export type Press = {
   /** その場で離した、または上へ払った */
-  onTap: (at: { x: number; y: number }, pressedAt: number) => void;
-  onHold?: (x: number) => void;
-  /** 長押ししたまま指を動かした */
-  onHoldMove?: (x: number) => void;
-  onHoldEnd?: () => void;
-  /** 長押しになる前に、横へ滑らせた。そのまま離しても押したことにならない */
+  onTap: (at: { x: number; y: number }, pressedAt: number, isSwipe: boolean) => void;
+  /** 長く押してから、その場か上で離した。渡さなければ、ゆっくり押しただけとみなす */
+  onHold?: (at: { x: number; y: number }) => void;
+  /** 横へ滑らせた。そのまま離しても押したことにならない */
   onSlide?: (x: number) => void;
   isSwipeable?: boolean;
 };
@@ -29,38 +27,22 @@ type Active = {
   x: number;
   y: number;
   pressedAt: number;
-  timer: ReturnType<typeof setTimeout>;
-  isHolding: boolean;
-  hasMoved: boolean;
+  /** SLOPを超えて動き始めた時刻 */
+  movedAt: number | null;
   isSliding: boolean;
 };
 
-/** 指の動きを、押す・払う・長押しに分ける。長押しと2本指は、離しても押したことにならない */
+/** 指の動きを、押す・払う・長押しに分ける。2本指は、離しても押したことにならない */
 export function createPressTracker(getPress: () => Press) {
   let active: Active | null = null;
 
   function cancel() {
     if (!active) return;
-    const { timer, isHolding } = active;
-    clearTimeout(timer);
     window.removeEventListener("pointerdown", onAnotherFinger, true);
     active = null;
-    if (isHolding) getPress().onHoldEnd?.();
   }
   function onAnotherFinger(event: Event) {
     if ((event as unknown as Touch).pointerId !== active?.id) cancel();
-  }
-  /** 描画が重いと指の動きは遅れて届き、先にタイマーが鳴る。実際に触れていた時間が短ければ、長押しを取り消す */
-  function undoEarlyHold({ timeStamp }: Touch) {
-    if (!active?.isHolding || timeStamp - active.pressedAt >= HOLD_MS) return;
-    active.isHolding = false;
-    getPress().onHoldEnd?.();
-  }
-  function hold() {
-    const { onHold } = getPress();
-    if (!active || !onHold) return;
-    active.isHolding = true;
-    onHold(active.x);
   }
 
   return {
@@ -68,19 +50,15 @@ export function createPressTracker(getPress: () => Press) {
       cancel();
       if (!touch.isPrimary) return;
       const { pointerId: id, clientX: x, clientY: y } = touch;
-      active = { id, x, y, pressedAt: touch.timeStamp, timer: setTimeout(hold, HOLD_MS), isHolding: false, hasMoved: false, isSliding: false };
+      active = { id, x, y, pressedAt: touch.timeStamp, movedAt: null, isSliding: false };
       window.addEventListener("pointerdown", onAnotherFinger, true);
     },
     move(touch: Touch) {
       if (touch.pointerId !== active?.id) return;
-      undoEarlyHold(touch);
-      if (active.isHolding) {
-        getPress().onHoldMove?.(touch.clientX);
-      } else if (!active.hasMoved) {
+      if (active.movedAt === null) {
         const [across, up] = [Math.abs(touch.clientX - active.x), Math.abs(touch.clientY - active.y)];
         if (Math.hypot(across, up) <= SLOP) return;
-        clearTimeout(active.timer);
-        active.hasMoved = true;
+        active.movedAt = touch.timeStamp;
         active.isSliding = across > up;
       }
       if (active.isSliding) getPress().onSlide?.(touch.clientX);
@@ -88,13 +66,16 @@ export function createPressTracker(getPress: () => Press) {
     up(touch: Touch) {
       if (touch.pointerType !== "mouse") releasedAt = performance.now();
       if (touch.pointerId !== active?.id) return;
-      undoEarlyHold(touch);
-      const { x, y, pressedAt, isHolding, hasMoved, isSliding } = active;
+      const { x, y, pressedAt, movedAt, isSliding } = active;
       cancel();
-      if (isHolding || isSliding) return;
+      if (isSliding) return;
+      const { isSwipeable, onHold, onTap } = getPress();
       const [across, up] = [Math.abs(touch.clientX - x), y - touch.clientY];
-      const isSwipe = getPress().isSwipeable === true && up >= SWIPE_DISTANCE && up > across * 2;
-      if (!hasMoved || isSwipe) getPress().onTap({ x, y }, pressedAt);
+      const isSwipe = isSwipeable === true && up >= SWIPE_DISTANCE && up > across * 2;
+      if (movedAt !== null && !isSwipe) return;
+      // 描画が重いとタイマーは指より先に鳴るので、実際に触れていた時間で見分ける
+      if (onHold && (movedAt ?? touch.timeStamp) - pressedAt >= HOLD_MS) onHold({ x, y });
+      else onTap({ x, y }, pressedAt, isSwipe);
     },
     cancel,
   };

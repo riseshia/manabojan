@@ -54,9 +54,20 @@ const TILE_NAMES: Record<Lang, TileNames> = {
   ja: { suits: ["萬", "筒", "索"], honors: ["東", "南", "西", "北", "白", "發", "中"], red: "赤", dot: "・", comma: "、" },
   ko: { suits: ["만", "통", "삭"], honors: ["동", "남", "서", "북", "백", "발", "중"], red: "적", dot: "·", comma: ", " },
 };
-const RANK_READINGS = ["イー", "リャン", "サン", "スー", "ウー", "ロー", "チー", "パー", "キュー"] as const;
-const SUIT_READINGS = ["ワン", "ピン", "ソー"] as const;
-const HONOR_READINGS = ["トン", "ナン", "シャー", "ペー", "ハク", "ハツ", "チュン"] as const;
+type TileReadings = { ranks: readonly string[]; suits: readonly string[]; honors: readonly string[]; red: string };
+/** 한국어 화면의 읽기는 일본어 소리를 한글로 적는다. 긴소리는 적지 않는다 */
+const TILE_READINGS: Record<Lang, TileReadings> = {
+  ja: {
+    ranks: ["イー", "リャン", "サン", "スー", "ウー", "ロー", "チー", "パー", "キュー"],
+    suits: ["ワン", "ピン", "ソー"], honors: ["トン", "ナン", "シャー", "ペー", "ハク", "ハツ", "チュン"], red: "アカ",
+  },
+  ko: {
+    ranks: ["이", "량", "산", "스", "우", "로", "치", "파", "큐"],
+    suits: ["완", "핀", "소"], honors: ["톤", "난", "샤", "페", "하쿠", "하츠", "춘"], red: "아카",
+  },
+};
+/** 1부터 9까지의 숫자를 마작에서 읽는 소리 */
+export const rankReading = (rank: number, lang: Lang): string => TILE_READINGS[lang].ranks[rank - 1]!;
 
 /** 단위는 일본어 표기를 이름으로 쓴다. 화면에 낼 때 언어에 맞는 글자로 바꾼다 */
 const UNIT_NAMES: Record<Lang, Record<Unit, string>> = {
@@ -76,7 +87,7 @@ export function kindList(kinds: readonly TileKind[], lang: Lang = DEFAULT_LANG):
   return join([...groups, ...kinds.filter(isHonor).map((kind) => [tile(faceOf(kind))])], comma);
 }
 
-/** 조각 하나의 글자와 읽기. 읽기는 일본어에만 있다 */
+/** 조각 하나의 글자와 읽기. 한국어에서는 패 이름에만 읽기가 있다 */
 type Ruby = { text: string; reading: string | null };
 
 export function tileText(face: TileFace, lang: Lang = DEFAULT_LANG): Ruby {
@@ -85,8 +96,8 @@ export function tileText(face: TileFace, lang: Lang = DEFAULT_LANG): Ruby {
   const rank = (Number(face[0]) || 5) - 1;
   const isRed = face[0] === "0";
   const text = suit === 3 ? honors[rank]! : `${isRed ? red : ""}${rank + 1}${suits[suit]}`;
-  if (lang !== "ja") return { text, reading: null };
-  return { text, reading: suit === 3 ? HONOR_READINGS[rank]! : `${isRed ? "アカ" : ""}${RANK_READINGS[rank]}${SUIT_READINGS[suit]}` };
+  const readings = TILE_READINGS[lang];
+  return { text, reading: suit === 3 ? readings.honors[rank]! : `${isRed ? readings.red : ""}${readings.ranks[rank]}${readings.suits[suit]}` };
 }
 
 /** 단위의 읽기. 3翻부터는 그렇게 잘 읽지 않으므로 붙이지 않는다 */

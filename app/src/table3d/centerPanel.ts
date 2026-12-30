@@ -21,8 +21,6 @@ const SEGMENTS: Record<string, string> = {
   "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg",
 };
 
-const digitsWidth = (text: string, height: number) => text.length * height * 0.68 - height * 0.14;
-
 /** 全自動卓の表示器に似せた7セグメントの数字 */
 function drawDigits(c: CanvasRenderingContext2D, text: string, left: number, top: number, height: number) {
   const width = height * 0.54;
@@ -93,11 +91,20 @@ export function drawCenterPanel(c: CanvasRenderingContext2D, scene: TableScene, 
   c.textAlign = "center";
   c.textBaseline = "middle";
   c.fillStyle = IVORY;
-  c.font = `700 164px ${ROUND_FONT[lang]}`;
-  c.fillText(text.round(scene.roundWind, scene.roundNumber), center, 430, 490);
+  const stakes = [
+    ...(scene.honba > 0 ? [text.table.honbaCount(scene.honba)] : []),
+    ...(scene.deposits > 0 ? [text.table.depositPoints(scene.deposits * 1000)] : []),
+  ];
+  // 本場と供託があるときだけ、その行のぶん局の名前と残り枚数を上下に寄せる
+  const [titleY, titleSize, restY] = ([[430, 164, 634], [356, 150, 668], [326, 124, 700]] as const)[stakes.length]!;
+  c.font = `700 ${titleSize}px ${ROUND_FONT[lang]}`;
+  c.fillText(text.round(scene.roundWind, scene.roundNumber), center, titleY, 490);
+  c.font = `700 92px ${REMAINING_FONT[lang]}`;
+  stakes.forEach((stake, i) => c.fillText(stake, center, titleY + 144 + i * 106 - stakes.length * 12, 490));
   c.font = `700 84px ${REMAINING_FONT[lang]}`;
-  c.fillText(text.table.remaining, 392, 634);
-  drawDigits(c, String(scene.wallCount), 500, 564, 142);
+  c.fillText(text.table.remaining, 392, restY);
+  const digits = stakes.length === 2 ? 112 : 142;
+  drawDigits(c, String(scene.wallCount), 500, restY + 1 - digits / 2, digits);
   SIDES.forEach((side) => drawSeat(c, scene, side));
 }
 
@@ -107,5 +114,7 @@ export const panelSignature = (scene: TableScene) =>
     scene.roundWind,
     scene.roundNumber,
     scene.wallCount,
+    scene.honba,
+    scene.deposits,
     SIDES.map((side) => scene.seats[side]).map(({ wind, isDealer, isTurn }) => [wind, isDealer, isTurn]),
   ]);

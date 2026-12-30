@@ -6,9 +6,9 @@ import type { ActionKind } from "../../table/types";
 import { resolveJosa } from "../josa";
 import type { Text } from "../LangProvider";
 
-/** 해설과 같은 용어표를 쓴다 */
+/** 解説と同じ用語表を使う */
 const word = (id: TermId) => glossaryOf("ko")[id].text;
-/** [은] 같은 표시를 앞말의 받침에 맞는 조사로 바꾼다 */
+/** [은]のような印を、前の語の終声に合う助詞に変える */
 const say = (strings: TemplateStringsArray, ...parts: (string | number)[]) => resolveJosa(String.raw({ raw: strings }, ...parts), "");
 const yaku = (id: YakuId) => plainText(yakuName(id, 0, 0, "ko"), "ko");
 const tileOf = (face: TileFace) => tileText(face, "ko").text;
@@ -29,7 +29,7 @@ const STICK = "리치봉";
 const PAO = "파오";
 const BASE = "기본점";
 
-/** 용어와 문체는 docs/korean-style.md를 따른다 */
+/** 用語と文体はdocs/korean-style.mdに従う */
 export const ko: Text = {
   winds: ["동", "남", "서", "북"],
   round: (wind, number) => `${"동남서북"[wind]}${number}국`,
@@ -38,17 +38,10 @@ export const ko: Text = {
   cancel: "취소",
   listDot: "·",
   listComma: ", ",
-  wordGap: " ",
   computing: "계산 중",
   explainFailed: "해설을 계산하지 못했어요.",
   merits: "장점",
   demerits: "단점",
-  safety: "안전도",
-  estimated: "추정",
-  calculated: "계산값",
-  waits: "대기",
-  ukeire: word("ukeire"),
-  tileCount: (count) => `${count}장`,
   points: (points) => `${points}점`,
   pointUnit: "점",
 
@@ -59,15 +52,10 @@ export const ko: Text = {
     ruby: (isOn) => `후리가나: ${isOn ? "켬" : "끔"}`,
     effects: (isOn) => `효과음: ${isOn ? "켬" : "끔"}`,
     voice: (isOn) => `목소리: ${isOn ? "켬" : "끔"}`,
+    estimateNote: `해설의 확률과 평균 ${word("daten")}은 CPU를 상대할 때의 추정값이에요.`,
     language: "화면 언어",
     quit: "대국 그만두기",
     quitNote: "그만두면 이 대국은 이어서 할 수 없어요.",
-  },
-  settings: {
-    title: "성향 설정",
-    levels: { low: "약하게", mid: "보통", high: "강하게" },
-    axes: { firstPlaceDrive: say`${word("top")}[을] 노리기`, bigLossAversion: `큰 ${word("houjuu")} 피하기` },
-    note: "추천 순위만 바뀌어요. 장수나 점수 같은 계산값은 그대로예요.",
   },
 
   actions,
@@ -82,70 +70,39 @@ export const ko: Text = {
     previous: "이전",
     next: "다음",
     backToResult: "결과로",
-    answer: "답지",
-    peek: "+ 마우스",
-    peekNote: "장점·단점",
+    answer: "해설",
     step: "이전/다음",
-    pick: "고르기",
     discard: "버리기",
     cancel: "취소",
-    closeAnswer: "답지 닫기",
-    openAnswer: "답지 보기",
+    compare: "다른 후보",
+    confirm: "실행",
   },
-  marks: { use: "사용", discard: "버림" },
+  marks: { use: "사용", discard: "버리기" },
 
   answer: {
-    title: "답지",
-    provisional: "순위는 잠정",
-    cpuOnly: "CPU 상대 기준",
-    chosen: "선택",
-    now: "지금 국면",
     rank: (rank) => `${rank}순위`,
-    reference: "참고",
-    details: "자세한 이유",
-    conditions: "추천이 바뀌는 조건",
-    otherDiscards: "운 뒤에 버릴 다른 패",
-    otherRanks: "다른 순위",
-    otherCandidates: "다른 후보",
-    unrated: say`${actions.kan}[과] ${actions.kyuushu}[은] 아직 순위에 넣지 않아요.`,
-    riichiSuffix: " 리치",
-    againstSuffix: "에게 ",
-    combinations: (min, max) => ` ${min === max ? min : `${min}~${max}`}가지`,
-  },
-  forecast: {
-    title: "예상",
-    winRate: "화료율",
-    averagePoints: `평균 ${word("daten")}`,
-    risk: `이 패 ${word("houjuu")}률`,
-    same: "같음",
-    under: (percent) => `${percent}% 미만`,
-    about: (percent) => `약 ${percent}%`,
-    upTo: (percent) => `약 ${percent}% 이하`,
-    between: (low, high) => `약 ${low}~${high}%`,
-  },
-  peek: {
-    title: "장점과 단점",
-    more: (count) => `나머지 ${count}개는 답지에서 볼 수 있어요`,
-    byDiscard: "버리는 패에 따라 달라요",
-    counts: (isWait) => `버릴 패와 ${isWait ? "대기" : word("ukeire")} 장수`,
-    noYaku: `${word("yaku")} 없음`,
-    noMerits: "눈에 띄는 장점은 없어요",
-    noDemerits: "눈에 띄는 단점은 없어요",
+    shortRank: (rank) => `${rank}`,
+    candidates: "후보",
+    discardName: (face, mode) => `${tileOf(face)} ${mode === "riichi" ? actions.riichi : mode === "dama" ? "다마텐" : "버리기"}`,
+    columns: { count: word("ukeire"), wait: "대기", shanten: "샹텐", safety: "안전도" },
+    rivalSuffix: ": ",
+    noDifference: "차이가 거의 없어요",
+    noLines: "딱히 없어요",
     unsupported: "이 행동은 아직 해설이 없어요.",
+    absentSuffix: " 없음",
   },
-  overlay: { absentSuffix: " 없음", recommended: "추천", shortRank: (rank) => `${rank}` },
 
   table: {
     loading: "탁자를 준비하고 있어요",
     noWebgl: "탁자를 표시할 수 없어요. 브라우저 설정에서 WebGL2와 하드웨어 가속을 켜 주세요.",
     noImages: "패 그림을 불러오지 못했어요. 통신 상태를 확인하고 다시 불러와 주세요.",
     reload: "다시 불러오기",
-    remaining: "남음",
+    remaining: "패산",
     dora: "도라 표시패",
     doraName: "도라 표시패",
-    honba: HONBA,
-    deposits: DEPOSITS,
-    called: "운",
+    honbaCount: (count) => `${count}${HONBA}`,
+    depositPoints: (points) => `${DEPOSITS} ${points}`,
+    called: "후로",
   },
 
   yaku: {
@@ -340,7 +297,7 @@ export const ko: Text = {
     place: (place) => `${place}위`,
     deposits: (points) => `1위 점수에는 남은 ${DEPOSITS} ${points}점이 들어 있어요.`,
     chooseRound: "국을 골라 복기하기",
-    toTitle: "타이틀로",
+    toTitle: "첫 화면으로",
     again: "한 판 더",
   },
 };

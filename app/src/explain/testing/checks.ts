@@ -45,7 +45,8 @@ export function wrongJosa(inlines: Inline[]): string[] {
 export function factsOf(inlines: Inline[]): string[] {
   const facts = inlines.flatMap((inline) => {
     switch (inline.t) {
-      case "text": return inline.s.match(/\d+/g) ?? [];
+      // 일본어의 "4シャンテン"은 한국어로 "스샹텐"이라 숫자가 없다.
+      case "text": return inline.s.replace(/\dシャンテン/g, "").match(/\d+/g) ?? [];
       case "tile": return [inline.face];
       case "tiles": return [inline.faces.join("")];
       case "num": return [`${inline.value}${inline.unit}`];
@@ -69,5 +70,6 @@ export function skeletonOf(value: unknown): unknown {
 export const koreanProblems = (explained: Explained): string[] =>
   allLines(explained).flatMap((inlines) => {
     const text = plainText(inlines, "ko");
-    return [...(isKorean(text) ? [] : [text]), ...wrongJosa(inlines)];
+    const readings = inlines.map((inline) => rubyOf(inline, "ko").reading ?? "").join("");
+    return [...(isKorean(text + readings) ? [] : [text]), ...wrongJosa(inlines)];
   });

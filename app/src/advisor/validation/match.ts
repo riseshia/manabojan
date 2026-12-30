@@ -10,13 +10,15 @@ import { NORMAL_STYLE, type Plan } from "../types";
 import { randomFrom } from "./rollout";
 import { shuffledWall } from "./walls";
 
-/** 리치를 상대로 한 타패마다, 엔진이 예측한 방총률과 실제 결과 */
-type Exposure = { plan: Plan; predicted: number; actual: number };
+/** 리치자가 있거나 누가 많이 운 자리의 타패마다, 엔진이 예측한 방총률과 실제 결과 */
+type Exposure = { plan: Plan; riichi: number; melds: number; predicted: number; actual: number };
 export type RoundRecord = {
   player: string; seed: number; gain: number; won: number; dealtIn: number; winPoints: number; lostPoints: number;
   riichi: number; called: number; exposures: Exposure[];
 };
 type Decision = { action: Action; exposure: Omit<Exposure, "actual"> | null };
+
+const MANY_MELDS = 3;
 
 /** advise의 1위와 같은 행동. 이유와 조건 계산을 빼서 빠르다(match.test가 둘이 같은지 본다) */
 export function recommend(view: PlayerView, wobble: Wobble = BASE_WOBBLE): Decision {
@@ -28,10 +30,13 @@ export function recommend(view: PlayerView, wobble: Wobble = BASE_WOBBLE): Decis
   const scenario = { style: NORMAL_STYLE, standing: view, wobble, extraWaits: 0 };
   const evaluation = evaluateAll(createEvaluator(sight), drafts, scenario)[0]!;
   const { candidate } = drafts.find(({ input }) => input.id === evaluation.id)!;
-  const isExposed = sight.threats.length > 0 && candidate.steps.at(-1)!.type === "discard";
+  const riichi = sight.threats.length;
+  const melds = Math.max(...view.players.map((player, index) =>
+    index === view.me ? 0 : player.melds.filter(({ type }) => type !== "ankan").length));
+  const isExposed = (riichi > 0 || melds >= MANY_MELDS) && candidate.steps.at(-1)!.type === "discard";
   return {
     action: candidate.steps[0]!,
-    exposure: isExposed ? { plan: evaluation.plan, predicted: evaluation.dealInNow } : null,
+    exposure: isExposed ? { plan: evaluation.plan, riichi, melds, predicted: evaluation.dealInNow } : null,
   };
 }
 

@@ -41,8 +41,7 @@ test("예측값은 정한 단위로만 나오고 힌트에는 나오지 않는�
   for (const advice of advices) {
     const { cards, forecast, notices } = explain(advice);
     const lines = [forecast, ...Object.values(cards).map((card) => card.forecast)].flat();
-    if (advice.discardConfidence === "outOfScope") expect(lines).toEqual([]);
-    else expect(notices.map(({ inlines }) => plainText(inlines)).join("")).toContain("CPUを相手にしたとき");
+    expect(notices.map(({ inlines }) => plainText(inlines)).join("")).toContain("CPUを相手にしたとき");
     for (const { id, value } of lines) {
       const text = plainText(value);
       if (id === "win" || id === "dealIn" || id === "top") expect(text).toMatch(/^(5%未満|95%以上|約\d?[05]%|100%)$/);

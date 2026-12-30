@@ -73,6 +73,13 @@ function redFaceOf(kind: TileKind): TileFace | null {
   return face[0] === "5" && face[1] !== "z" ? `0${face[1]}` : null;
 }
 
+/** この打牌でダブルリーチを宣言した手。同じ手が後の番のテンパイとしても使われるので、グラフの中では普通のリーチのままにする */
+export function asDoubleRiichi(node: HandNode): HandNode {
+  const raise = (value: LeafValue | null): LeafValue | null => value && value.yakuman === 0
+    ? { ...value, han: value.han + 1, yaku: value.yaku.map((id) => (id === "riichi" ? "doubleRiichi" : id)) } : value;
+  return { ...node, waits: node.waits.map((wait) => ({ ...wait, ron: raise(wait.ron), tsumo: raise(wait.tsumo) })) };
+}
+
 /** 한 번의 분석에서만 쓰고 버리는 그래프. 같은 손은 한 번만 계산한다 */
 export function createHandGraph(sight: Sight, canRiichi: boolean): HandGraph {
   const { unseen, view } = sight;
@@ -117,10 +124,14 @@ export function createHandGraph(sight: Sight, canRiichi: boolean): HandGraph {
     });
   }
 
+  const { status, double: isDouble } = view.players[view.me].riichi;
+  /** 宣言できるかどうかは、これからリーチする手だけの条件。リーチした手には残り枚数や持ち点にかかわらず役がつく */
+  const riichiOf = (hand: Hand): WinContext["riichi"] =>
+    status !== "none" ? (isDouble ? "double" : "riichi") : isMenzen(hand) && canRiichi ? "riichi" : "none";
+
   function leafWaits(hand: Hand): LeafWait[] {
     const available = availableOf(hand);
-    const isClosed = isMenzen(hand);
-    const riichi = isClosed && canRiichi ? "riichi" : "none";
+    const riichi = riichiOf(hand);
     return core.waits(hand).flatMap((kind): LeafWait[] => {
       const count = available[kind]!;
       const red = redFaceOf(kind);
@@ -130,7 +141,7 @@ export function createHandGraph(sight: Sight, canRiichi: boolean): HandGraph {
     });
   }
 
-  function waitOf(hand: Hand, tile: TileFace, count: number, riichi: "riichi" | "none"): LeafWait {
+  function waitOf(hand: Hand, tile: TileFace, count: number, riichi: WinContext["riichi"]): LeafWait {
     const evaluate = (method: "ron" | "tsumo") =>
       leafValue(core.evaluateWin(hand, tile, winContext(sight, { method, riichi })));
     const ron = evaluate("ron");

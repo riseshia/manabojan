@@ -102,7 +102,7 @@
 .is-compact .matchMenu { top: calc(var(--ui-safe-top) + 6px); right: calc(var(--ui-safe-right) + 6px); }
 .is-compact .matchDialog { width: min(400px, 100vw - 24px); max-height: calc(100dvh - 12px); overflow-y: auto; padding: 14px; }
 .is-compact .matchDialog[open] { grid-template-columns: 1fr 1fr; }
-.is-compact .matchDialog > :first-child, .is-compact .matchDialog p { grid-column: 1 / -1; }
+.is-compact .matchDialog > :nth-child(-n + 2), .is-compact .matchDialog p { grid-column: 1 / -1; }
 .is-compact .matchDialog .ui-button { padding: 0 8px; }
 
 @media (pointer: coarse) and (max-height: 379px) {

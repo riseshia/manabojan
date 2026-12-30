@@ -1,23 +1,21 @@
 import { COST_CODES } from "../advisor/reasons";
 import type { Advice, Candidate, FlipCondition, Goal, Limit, Rank, Reason } from "../advisor/types";
 import { DEFAULT_LANG, type Lang } from "../i18n/lang";
-import { forecastLines } from "./forecast";
+import { RISKY_DEAL_IN, forecastLines } from "./forecast";
 import { join } from "./inline";
 import { candidateTitle, seatName } from "./names";
 import { type CheapWin, type PlanVerdict, bookOf } from "./phrasebook";
 import { type PhraseContext, phraseOf } from "./phrases";
 import type { CandidateCard, Explanation, HintCard, Inline, RankedLine, Sentence } from "./types";
 
-type SafetyCode = Extract<Reason["code"], "GENBUTSU" | "SUJI" | "KABE" | "KATASUJI" | "MUSUJI" | "HONOR_DANGER">;
+type SafetyCode = Extract<Reason["code"], "GENBUTSU" | "SUJI" | "KABE" | "KATASUJI" | "MUSUJI" | "HONOR_DANGER" | "OPEN_HAND_DANGER" | "SAFETY_BY_PLAYER">;
 const SAFETY_CODES: readonly Reason["code"][] =
-  ["GENBUTSU", "SUJI", "KABE", "KATASUJI", "MUSUJI", "HONOR_DANGER"] satisfies SafetyCode[];
+  ["SAFETY_BY_PLAYER", "GENBUTSU", "SUJI", "KABE", "KATASUJI", "MUSUJI", "HONOR_DANGER", "OPEN_HAND_DANGER"] satisfies SafetyCode[];
 
 /** 결론 뒤에 붙이는 결정적 이유의 수 */
 const DECISIVE_REASONS = 2;
 /** 이유까지 말하는 공동 1위의 수. 나머지는 이름만 부른다 */
 const EXPLAINED_TOPS = 3;
-/** 1위라도 이만큼 위험하면 요약에서 밝힌다 */
-const RISKY_DEAL_IN = 0.05;
 
 function toSentence(reason: Reason, context: PhraseContext, tone: "line" | "body"): Sentence {
   return {
@@ -54,7 +52,6 @@ export function explain(advice: Advice, lang: Lang = DEFAULT_LANG): Explanation 
   const titleOf = (id: string) => candidateTitle(candidateOf.get(id)!, advice.candidates, lang);
   const tops = advice.ranking.filter(({ rank }) => rank === 1);
   const hasThreat = advice.candidates.some(({ safeTurns }) => safeTurns !== null);
-  const isOutOfScope = advice.discardConfidence === "outOfScope";
   const cards = Object.fromEntries(advice.candidates.map((candidate) => [candidate.id, cardOf(candidate)]));
 
   function estimated(inlines: Inline[]): Sentence {
@@ -94,7 +91,6 @@ export function explain(advice: Advice, lang: Lang = DEFAULT_LANG): Explanation 
   }
 
   function summary(): Sentence[] {
-    if (isOutOfScope) return [estimated(book.summary.noAdvice())];
     const { discardConfidence } = advice;
     const confidence = discardConfidence === "split" ? "split" : tops.length > 1 ? "tied" : discardConfidence === "close" ? "close" : "clear";
     const sentences = [estimated(book.summary.conclusion({ confidence, titles: tops.map(({ candidateId }) => titleOf(candidateId)) }))];
@@ -135,7 +131,7 @@ export function explain(advice: Advice, lang: Lang = DEFAULT_LANG): Explanation 
 
   return {
     lang,
-    recommended: isOutOfScope ? [] : tops.map(({ candidateId }) => titleOf(candidateId)),
+    recommended: tops.map(({ candidateId }) => titleOf(candidateId)),
     discardVerdict: book.verdict.discard({ isCall: advice.kind === "call", confidence: advice.discardConfidence }),
     planVerdict: hasThreat ? book.verdict.plan(planVerdict(advice, candidateOf.get(tops[0]!.candidateId)!)) : null,
     goal: {
@@ -147,8 +143,8 @@ export function explain(advice: Advice, lang: Lang = DEFAULT_LANG): Explanation 
     ranking: advice.ranking.map(rankedLine),
     cards,
     notices: [
-      ...(isOutOfScope ? [] : [estimated(book.notices.cpuOnly())]),
-      ...advice.limits.map((limit) => estimated(limitPhrase(limit, advice, lang))),
+      estimated(book.notices.cpuOnly()),
+      ...advice.limits.map((limit) => estimated(limitPhrase(limit, lang))),
       ...(advice.standardTop ? [estimated(book.notices.styleChanged(titleOf(advice.standardTop)))] : []),
     ],
   };
@@ -164,7 +160,7 @@ function actionKey({ steps }: Candidate): string {
 }
 
 function planVerdict({ planConfidence }: Advice, { plan }: Candidate): PlanVerdict {
-  if (planConfidence === "outOfScope" || planConfidence === "split") return planConfidence;
+  if (planConfidence === "split") return planConfidence;
   return plan === "build" ? "win" : plan;
 }
 
@@ -180,11 +176,9 @@ function conditionPhrase(condition: FlipCondition["condition"], { dealer }: Advi
   }
 }
 
-function limitPhrase(limit: Limit, { dealer }: Advice, lang: Lang): Inline[] {
+function limitPhrase(limit: Limit, lang: Lang): Inline[] {
   const say = bookOf(lang).notices;
   switch (limit.code) {
-    case "MULTIPLE_RIICHI": return say.multipleRiichi(limit.players.map((player) => [seatName(player, dealer)]));
-    case "OPEN_HAND_THREAT": return say.openHand(seatName(limit.player, dealer));
     case "OUTLINE_VALUE": return say.outlineValue();
     case "CALL_RANKING_PROVISIONAL": return say.callProvisional();
   }

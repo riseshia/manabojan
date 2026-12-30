@@ -1,11 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { createCamera, createCompactStage, projectTile } from "./camera.ts";
+import { COMPACT_SIDE_WIDTH, createCompactStage, createPortraitStage, createWideStage, PORTRAIT_ROWS, projectTile } from "./camera.ts";
 import { DEMO_CASES } from "./demo/scenes.ts";
 import { COMPACT_STYLE, doraIndicators, layoutTable, type Placement, TILE_DEPTH, TILE_HEIGHT, TILE_WIDTH } from "./layout.ts";
 import { poseMatrix } from "./math.ts";
 
 const TOLERANCE = 0.05;
-const CAMERA = createCamera(1280, 720);
+const WIDE = createWideStage(1280, 720);
+const CAMERA = WIDE.hand;
 // ここより左は名札と上家の副露の場所
 const MY_HAND_LEFT = 270;
 
@@ -83,7 +84,7 @@ describe("スマホの配置", () => {
   });
 
   it.each(PHONES)("%s: 手牌は44px以上で、副露とともに安全な範囲に収まり、河は手牌に隠れない", (_, width, height, insets) => {
-    const stage = createCompactStage(width, height, insets, 0);
+    const stage = createCompactStage(width, height, insets);
     for (const { scene } of Object.values(DEMO_CASES)) {
       const boxes = layoutTable(scene, stage.style).map((placement) => ({ placement, box: projectTile(placement.isFloating ? stage.hand : stage.table, placement.pose) }));
       const mine = boxes.filter(({ placement }) => placement.isFloating);
@@ -105,15 +106,38 @@ describe("スマホの配置", () => {
     }
   });
 
-  it.each(PHONES)("%s: 解説を開くと、4人の河がすべて窓の左に見え、手牌は動かない", (_, width, height, insets) => {
-    const covered = 300;
-    const [closed, open] = [createCompactStage(width, height, insets, 0), createCompactStage(width, height, insets, covered)];
-    expect(open.hand).toEqual(closed.hand);
-    for (const placement of layoutTable(DEMO_CASES.long!.scene, open.style)) {
+  it.each(PHONES)("%s: 4人の河がすべて右の列の左に見える", (_, width, height, insets) => {
+    const stage = createCompactStage(width, height, insets);
+    for (const placement of layoutTable(DEMO_CASES.long!.scene, stage.style)) {
       if (placement.zone !== "river") continue;
-      const { left, width: tileWidth } = projectTile(open.table, placement.pose);
+      const { left, width: tileWidth } = projectTile(stage.table, placement.pose);
       expect(left, placement.key).toBeGreaterThan(insets.left);
-      expect(left + tileWidth, placement.key).toBeLessThan(width - insets.right - covered);
+      expect(left + tileWidth, placement.key).toBeLessThan(width - insets.right - COMPACT_SIDE_WIDTH + 4);
+    }
+  });
+
+  it.each([[402, 714], [375, 667], [440, 760]])("縦の画面 %ix%i: 相手3人の河は、解説のカードより上に収まる", (width, height) => {
+    const { table, style, bandTop } = createPortraitStage(width, height, { left: 0, right: 0, top: 0, bottom: 0 });
+    for (const placement of layoutTable(DEMO_CASES.long!.scene, style)) {
+      // 鳴かれて19枚を超えた河は、まれなので下の端がカードに掛かってよい
+      if (placement.zone !== "river" || placement.side === "me" || Number(placement.key.split("-r")[1]) > 18) continue;
+      const { left, top, width: tileWidth, height: tileHeight } = projectTile(table, placement.pose);
+      expect(left, placement.key).toBeGreaterThan(0);
+      expect(left + tileWidth, placement.key).toBeLessThan(width);
+      expect(top, placement.key).toBeGreaterThan(48);
+      expect(top + tileHeight, placement.key).toBeLessThan(bandTop - PORTRAIT_ROWS.card + 4);
+    }
+  });
+});
+
+describe("PCの配置", () => {
+  it.each([[1280, 720], [1920, 1080], [1280, 960], [1720, 720]])("%ix%i: 4人の河は、解説のカードより上に収まる", (width, height) => {
+    const { table, bandTop } = createWideStage(width, height);
+    for (const placement of layoutTable(DEMO_CASES.long!.scene)) {
+      if (placement.zone !== "river") continue;
+      const { top, height: tileHeight } = projectTile(table, placement.pose);
+      expect(top, placement.key).toBeGreaterThan(0);
+      expect(top + tileHeight, placement.key).toBeLessThan(bandTop + 2);
     }
   });
 });

@@ -1,9 +1,8 @@
 import type { Level } from "@contract";
-import type { WaitShape } from "./types";
 
 /**
- * 이 파일의 값은 모두 provisional이다. 통계나 대국 결과가 아니라 사람이 정한 값이며,
- * CPU끼리의 대국으로 보정하면 selfplay로 바꾼다. 예문 하나에 맞춰 고치지 않는다.
+ * 따로 적지 않은 값은 통계나 대국 결과가 아니라 사람이 정한 잠정값이다. 잰 값에는 무엇으로 쟀는지 적는다.
+ * 패 한 장의 위험과 접을 때의 값은 AkaFox의 기보로, 국이 끝나는 빠르기와 화료의 값은 게임의 CPU로 맞췄다. 예문 하나에 맞춰 고치지 않는다.
  */
 export const SOURCE: "provisional" | "selfplay" = "provisional";
 
@@ -22,26 +21,76 @@ export const SCORE_SPREAD = 4800;
 export const CURRENT_ROUND_WEIGHT = 1.07;
 
 /**
- * 한 가짓수가 방총 확률에 더하는 양. 10순 기준이고 순에 비례해 커진다.
- * CPU 넷의 6000국에서 리치 한 명에게 버린 패로 맞추고, 다른 6000국에서 확인했다(validation의 danger).
+ * 버리는 패 하나로 상대 한 명에게 쏘일 확률. AkaFox v0.2.0 넷의 1,000판에서 시드를 3으로 나눈 나머지가 0이 아닌 판으로
+ * 맞추고, 나머지 판으로 확인했다. 10순에, 양면 가짓수 16, 남은 양면 대기 10종, 손 밖에 3장 남은 패를 기준으로 하고
+ * 거기서 벗어난 만큼 곱한다. 배열은 1·9, 2·8, 3·7, 4~6 순서이고, honor와 left의 첨자는 버리는 사람에게 안 보이는 장수다.
  */
-export const DANGER_WEIGHT: Record<WaitShape, number> = {
-  ryanmen: 0.0041,
-  kanchan: 0.0031,
-  penchan: 0.0031,
-  shanpon: 0.007,
-  tanki: 0.007,
+type DangerRates = {
+  honor: readonly number[];
+  suji: readonly number[];
+  kabe: readonly number[];
+  katasuji: number;
+  musuji: readonly number[];
+  /** 스지와 벽은 샨퐁과 단기로 쏘이는 일이 많아, 그 패가 적게 남을수록 안전하다 */
+  leftEdge: readonly number[];
+  leftInner: readonly number[];
+  /** 양면 가짓수가 16 늘 때마다 곱하는 값 */
+  ryanmen: number;
+  /** 아래 둘은 지수 */
+  lines: number;
+  turn: number;
+  dora: number;
+  honorDora: number;
+  nearDora: number;
 };
-/** 자패는 모양이 샨퐁과 단기뿐이고, 같은 가짓수라도 수패보다 덜 맞는다 */
-export const HONOR_DANGER_WEIGHT = 0.0025;
-export const DANGER_TURN = { min: 0.3, perTurn: 0.1 };
+export const DANGER_RATES: Record<"riichi" | "open" | "closed", DangerRates> = {
+  riichi: {
+    honor: [0, 0.0097, 0.036, 0.05], suji: [0.028, 0.037, 0.044, 0.024], kabe: [0.066, 0.023, 0.038, 0.024],
+    katasuji: 0.104, musuji: [0.115, 0.126, 0.112, 0.142], leftEdge: [0, 0.04, 0.42, 1], leftInner: [0.65, 0.65, 0.93, 1],
+    ryanmen: 1.74, lines: -0.54, turn: 0.59, dora: 1.26, honorDora: 2.4, nearDora: 1.11,
+  },
+  // 울기 1번일 때의 값이다. 울기 수와 순목은 OPEN_HAND_FACTORS가 곱한다.
+  open: {
+    honor: [0, 0.0012, 0.0102, 0.016], suji: [0.0066, 0.0066, 0.0074, 0.0058], kabe: [0.0094, 0.0087, 0.0062, 0.0056],
+    katasuji: 0.0152, musuji: [0.0164, 0.0184, 0.0189, 0.0163], leftEdge: [0, 0.08, 0.24, 1], leftInner: [0.08, 0.24, 0.56, 1],
+    ryanmen: 2.4, lines: -0.61, turn: 0, dora: 1.35, honorDora: 1.7, nearDora: 1.06,
+  },
+  // 울지도 리치하지도 않은 사람. 다마텐에 쏘이는 드문 경우다.
+  closed: {
+    honor: [0, 0.0002, 0.0009, 0.0009], suji: [0.0023, 0.0015, 0.002, 0.0017], kabe: [0.0017, 0.001, 0.0009, 0.0012],
+    katasuji: 0.0035, musuji: [0.0011, 0.0023, 0.0035, 0.0029], leftEdge: [0, 0.09, 0.3, 1], leftInner: [0.05, 0.56, 0.62, 1],
+    ryanmen: 2.1, lines: -1.1, turn: 2.95, dora: 1.24, honorDora: 1.4, nearDora: 1.38,
+  },
+};
+/** 첨자는 울기 수 - 1. oneSuit는 3번 이상 울었는데 전부 한 색일 때 그 색의 패, otherSuit는 다른 색의 패 */
+export const OPEN_HAND_FACTORS = {
+  melds: [1, 1.87, 3], turn: [1.91, 1.36, 0.78], yakuhai: 2.1, tanyao: 2.1, tanyaoYaochu: 0.3, oneSuit: 1.46, otherSuit: 0.61,
+} as const;
+/**
+ * 리치하지 않은 상대 한 명에게 쏘일 확률이 이보다 높을 때만 이유로 말한다. 리치자에게 한쪽 스지나 무스지를 버릴 때와 비슷한
+ * 위험이다. 이보다 낮은 값은 순위와 방총률에만 넣는다.
+ */
+export const NOTABLE_OPEN_DANGER = 0.08;
+/** 울어서 보인 몸통의 도라가 이만큼이면 쏘였을 때 거의 언제나 만관 이상이다 */
+export const SHOWN_DORA_THREAT = 2;
 export const MAX_DEAL_IN = 0.35;
 
-/** 리치자에게 쏘였을 때의 점수 분포 */
-export const RIICHI_LOSS = {
-  dealer: [[3900, 0.35], [7700, 0.3], [12000, 0.25], [18000, 0.1]],
-  nonDealer: [[2600, 0.35], [5200, 0.3], [8000, 0.25], [12000, 0.1]],
-} as const;
+type LossDistribution = readonly (readonly [points: number, share: number])[];
+/** 쏘였을 때의 점수 분포. 울지 않은 사람은 리치하지 않았어도 리치자와 비슷했다. 운 사람의 값은 AkaFox의 기보에서 쟀다 */
+export const LOSS_POINTS: Record<"riichi" | "open" | "openDora", { dealer: LossDistribution; nonDealer: LossDistribution }> = {
+  riichi: {
+    dealer: [[3900, 0.35], [7700, 0.3], [12000, 0.25], [18000, 0.1]],
+    nonDealer: [[2600, 0.35], [5200, 0.3], [8000, 0.25], [12000, 0.1]],
+  },
+  open: {
+    dealer: [[1500, 0.15], [2900, 0.2], [5800, 0.3], [12000, 0.35]],
+    nonDealer: [[1000, 0.2], [2000, 0.3], [3900, 0.2], [8000, 0.3]],
+  },
+  openDora: {
+    dealer: [[11600, 0.4], [12000, 0.3], [18000, 0.3]],
+    nonDealer: [[7700, 0.4], [8000, 0.35], [12000, 0.25]],
+  },
+};
 
 /**
  * 상대 셋이 버리는 패로 론할 기회를 내 쯔모 한 번의 몇 배로 보는가. CPU 넷의 4000국에서 리치한 손의 화료는
@@ -55,8 +104,13 @@ export const RON_CHANCE = 3;
 export const WAIT_AVAILABILITY = 0.85;
 /** 울어서 받을 수 있는 패가 쯔모보다 얼마나 더 자주 들어오는가 */
 export const CALL_CHANCE = { pon: 1.2, chi: 0.5 };
-/** 리치하면 일발·뒷도라로 1판이 더 붙는 비율 */
-export const RIICHI_EXTRA_HAN = 0.7;
+/**
+ * リーチの和了に一発と裏ドラで付く翻の割合。添字が翻数で、最後は2翻以上を2翻と見る。平均を足すと、
+ * 何も付かない半分以上の和了まで一段高い点数に見えるので、分けて計算する。
+ * AkaFoxの牌譜で2160回、打ち方を変えたCPUの牌譜で1136回のリーチ和了を合わせて、0翻57.4%、1翻30.9%、2翻以上11.7%だった
+ * (selfplay/dataのakafox-v0.2.0とstyles-8d6b06a)。二つの牌譜の差はどれも4ポイント以内。
+ */
+export const RIICHI_EXTRA_HAN = [0.57, 0.31, 0.12] as const;
 
 /**
  * 텐파이가 먼 멘젠 손은 화료할 때까지 핑후·쯔모·도라 따위가 더 붙는다. 지금 세어지는 판이 적을수록 많이 붙는다.
@@ -88,11 +142,6 @@ export const TYPICAL_WIN = { han: 3, fu: 40 } as const;
 
 /** 한 턴에 내가 방총하는 비율. 이번 타패는 따로 계산하므로 다음 턴부터다 */
 export const FUTURE_DEAL_IN = {
-  // 나중에 누가 리치하는 경우까지 넣어, CPU 대국에서 실제로 방총한 비율에 맞췄다.
-  quiet: 0.009,
-  // 울면 손에 남는 패가 적어 피할 패를 고르기 어렵다.
-  quietOpen: 0.015,
-  quietRiichi: 0.015,
   // 리치 한 명을 상대로 끝까지 민 3만여 번의 타패에서 잰 값
   push: 0.048,
   detour: 0.022,
@@ -100,6 +149,23 @@ export const FUTURE_DEAL_IN = {
   foldLowRisk: 0.005,
   foldNoSafeTile: 0.014,
 };
+/**
+ * 리치자 수에 따라 접는 동안의 위험에 곱하는 값. 둘이면 국이 빨리 끝나고 리치자끼리 쏘기도 해서 두 배가 되지 않는다.
+ * AkaFox의 기보 2,200결정에 맞췄고, 떼어 둔 1,100결정에서도 비슷했다. 셋은 40결정뿐이라 하나일 때와 같게 둔다.
+ * 밀 때의 위험도 실제로는 두 배보다 작다. 하지만 밀 때는 화료율도 그만큼 높게 잡고 있어, 방총만 낮추면 접어야 할 손을 민다.
+ */
+export const FOLD_RIICHI_COUNT = [0, 1, 0.65, 1] as const;
+/**
+ * 지금 리치자가 없을 때, 다음 턴부터 한 턴마다 방총하는 비율. 나중에 누가 리치하는 경우까지 들어 있다.
+ * 화면의 숫자가 실제로 앉아 있는 상대에게 맞도록 게임의 CPU와 둔 대국에 맞췄다. AkaFox끼리의 기보에서는 이보다 높으므로,
+ * CPU를 강하게 바꾸면 다시 잰다.
+ */
+export const QUIET_DEAL_IN = {
+  menzen: 0.009,
+  // 울면 손에 남는 패가 적어 피할 패를 고르기 어렵다.
+  open: 0.015,
+  riichi: 0.015,
+} as const;
 /** 접더라도 손이 한 샹텐 멀어질 때마다 잃는 값. 리치자가 사라지면 다시 칠 수 있기 때문이다 */
 export const FOLD_SHANTEN_COST = 0.15;
 /** 울고 나서 접을 때 잃는 값. 접을 거라면 손패를 줄이며 울 까닭이 없다 */
@@ -132,6 +198,20 @@ export const CALL_BACK_COST = 2;
 /** 순위 가치의 차이가 이보다 작으면 같은 순위 / 微差. 0.08까지는 검증 국면에서 실제 득점 차가 10점 안팎이었다 */
 export const TIE_GAP = 0.08;
 export const CLOSE_GAP = 0.5;
+/** これ以上の差があれば、切ってはいけない牌として伝える。およそ250点分 */
+export const BAD_GAP = 2;
+/**
+ * 差が小さく、得るものが逆を向くと言える境目。gapは順位の単位、topとtopOnlyはトップ率の差。
+ * 2019局面のうち2.6%がこれに当たった。topOnlyは、平均では劣ってもトップ率だけで逆転する局面に使う
+ */
+export const SPLIT = { gap: 1.5, top: 0.02, win: 0.05, points: 1000, pointRatio: 1.3, dealIn: 0.03, topOnly: 0.03 };
+/** 手の価値の差がこれより小さければ同じと見る。同じ形どうしの計算のずれだけを吸収する幅 */
+export const SAME_HAND_GAP = 0.005;
+/** 和了率と打点を同じと言える差。画面の刻み(5%、100点)より十分小さい */
+export const SAME_WIN_GAP = 0.005;
+export const SAME_POINTS_GAP = 50;
+/** 手の価値が同じ打牌の順位を分ける、放銃率の最小の差。0.01ポイント未満は表の誤差で、卓上の意味がない */
+export const SAFER_GAP = 0.0001;
 
 /** 1위가 얼마나 단단한지 볼 때 흔드는 배율 */
 export const WOBBLES = [

@@ -54,7 +54,7 @@ export type TableStyle = {
   isMeldInHand: boolean;
   areMeldsInCorner: boolean;
 };
-const WIDE_STYLE: TableStyle = { wall: { center: 8.33, scale: 1 }, myRow: MY_ROW, otherRow: OTHER_ROW, isMeldInHand: false, areMeldsInCorner: false };
+export const WIDE_STYLE: TableStyle = { wall: { center: 8.33, scale: 1 }, myRow: MY_ROW, otherRow: OTHER_ROW, isMeldInHand: false, areMeldsInCorner: false };
 const COMPACT_STEP = 1.02;
 /** スマホ用。山と相手の手牌を小さくして内へ寄せ、そのぶん河を大きく写す */
 export const COMPACT_STYLE: TableStyle = {
@@ -181,7 +181,8 @@ function layoutMelds(side: Side, melds: SeatScene["melds"], style: RowStyle, han
       const at: Vec3 = tile.isStacked
         ? [center, TILE_DEPTH * 1.5 * scale, outerEdge - (depth + 0.3) * scale]
         : [center, (TILE_DEPTH / 2) * scale, outerEdge - depth * scale];
-      return place(side, "meld", tile, at, tile.face === null ? FACE_DOWN : null, tile.sideways ? Math.PI / 2 : 0, scale);
+      // PCでは手牌と卓を別のカメラで写す。自分の副露は手牌の隣なので、手牌と一緒に写す
+      return { ...place(side, "meld", tile, at, tile.face === null ? FACE_DOWN : null, tile.sideways ? Math.PI / 2 : 0, scale), isFloating: side === "me" };
     });
   });
 }

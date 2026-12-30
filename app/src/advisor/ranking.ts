@@ -1,10 +1,10 @@
 import type { Level, PlayerView } from "@contract";
-import { BASE_WOBBLE, CLOSE_GAP, TIE_GAP, WOBBLES } from "./constants";
+import { BASE_WOBBLE, CLOSE_GAP, SAFER_GAP, SAME_HAND_GAP, SAME_POINTS_GAP, SAME_WIN_GAP, TIE_GAP, WOBBLES } from "./constants";
 import type { Draft } from "./candidates";
 import type { Evaluation, Scenario, createEvaluator } from "./evaluate";
 import type { Sight } from "./sight";
 import { PLAYERS } from "./tiles";
-import type { Confidence, FlipCondition, Forecast, Limit, Style } from "./types";
+import type { Confidence, FlipCondition, Forecast, Lead, Limit, Style } from "./types";
 
 type Evaluator = ReturnType<typeof createEvaluator>;
 
@@ -17,6 +17,7 @@ export type Judgement = {
   /** 가중치를 흔들면 1위가 되는 후보. 갈리지 않으면 1위 하나뿐 */
   isSplit: boolean;
   discardConfidence: Confidence;
+  lead: Lead | null;
   planConfidence: Confidence;
 };
 
@@ -45,28 +46,46 @@ function overtaking(evaluations: Evaluation[], topId: string): string | null {
   return best!.total - top.total > TIE_GAP ? best!.id : null;
 }
 
+/** 手の価値が同じで、この打牌の放銃率だけがaのほうが低い */
+function isOnlySafer(a: Evaluation, b: Evaluation): boolean {
+  // attackにはこの打牌で放銃しない確率が掛かっているので、外して比べる。
+  const handOf = ({ attack, dealInNow }: Evaluation) => attack / (1 - dealInNow);
+  return Math.abs(handOf(a) - handOf(b)) < SAME_HAND_GAP && Math.abs(a.keep - b.keep) < SAME_HAND_GAP
+    && b.dealInNow - a.dealInNow >= SAFER_GAP;
+}
+
+/** 和了率と打点も同じか。順位が変わらない局面では、打点が違っても手の価値は同じになる */
+export function isSameOutlook(a: Forecast, b: Forecast): boolean {
+  const winOf = ({ win, dealInNow }: Forecast) => win / (1 - dealInNow);
+  return Math.abs(winOf(a) - winOf(b)) < SAME_WIN_GAP && Math.abs((a.points ?? 0) - (b.points ?? 0)) < SAME_POINTS_GAP;
+}
+
+const isTied = (head: Evaluation, each: Evaluation): boolean => head.total - each.total <= TIE_GAP && !isOnlySafer(head, each);
+
 function groupRanks(evaluations: Evaluation[], joint: Set<string>): Map<string, number> {
   const ranks = new Map<string, number>();
   let rank = 1;
-  let head: number | null = null;
+  let head: Evaluation | null = null;
   for (const { id } of evaluations) if (joint.has(id)) ranks.set(id, 1);
-  for (const { id, total } of evaluations) {
-    if (ranks.has(id)) continue;
-    if (head === null || head - total > TIE_GAP) {
+  for (const evaluation of evaluations) {
+    if (ranks.has(evaluation.id)) continue;
+    if (head === null || !isTied(head, evaluation)) {
       rank += 1;
-      head = total;
+      head = evaluation;
     }
-    ranks.set(id, rank);
+    ranks.set(evaluation.id, rank);
   }
   return ranks;
 }
 
-export function judge(evaluator: Evaluator, drafts: Draft[], view: PlayerView, style: Style, isOutOfScope: boolean): Judgement {
+export function judge(evaluator: Evaluator, drafts: Draft[], view: PlayerView, style: Style): Judgement {
   const scenario: Scenario = { style, standing: view, wobble: BASE_WOBBLE, extraWaits: 0 };
   const evaluations = evaluateAll(evaluator, drafts, scenario);
   const top = evaluations[0]!;
-  const joint = new Set(evaluations
-    .filter(({ total, isBackward }) => top.total - total <= TIE_GAP && isBackward === top.isBackward).map(({ id }) => id));
+  const firstLoser = evaluations.findIndex((each) => !isTied(top, each) && each.isBackward === top.isBackward);
+  // 評価の高い候補を2位にしたら、それより低い候補は1位に残さない。
+  const joint = new Set(evaluations.slice(0, firstLoser < 0 ? evaluations.length : firstLoser)
+    .filter((each) => each.isBackward === top.isBackward).map(({ id }) => id));
   const plans = new Set([top.plan]);
   let isSplit = false;
   for (const wobble of WOBBLES.slice(1)) {
@@ -81,13 +100,19 @@ export function judge(evaluator: Evaluator, drafts: Draft[], view: PlayerView, s
   }
   const next = evaluations.find(({ id }) => !joint.has(id));
   const isClear = joint.size === 1 && (!next || top.total - next.total >= CLOSE_GAP);
+  const forecasts = new Map(drafts.map(({ input }) => [input.id, evaluator.evaluate(input, scenario, true).forecast!]));
+  const rival = evaluations[1];
+  const isLeadClear = rival !== undefined && !isSplit && top.total - rival.total >= CLOSE_GAP;
   return {
     evaluations,
-    forecasts: new Map(drafts.map(({ input }) => [input.id, evaluator.evaluate(input, scenario, true).forecast!])),
+    lead: rival
+      ? { rivalId: rival.id, size: joint.has(rival.id) ? "same" : isLeadClear ? "clear" : "slight", onlySafety: isOnlySafer(top, rival) && isSameOutlook(forecasts.get(top.id)!, forecasts.get(rival.id)!) }
+      : null,
+    forecasts,
     ranks: groupRanks(evaluations, joint),
     isSplit,
-    discardConfidence: isOutOfScope ? "outOfScope" : isSplit ? "split" : isClear ? "clear" : "close",
-    planConfidence: isOutOfScope ? "outOfScope" : plans.size > 1 ? "split" : "clear",
+    discardConfidence: isSplit ? "split" : isClear ? "clear" : "close",
+    planConfidence: plans.size > 1 ? "split" : "clear",
   };
 }
 
@@ -131,15 +156,8 @@ export function flipsOf(
   });
 }
 
-const MANY_MELDS = 3;
-
-export function limitsOf({ view, threats }: Sight, drafts: Draft[]): Limit[] {
+export function limitsOf({ view }: Sight, drafts: Draft[]): Limit[] {
   const limits: Limit[] = [];
-  if (threats.length >= 2) limits.push({ code: "MULTIPLE_RIICHI", players: threats });
-  for (const player of PLAYERS) {
-    const opened = view.players[player].melds.filter(({ type }) => type !== "ankan").length;
-    if (player !== view.me && opened >= MANY_MELDS) limits.push({ code: "OPEN_HAND_THREAT", player });
-  }
   if (drafts.some(({ candidate }) => candidate.value.basis === "outline")) limits.push({ code: "OUTLINE_VALUE" });
   if (view.legalActions.some(({ type }) => type === "pon" || type === "chi")) limits.push({ code: "CALL_RANKING_PROVISIONAL" });
   return limits;

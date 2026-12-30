@@ -111,10 +111,15 @@ function reportMatch(rounds: RoundRecord[][]): void {
     console.log(`${names[0]} - ${name}: 국당 ${withError(base.map(({ gain }, i) => gain - other[i]!.gain))}`);
   }
   const exposures = recordsOf(names[0]!).flatMap((record) => record.exposures);
+  const show = (name: string, group: typeof exposures) => {
+    if (group.length === 0) return;
+    console.log(`${name}: ${group.length}번, 예측 방총률 ${percent(group.map(({ predicted }) => predicted))}, 실제 ${percent(group.map(({ actual }) => actual))}`);
+  };
   for (const plan of ["push", "detour", "fold"] as const) {
-    const group = exposures.filter((exposure) => exposure.plan === plan);
-    console.log(`리치 상대 타패 ${plan}: ${group.length}번, 예측 방총률 ${percent(group.map(({ predicted }) => predicted))}, 실제 ${percent(group.map(({ actual }) => actual))}`);
+    show(`리치 상대 타패 ${plan}`, exposures.filter((exposure) => exposure.riichi > 0 && exposure.plan === plan));
   }
+  show("리치자 둘 이상", exposures.filter(({ riichi }) => riichi >= 2));
+  show("리치 없이 3부로 이상", exposures.filter(({ riichi, melds }) => riichi === 0 && melds >= 3));
 }
 
 function reportDanger(records: DangerRecord[]): void {
@@ -155,8 +160,7 @@ function reportBuckets(name: string, pairs: { predicted: number; actual: number 
   }
 }
 
-function reportForecast(all: ForecastRecord[]): void {
-  const records = all.filter(({ isOutOfScope }) => !isOutOfScope);
+function reportForecast(records: ForecastRecord[]): void {
   const pairs = (key: "win" | "dealIn" | "top", actual: "won" | "dealtIn" | "topped", group = records) =>
     group.map((record) => ({ predicted: record.predicted[key], actual: record[actual] }));
   reportBuckets("화료율", pairs("win", "won"));

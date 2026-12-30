@@ -1,9 +1,10 @@
 import { core } from "@core";
 import type { Action, Hand, Meld, NoWin, PlayerIndex, TileFace, TileKind, WaitValue, WinValue, YakuId } from "@contract";
 import { dangerOf, safeTurnsOf } from "./danger";
+import { exposureTo } from "./dealIn";
 import type { EvaluationInput } from "./evaluate";
 import { canStillRiichi, currentTurn, drawsLeft, outlineValue } from "./evaluate";
-import { type HandGraph, type HandNode, leavesOf, winContext } from "./handGraph";
+import { type HandGraph, type HandNode, asDoubleRiichi, leavesOf, winContext } from "./handGraph";
 import { afterRiichi, placeOf, pointsFor, settleWin, totalPoints } from "./scoring";
 import { type Sight, heldTiles } from "./sight";
 import { PLAYERS, faceOf, kindOf, removeTiles, shifted, sortTiles, uniqueFaces } from "./tiles";
@@ -11,7 +12,7 @@ import type { Callable, Candidate, DangerByOpponent, DiscardAction, Forecast, Sc
 
 type CallAction = Extract<Action, { type: "pon" | "chi" }>;
 /** 평가가 끝나면 채운다 */
-const PENDING_FORECAST: Forecast = { win: 0, dealIn: 0, dealInNow: 0, points: null, han: null, yaku: [], top: 0 };
+const PENDING_FORECAST: Forecast = { win: 0, dealIn: 0, dealInNow: 0, points: null, han: null, yaku: [], mangan: 0, haneman: 0, top: 0 };
 /** 방침, 예측, 이유를 채우기 전의 후보 */
 export type Draft = {
   candidate: Candidate;
@@ -58,6 +59,10 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
     dangers.set(kind, known);
     return known;
   };
+
+  const opponents = PLAYERS.filter((player) => player !== me).map((player) => ({ player, rateOf: exposureTo(sight, player, currentTurn(view)) }));
+  const exposuresOf = (kind: TileKind) =>
+    opponents.map(({ player, rateOf }) => rateOf(kind, dangerFor(kind).find((danger) => danger.player === player)));
 
   function valueRange(node: HandNode, isRiichi: boolean, method: "ron" | "tsumo" = "ron"): ValueRange {
     if (node.draws || node.shanten <= 0) {
@@ -142,7 +147,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
       reasons: [],
       hintReasons: [],
     };
-    return { candidate, reach, input: { id, node, widenings: node.shanten > 0 ? graph.wideningsOf(hand) : [], isOutlined: false, stepsBack: 0, discard: discard?.tile ?? null, isRiichi, danger, safeTurns, win: null } };
+    return { candidate, reach, input: { id, node: isRiichi && isDoubleRiichi(true) ? asDoubleRiichi(node) : node, widenings: node.shanten > 0 ? graph.wideningsOf(hand) : [], isOutlined: false, stepsBack: 0, discard: discard?.tile ?? null, isRiichi, danger, exposures: discard ? exposuresOf(kindOf(discard.tile)) : [], safeTurns, win: null } };
   }
 
   function isDoubleRiichi(isDeclaring: boolean): boolean {
@@ -219,7 +224,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
     return {
       candidate,
       reach: { ron: isTsumo ? 0 : points, tsumo: isTsumo ? points : 0 },
-      input: { id, node, widenings: [], isOutlined: false, stepsBack: 0, discard: null, isRiichi: false, danger: [], safeTurns: null, win: { value: evaluated, from } },
+      input: { id, node, widenings: [], isOutlined: false, stepsBack: 0, discard: null, isRiichi: false, danger: [], exposures: [], safeTurns: null, win: { value: evaluated, from } },
     };
   }
 
