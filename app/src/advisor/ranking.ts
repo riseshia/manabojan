@@ -1,10 +1,10 @@
 import type { Level, PlayerView } from "@contract";
-import { BASE_WOBBLE, CLOSE_GAP, SAFER_GAP, SAME_HAND_GAP, SAME_POINTS_GAP, SAME_WIN_GAP, TIE_GAP, WOBBLES } from "./constants";
+import { BASE_WOBBLE, CLOSE_GAP, DANGER_GAP, NOTABLE_POINTS, NOTABLE_POINT_RATIO, NOTABLE_WIN, SAFER_GAP, SAME_HAND_GAP, SAME_POINTS_GAP, SAME_WIN_GAP, TIE_GAP, WOBBLES } from "./constants";
 import type { Draft } from "./candidates";
-import type { Evaluation, Scenario, createEvaluator } from "./evaluate";
-import type { Sight } from "./sight";
+import { type Evaluation, type Scenario, createEvaluator } from "./evaluate";
+import { type Sight, sightOf } from "./sight";
 import { PLAYERS } from "./tiles";
-import type { Confidence, FlipCondition, Forecast, Lead, Limit, Style } from "./types";
+import { type Confidence, type FlipCondition, type Forecast, type Lead, type Limit, NORMAL_STYLE, type Style } from "./types";
 
 type Evaluator = ReturnType<typeof createEvaluator>;
 
@@ -27,16 +27,31 @@ const WAIT_SHIFT = 2;
 /**
  * 좋은 순. 다만 샹텐을 되돌리는 후보가 오차 안에서만 앞서면 나아가는 후보를 1위로 올린다.
  * 그 차이로는 되돌리는 이유를 말할 수 없기 때문이다.
+ * 同じように、誤差の範囲で上にいるだけの牌がずっと危なく、代わりに得るものもないなら、安全な牌を1位にする
  */
 export function evaluateAll(evaluator: Evaluator, drafts: Draft[], scenario: Scenario): Evaluation[] {
   const evaluations = drafts
     .map(({ input }) => evaluator.evaluate(input, scenario))
     .sort((a, b) => b.total - a.total || (a.id < b.id ? -1 : 1));
   const [best] = evaluations;
-  if (!best!.isBackward) return evaluations;
-  const forward = evaluations.find(({ isBackward }) => !isBackward);
-  if (!forward || best!.total - forward.total > TIE_GAP) return evaluations;
-  return [forward, ...evaluations.filter((evaluation) => evaluation !== forward)];
+  const forward = best!.isBackward ? evaluations.find(({ isBackward }) => !isBackward) : undefined;
+  const top = forward && best!.total - forward.total <= TIE_GAP ? forward : best!;
+  const inputOf = new Map(drafts.map(({ input }) => [input.id, input]));
+  const forecastOf = ({ id }: Evaluation) => evaluator.evaluate(inputOf.get(id)!, scenario, true).forecast!;
+  const safer = evaluations.filter((each) => best!.total - each.total <= TIE_GAP && each.isBackward === top.isBackward && top.dealInNow - each.dealInNow >= DANGER_GAP)
+    .filter((each, _, all) => isNeedlessRisk(forecastOf(top), forecastOf(each)) && all.every((other) => other === each || !isNeedlessRisk(forecastOf(each), forecastOf(other))));
+  const first = safer[0] ?? top;
+  return first === best ? evaluations : [first, ...evaluations.filter((evaluation) => evaluation !== first)];
+}
+
+/** aのほうがずっと危ないのに、速さも打点もbより良くない */
+export function isNeedlessRisk(a: Forecast, b: Forecast): boolean {
+  if (a.dealInNow - b.dealInNow < DANGER_GAP) return false;
+  const [winA, winB] = [a, b].map(({ win, dealInNow }) => win / (1 - dealInNow)) as [number, number];
+  const [pointsA, pointsB] = [a.points ?? 0, b.points ?? 0];
+  const isFaster = winA - winB >= NOTABLE_WIN;
+  const isBigger = winA >= NOTABLE_WIN && pointsA - pointsB >= NOTABLE_POINTS && pointsA >= pointsB * NOTABLE_POINT_RATIO;
+  return !isFaster && !isBigger;
 }
 
 /** 이 조건에서 지금의 1위를 분명히 앞지르는 후보. 없으면 null */
@@ -98,9 +113,13 @@ export function judge(evaluator: Evaluator, drafts: Draft[], view: PlayerView, s
     plans.add(wobbled.find(({ id }) => id === top.id)!.plan);
     if (winner) plans.add(wobbled[0]!.plan);
   }
+  const forecasts = new Map(drafts.map(({ input }) => [input.id, evaluator.evaluate(input, scenario, true).forecast!]));
+  for (const id of [...joint]) {
+    if (id !== top.id && [...joint].some((other) => isNeedlessRisk(forecasts.get(id)!, forecasts.get(other)!))) joint.delete(id);
+  }
+  isSplit &&= joint.size > 1;
   const next = evaluations.find(({ id }) => !joint.has(id));
   const isClear = joint.size === 1 && (!next || top.total - next.total >= CLOSE_GAP);
-  const forecasts = new Map(drafts.map(({ input }) => [input.id, evaluator.evaluate(input, scenario, true).forecast!]));
   const rival = evaluations[1];
   const isLeadClear = rival !== undefined && !isSplit && top.total - rival.total >= CLOSE_GAP;
   return {
@@ -118,6 +137,15 @@ export function judge(evaluator: Evaluator, drafts: Draft[], view: PlayerView, s
 
 export function topUnder(evaluator: Evaluator, drafts: Draft[], view: PlayerView, style: Style): string {
   return evaluateAll(evaluator, drafts, { style, standing: view, wobble: BASE_WOBBLE, extraWaits: 0 })[0]!.id;
+}
+
+/** 他家の立直も副露も気にしないときの1位。推奨が守りのために変わったかどうかを、これと比べて知る */
+export function calmTop({ view }: Sight, drafts: Draft[]): string {
+  const players = view.players.map((player, index) =>
+    index === view.me ? player : { ...player, riichi: { ...player.riichi, status: "none" as const } }) as PlayerView["players"];
+  const calm = { ...view, players };
+  const alone = drafts.map((draft) => ({ ...draft, input: { ...draft.input, danger: [], exposures: [] } }));
+  return topUnder(createEvaluator(sightOf(calm)), alone, calm, NORMAL_STYLE);
 }
 
 export function flipsOf(

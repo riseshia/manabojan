@@ -1,9 +1,9 @@
 import type { Action, PlayerView } from "@contract";
 import { advise, type Advice, type Candidate, NORMAL_STYLE } from "../advisor/index";
-import { explain, type Explanation } from "../explain/index";
+import { explain, explainGuide, type Explanation, type GuideText } from "../explain/index";
 import type { Lang } from "../i18n/lang";
 
-export type Study = { advice: Advice; explanation: Explanation };
+export type Study = { advice: Advice; explanation: Explanation; guide: GuideText };
 
 /** 言語を切り替えても計算し直さないよう、どの言語の文も作っておく */
 export type Studies = Record<Lang, Study>;
@@ -14,7 +14,7 @@ export type StudyResponse = { decision: number; studies: Studies | null };
 export function studiesOf(view: PlayerView): Studies | null {
   const advice = advise(view, NORMAL_STYLE);
   if (!advice) return null;
-  const studyIn = (lang: Lang): Study => ({ advice, explanation: explain(advice, lang) });
+  const studyIn = (lang: Lang): Study => ({ advice, explanation: explain(advice, lang), guide: explainGuide(advice, lang) });
   return { ja: studyIn("ja"), ko: studyIn("ko") };
 }
 

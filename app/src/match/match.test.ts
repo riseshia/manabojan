@@ -1,6 +1,6 @@
 import type { RoundResult } from "@contract";
 import { describe, expect, it } from "vitest";
-import { afterRound, FIRST_ROUND, standingsOf, type RoundStart } from "./match";
+import { afterRound, FIRST_ROUND, standingsOf, stepAfter, type RoundStart } from "./match";
 
 type Scores = RoundResult["scores"];
 const EVEN: Scores = [25000, 25000, 25000, 25000];
@@ -80,6 +80,27 @@ describe("extra rounds", () => {
   });
   it("replays South 4 while the dealer continues", () => {
     expect(afterRound(at(1, 4), continued(short))).toMatchObject({ start: { roundWind: 1, roundNumber: 4, honba: 1 } });
+  });
+});
+
+describe("一局戦", () => {
+  const start = FIRST_ROUND;
+  it.each<[string, RoundResult]>([
+    ["子のアガリ", resultWith([17000, 33000, 25000, 25000])],
+    ["親のアガリ", continued([37000, 21000, 21000, 21000])],
+    ["親がテンパイの流局", continued([26500, 26500, 23500, 23500], { ...DRAW, tenpai: [true, true, false, false] })],
+    ["途中流局", continued(EVEN, ABORT)],
+    ["点数がマイナスの局", resultWith([-7000, 57000, 25000, 25000])],
+  ])("%sでも、連荘も次の局もなく終わる", (_, result) => {
+    expect(stepAfter("single", start, result)).toEqual({ kind: "singleEnd" });
+  });
+  it("流し満貫で供託が残っても、順位を付けず、だれの点数にも加えない", () => {
+    const nagashi = resultWith([20000, 33000, 23000, 23000], { outcome: { ...DRAW, nagashi: [1] }, deposits: 1, nextHonba: 1 });
+    expect(stepAfter("single", start, nagashi)).toEqual({ kind: "singleEnd" });
+    expect(nagashi.scores).toEqual([20000, 33000, 23000, 23000]);
+  });
+  it("同じ結果でも、東風戦なら続く", () => {
+    expect(stepAfter("east", start, continued([37000, 21000, 21000, 21000]))).toMatchObject({ kind: "next", start: { honba: 1 } });
   });
 });
 

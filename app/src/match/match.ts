@@ -6,6 +6,11 @@ export type RoundStart = Omit<RoundSetup, "wall">;
 export type Standing = { player: PlayerIndex; score: number };
 export type MatchStep = { kind: "next"; start: RoundStart } | { kind: "end"; standings: Standing[]; deposits: number };
 
+export const MATCH_MODES = ["single", "east"] as const;
+/** singleは東1局だけの一局戦、eastは東風戦 */
+export type MatchMode = (typeof MATCH_MODES)[number];
+export type ModeStep = MatchStep | { kind: "singleEnd" };
+
 export const FIRST_ROUND: RoundStart = {
   roundWind: 0,
   roundNumber: 1,
@@ -46,4 +51,9 @@ export function afterRound(start: RoundStart, result: RoundResult): MatchStep {
   const [first, ...others] = standingsOf(result.scores);
   const deposits = result.deposits * RIICHI_STICK;
   return { kind: "end", standings: [{ ...first!, score: first!.score + deposits }, ...others], deposits };
+}
+
+/** 一局戦は結果によらず1局で終わる。順位を付けないので、残った供託もだれの点数にも加えない */
+export function stepAfter(mode: MatchMode, start: RoundStart, result: RoundResult): ModeStep {
+  return mode === "single" ? { kind: "singleEnd" } : afterRound(start, result);
 }

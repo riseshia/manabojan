@@ -4,28 +4,23 @@ import { DEFAULT_LANG, type Lang } from "../i18n/lang";
 import { type TermId } from "./glossary";
 import { join, line, num, rankReading, term, tile, tiles } from "./inline";
 import type { Inline } from "./types";
+import { yakuRuby } from "./yaku";
 
+export { yakuRuby };
+
+/** 用語表にない役の、解説の文での呼び名 */
 const YAKU_NAMES_JA = {
   riichi: "リーチ", doubleRiichi: "ダブルリーチ", menzenTsumo: "ツモ", pinfu: "ピンフ", tanyao: "タンヤオ", iipeikou: "イーペーコー",
-  ittsuu: "イッツー", chanta: "チャンタ", junchan: "ジュンチャン",
-  toitoi: "トイトイ", sanankou: "サンアンコー", honroutou: "ホンロートー", chiitoitsu: "チートイツ",
-  honitsu: "ホンイツ", chinitsu: "チンイツ", ryanpeikou: "リャンペーコー", sankantsu: "サンカンツ", ippatsu: "リーチ一発",
-  rinshan: "リンシャン", chankan: "チャンカン", haitei: "ハイテイ", houtei: "ホウテイ",
+  chanta: "チャンタ", junchan: "ジュンチャン", toitoi: "トイトイ", chiitoitsu: "チートイツ", ryanpeikou: "リャンペーコー", sankantsu: "サンカンツ",
+  chankan: "チャンカン", haitei: "ハイテイ",
 } as const satisfies Partial<Record<YakuId, string>>;
 type NamedYaku = keyof typeof YAKU_NAMES_JA;
-const YAKU_NAMES: Record<Lang, Record<NamedYaku, string>> = {
-  ja: YAKU_NAMES_JA,
-  ko: {
-    riichi: "리치", doubleRiichi: "더블리치", menzenTsumo: "멘젠쯔모", pinfu: "핑후", tanyao: "탕야오", iipeikou: "이페코",
-    ittsuu: "잇츠", chanta: "찬타", junchan: "준찬",
-    toitoi: "또이또이", sanankou: "산안코", honroutou: "혼로토", chiitoitsu: "치또이츠",
-    honitsu: "혼이츠", chinitsu: "친이츠", ryanpeikou: "량페코", sankantsu: "산깡츠", ippatsu: "잇파츠",
-    rinshan: "린샨", chankan: "창깡", haitei: "하이테이", houtei: "호테이",
-  },
-};
+const YAKU_TERMS = [
+  "sanshokuDoujun", "sanshokuDoukou", "shousangen", "ippatsu", "ittsuu", "sanankou", "honroutou", "honitsu", "chinitsu", "rinshan", "houtei",
+] as const satisfies readonly (YakuId & TermId)[];
 const isNamed = (id: YakuId): id is NamedYaku => id in YAKU_NAMES_JA;
 
-/** 역만은 어떤 역이든 충분하므로 이름을 하나로 뭉친다 */
+/** 役満はどの役でも点数が足りるので、名前を一つにまとめる */
 export function yakuName(id: YakuId, seat: number, round: number, lang: Lang = DEFAULT_LANG): Inline[] {
   switch (id) {
     case "yakuhaiHaku": return [tile("5z")];
@@ -33,11 +28,11 @@ export function yakuName(id: YakuId, seat: number, round: number, lang: Lang = D
     case "yakuhaiChun": return [tile("7z")];
     case "yakuhaiSeat": return [tile(`${seat + 1}z`)];
     case "yakuhaiRound": return [tile(`${round + 1}z`)];
-    case "sanshokuDoujun": return [term("sanshokuDoujun")];
-    case "sanshokuDoukou": return [term("sanshokuDoukou")];
-    case "shousangen": return [term("shousangen")];
-    default: return isNamed(id) ? line`${YAKU_NAMES[lang][id]}` : [term("yakuman")];
   }
+  const termId = YAKU_TERMS.find((each) => each === id) ?? (id === "haitei" && lang === "ko" ? id : null);
+  if (termId) return [term(termId)];
+  if (!isNamed(id)) return [term("yakuman")];
+  return line`${lang === "ja" ? YAKU_NAMES_JA[id] : yakuRuby(id, lang).text}`;
 }
 
 const SEAT_TERMS: readonly TermId[] = ["oya", "nancha", "shaacha", "peecha"];

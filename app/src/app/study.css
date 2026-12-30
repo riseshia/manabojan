@@ -28,13 +28,13 @@ html:not(.is-compact) .actions.is-dense { max-width: none; }
 .study p, .study h3, .study h4, .study ul, .study dl, .study dd { margin: 0; padding: 0; }
 .study ul { list-style: none; }
 
-/* 大きさは中身に関係なく固定する。牌を移るたびに動くと読みにくい */
-.card { position: fixed; z-index: 6; box-sizing: border-box; left: calc(50vw - 350 * var(--u)); width: calc(978 * var(--u)); bottom: var(--cardBottom); height: var(--cardHeight); }
-.cardMain { box-sizing: border-box; height: 100%; padding: calc(7 * var(--u)) var(--ui-space-3); display: grid; grid-template: calc(38 * var(--u)) minmax(0, 1fr) / calc(480 * var(--u)) 1fr 1fr; column-gap: var(--ui-space-4); }
-.cardMain > header { grid-area: 1 / 1 / 3 / 2; min-width: 0; }
+/* 手牌とボタンに近い下の辺を固定し、上の辺だけを中身に合わせて縮める */
+.card { position: fixed; z-index: 6; box-sizing: border-box; left: calc(50vw - 350 * var(--u)); width: calc(978 * var(--u)); bottom: var(--cardBottom); max-height: var(--cardHeight); display: flex; flex-direction: column; }
+.cardMain { box-sizing: border-box; min-height: 0; padding: calc(7 * var(--u)) var(--ui-space-3); display: grid; grid-template-columns: minmax(0, 1fr) calc(490 * var(--u)); column-gap: var(--ui-space-4); align-items: center; overflow: hidden; }
+.cardMain:is(.is-plain, .is-split) { grid-template-columns: minmax(0, 1fr); }
 .card h3 { display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(38 * var(--u)); font-size: calc(20 * var(--u)); line-height: 1.2; white-space: nowrap; }
 .card h3 .ui-tile { flex: none; width: calc(26 * var(--u)); height: calc(35 * var(--u)); margin: 0; }
-.versus { grid-area: 1 / 1 / 3 / 2; width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-size: calc(16 * var(--u)); line-height: 1.2; white-space: nowrap; }
+.versus { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; font-size: calc(16 * var(--u)); line-height: 1.2; white-space: nowrap; }
 .versus thead { height: calc(20 * var(--u)); font-size: calc(13 * var(--u)); color: var(--ui-text-dim); }
 .versus :is(th, td) { padding: 0; font-weight: 400; text-align: right; }
 .versus :is(th, td) rt { display: none; }
@@ -49,11 +49,10 @@ html:not(.is-compact) .actions.is-dense { max-width: none; }
 .versus .is-safety { width: 4em; }
 .versus .is-dealInNow { width: 6.8em; }
 /* 韓国語の「切り」は長く、向聴数の名前は短い */
-[lang="ko"] .versus .is-shanten { width: 5em; }
+[lang="ko"] .versus .is-shanten.is-shanten { width: 5em; }
 [lang="ko"] .versus .is-safety { width: 5em; }
 .versus td { font-weight: 700; }
 .winShape { display: flex; flex-flow: row-reverse wrap; column-gap: 0.5em; height: 1.3em; margin-left: 1em; overflow: hidden; font-size: 0.75em; font-weight: 400; line-height: 1.3; }
-.versus td.is-same { font-weight: 400; color: var(--ui-text-dim); }
 .versus tbody tr + tr { border-top: 1px solid var(--ui-line-soft); }
 .versus h3, .rival { display: flex; align-items: center; gap: calc(6 * var(--u)); font: 700 calc(17 * var(--u)) / 1.2 var(--ui-sans); height: auto; }
 .versus .ui-tile { flex: none; width: calc(23 * var(--u)); height: calc(31 * var(--u)); margin: 0; }
@@ -62,25 +61,24 @@ html:not(.is-compact) .actions.is-dense { max-width: none; }
 .is-rival { cursor: pointer; }
 .is-rival:hover { background: var(--ui-raised); }
 .rival { padding: 0; border: 0; background: none; font-weight: 400; color: inherit; cursor: pointer; }
-.contrast { grid-area: 1 / 2 / 2 / 4; display: flex; align-items: center; gap: var(--ui-space-2); min-width: 0; font-size: calc(19 * var(--u)); font-weight: 700; line-height: 1.3; }
-.contrast small { font-weight: 400; font-size: var(--ui-size-sub); color: var(--ui-text-dim); }
-.lines { grid-row: 2; display: grid; grid-template-columns: calc(20 * var(--u)) 1fr; min-width: 0; min-height: 0; font-size: calc(16 * var(--u)); line-height: calc(27 * var(--u)); }
-.lines.is-pro { grid-column: 2; }
-.lines.is-con { grid-column: 3; }
-.lines h4 { font-weight: 700; color: var(--ui-text-dim); }
-.lines ul { min-height: 0; height: 100%; }
-/* 行の数は、.linesの高さに入る数 */
-.lines .is-cut { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
-.is-compact .lines .is-cut { -webkit-line-clamp: 1; }
-.lines .is-empty { color: var(--ui-text-dim); }
-.lines .is-empty rt { display: none; }
-.noYaku { font-weight: 700; color: var(--ui-alert-text); }
-/* 鳴くかどうかは右上のボタンを見て迷うので、比べる表をそのすぐ下に置く */
-html:not(.is-compact) .card.is-call .cardMain { grid-template-columns: 1fr 1fr calc(480 * var(--u)); }
-html:not(.is-compact) .card.is-call .versus { grid-column: 3; }
-html:not(.is-compact) .card.is-call .contrast { grid-column: 1 / 3; }
-html:not(.is-compact) .card.is-call .lines.is-pro { grid-column: 1; }
-html:not(.is-compact) .card.is-call .lines.is-con { grid-column: 2; }
+/* 結論を最も大きく、理由を続けて書く */
+.says { min-width: 0; font-size: calc(15 * var(--u)); line-height: 1.45; }
+.says .verdict { font-size: calc(20 * var(--u)); font-weight: 700; line-height: 1.35; }
+.says .verdict .ui-badge { margin-right: var(--ui-space-2); vertical-align: middle; }
+/* 性格、得るもの、失うものの順に読ませる */
+.is-split { align-content: space-evenly; }
+.is-split .verdict { font-size: calc(17 * var(--u)); }
+.options li { display: grid; grid-template-columns: calc(186 * var(--u)) calc(106 * var(--u)) 2fr 3fr; column-gap: var(--ui-space-3); align-items: center; cursor: pointer; font-size: calc(14 * var(--u)); line-height: 1.3; }
+.options li + li { border-top: 1px solid var(--ui-line-soft); }
+.options li:hover { background: var(--ui-raised); }
+.options strong { font-size: calc(16 * var(--u)); }
+.options .rival { white-space: nowrap; }
+.options .rival .ui-tile { width: calc(20 * var(--u)); height: calc(27 * var(--u)); margin: 0; flex: none; }
+.cost { color: var(--ui-text-dim); }
+.is-tight :is(.says, .options) rt { display: none; }
+.is-tight .says { font-size: calc(14 * var(--u)); line-height: 1.4; }
+.is-tight .options li { font-size: calc(13 * var(--u)); line-height: 1.25; }
+.is-textOnly .versus { display: none; }
 
 .card .rival:focus-visible, .keys button:focus-visible { outline: calc(2 * var(--u)) solid var(--ui-pick); }
 
@@ -106,16 +104,13 @@ html:not(.is-compact) .card.is-call .lines.is-con { grid-column: 2; }
 .is-compact .actions.is-dense .useLabel { display: none; }
 .is-compact .actionsLead { padding: 4px 8px; font-size: var(--ui-size-sub); line-height: 1.3; }
 
-.is-compact .card { left: auto; right: var(--edge); width: var(--side); top: var(--below-menu); bottom: calc(var(--strip) + 62px); height: auto; }
-.is-compact .cardMain { padding: 5px 10px; display: flex; flex-direction: column; }
-.is-compact .cardMain > header { flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; column-gap: 8px; min-height: 44px; }
-.is-compact .card h3 { grid-area: 1 / 1; height: 26px; font-size: 16px; gap: 5px; }
+.is-compact .card { left: auto; right: var(--edge); width: var(--side); bottom: calc(var(--strip) + 62px); max-height: calc(100dvh - var(--below-menu) - var(--strip) - 62px); }
+.is-compact .cardMain { padding: 5px 10px; display: flex; flex-direction: column; align-items: stretch; }
+.is-compact .card h3 { height: 26px; font-size: 16px; gap: 5px; }
 .is-compact .card h3 .ui-tile { width: 18px; height: 24px; }
-.is-compact .card h3 rt { display: none; }
-.is-compact .contrast { flex: none; padding: 0 !important; min-height: 26px; font-size: 14px; line-height: 1.35; gap: 6px; }
-.is-compact .versus { flex: none; height: auto; font-size: 14px; }
-.is-compact .versus thead { height: 22px; font-size: 11px; }
-.is-compact .versus tbody tr { height: 32px; }
+.is-compact .versus { order: -1; flex: none; height: auto; font-size: 14px; }
+.is-compact .versus thead { height: 18px; font-size: 11px; }
+.is-compact .versus tbody tr { height: 28px; }
 .is-compact .versus :is(.is-win, .is-top) { width: 4.7em; }
 .is-compact .versus:not(.is-shanten) .is-points { width: 7.6em; }
 .is-compact:not(.is-portrait) .versus { font-size: 12px; }
@@ -125,14 +120,25 @@ html:not(.is-compact) .card.is-call .lines.is-con { grid-column: 2; }
 .is-compact:not(.is-portrait) .versus :is(h3, .rival) > .ui-tile { display: none; }
 .is-compact:not(.is-portrait) .versus tbody tr { height: 27px; }
 .is-compact:not(.is-portrait) .cardMain { padding: 3px 8px; }
-.is-compact:not(.is-portrait) .contrast { min-height: 22px; line-height: 1.2; }
-/* 低い画面では、差の文のほかは1行ずつにする */
-.is-compact:not(.is-portrait) .card .lines { line-height: 18px; font-size: 13px; }
-.is-compact:not(.is-portrait) .card .lines rt { display: none; }
 .is-compact .versus h3, .is-compact .rival { font-size: 13px; gap: 4px; }
 .is-compact .versus .ui-badge { padding: 0 4px; font-size: 12px; }
 .is-compact .versus .ui-tile { width: 17px; height: 23px; }
-.is-compact .lines { flex: 1 1 0; grid-template-columns: 16px 1fr; font-size: 14px; line-height: 20px; }
+/* 向聴数の名前は長いので、名前と重なる牌の絵を省いて幅を空ける */
+.is-portrait .versus.is-shanten :is(h3, .rival) > .ui-tile { display: none; }
+.is-compact .versus .is-shanten { width: 8em; }
+.is-compact .says { font-size: 14px; line-height: 1.45; }
+.is-compact .says .verdict { font-size: 16px; line-height: 1.35; }
+.is-compact .versus + .says, .is-compact .cardMain:not(.is-plain, .is-split) .says { padding-top: 3px; }
+.is-compact .is-tight .says { font-size: 13px; line-height: 1.35; }
+.is-compact .is-tight .says .verdict { font-size: 15px; }
+/* 幅が狭いので、一行目に名前と性格、その下に得失を続けて書く */
+.is-compact .options li { display: block; padding: 3px 0; font-size: 13px; line-height: 1.4; }
+.is-compact .options :is(.rival, strong) { display: inline-flex; vertical-align: middle; margin-right: 8px; font-size: 14px; }
+.is-portrait .options li :is(.gain, .cost) { display: block; }
+.is-compact .options .rival .ui-tile { width: 16px; height: 22px; }
+.is-compact .is-split .verdict { font-size: 14px; }
+.is-compact .is-tight .options li { padding: 1px 0; font-size: 12px; line-height: 1.3; }
+.is-compact:not(.is-portrait) .is-split .says { display: none; }
 
 .is-compact .rank { padding: 0 5px; }
 
@@ -152,7 +158,7 @@ html:not(.is-compact) .card.is-call .lines.is-con { grid-column: 2; }
 /* リーチの牌を選ぶ間は、問いかけを上の段に置いて、ボタンに一行を使わせる */
 .is-compact.is-portrait main .actionsLead { order: 1; }
 .is-compact.is-portrait main:has(.card) .actionsLead { display: none; }
-.is-compact.is-portrait main .card { left: calc(var(--ui-safe-left) + 6px); right: var(--edge); width: auto; top: auto; bottom: var(--above); height: var(--cardHeight); }
+.is-compact.is-portrait main .card { left: calc(var(--ui-safe-left) + 6px); right: var(--edge); width: auto; bottom: var(--above); max-height: var(--cardHeight); }
 /* 振り返りでは4つのボタンを一行に並べるので、自分の名札を外す */
 .is-compact.is-portrait main:has(nav.actions) .table3d-plate.is-me { display: none; }
 .is-compact.is-portrait main:has(nav.actions) .answerToggle { left: calc(var(--ui-safe-left) + 6px); }

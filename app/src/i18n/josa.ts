@@ -7,6 +7,8 @@ const PARTICLES = {
 type Particle = keyof typeof PARTICLES;
 
 const MARK = /\[(은|이|을|과|으로|이에요|이나|이라|이고|이면)\]/g;
+/** 「[삼색동순 산쇼쿠도준]」の読み。助詞は読みではなく語に合わせる */
+const RUBY_END = / [^\s[\]]+\]$/;
 const HANGUL_START = 0xac00;
 const HANGUL_END = 0xd7a3;
 const FINALS = 28;
@@ -16,7 +18,7 @@ const DIGIT_FINALS = [21, FINAL_RIEUL, 0, 16, 0, 0, 1, FINAL_RIEUL, FINAL_RIEUL,
 
 /** 最後の字の終声の番号。0なら終声がない。後ろに付いた括弧は読まないものとする */
 function finalOf(word: string): number {
-  const last = word.replace(/\s*\([^()]*\)$/, "").trimEnd().at(-1) ?? "";
+  const last = word.replace(RUBY_END, "").replace(/\s*\([^()]*\)$/, "").trimEnd().at(-1) ?? "";
   const code = last.charCodeAt(0);
   if (code >= HANGUL_START && code <= HANGUL_END) return (code - HANGUL_START) % FINALS;
   return DIGIT_FINALS[Number(last)] ?? 0;

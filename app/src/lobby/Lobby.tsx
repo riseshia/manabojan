@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tileImageUrl } from "../table3d/tileImages";
+import { MATCH_MODES, type MatchMode } from "../match/match";
 import { markCompact } from "../ui/device";
 import { isSoundOn, setSoundOn, type SoundGroup, wakeSound } from "../audio/player";
 import { LangPicker, LangProvider, useText } from "../i18n/LangProvider";
@@ -12,7 +13,10 @@ markCompact();
 const gameModule = import("../app/App");
 const Game = lazy(async () => ({ default: (await gameModule).App }));
 
-function Match() {
+const MODE_KEY = "majang.match";
+const savedMode = (): MatchMode => MATCH_MODES.find((mode) => mode === localStorage.getItem(MODE_KEY)) ?? "east";
+
+function Match({ mode }: { mode: MatchMode }) {
   const container = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -24,9 +28,9 @@ function Match() {
   useLayoutEffect(() => {
     const root = container.current!;
     return () => {
-      // The table replaces its canvas after a lost context, so look it up now.
+      // 卓はコンテキストを失うとcanvasを作り直すので、ここで探す
       const canvas = root.querySelector(".table3d canvas");
-      // The table stops rendering on unmount but leaves context disposal to GC.
+      // 卓は外れると描画を止めるが、コンテキストの破棄はGCに任せている
       if (canvas instanceof HTMLCanvasElement) {
         canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
       }
@@ -35,7 +39,7 @@ function Match() {
 
   useEffect(() => {
     if (!isMenuOpen) return;
-    // Clicking the backdrop moves focus out of the dialog, so its own handlers would miss keys.
+    // 背景を押すとフォーカスが窓の外へ出て、窓のリスナーではキーを受け取れない
     function block(event: KeyboardEvent) {
       event.stopImmediatePropagation();
     }
@@ -59,13 +63,13 @@ function Match() {
 
   function onMenuClose() {
     setMenuOpen(false);
-    // The dialog hands focus back to this button, where Enter and Space would reopen the menu.
+    // 窓を閉じるとこのボタンにフォーカスが戻り、EnterやSpaceでまた開いてしまう
     menuButton.current!.blur();
   }
 
   return (
     <div ref={container}>
-      <Game isRubyOn={isRubyOn} onExit={() => history.back()} />
+      <Game mode={mode} isRubyOn={isRubyOn} onExit={() => history.back()} />
       <button ref={menuButton} className="matchMenu ui-button is-icon" aria-label={say.title} aria-haspopup="dialog" onClick={openMenu}>
         <svg viewBox="0 0 22 22" aria-hidden="true">
           <path d="M2 5H20 M2 11H20 M2 17H20" stroke="currentColor" strokeWidth="2" />
@@ -94,6 +98,7 @@ function Match() {
 
 export function Lobby() {
   const [isPlaying, setPlaying] = useState(false);
+  const [mode, setMode] = useState(savedMode);
 
   useEffect(() => {
     // 指で長押しすると出るメニューは、牌を選ぶじゃまになる
@@ -110,12 +115,17 @@ export function Lobby() {
     setPlaying(true);
   }
 
+  function chooseMode(next: MatchMode) {
+    localStorage.setItem(MODE_KEY, next);
+    setMode(next);
+  }
+
   useEffect(() => {
     function leave() {
       setPlaying(false);
     }
     function enter(event: KeyboardEvent) {
-      if (event.key === "Enter" && !(event.target instanceof Element && event.target.closest(".langPicker")) && !event.repeat && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      if (event.key === "Enter" && !(event.target instanceof Element && event.target.closest(".langPicker, .modePicker")) && !event.repeat && !event.altKey && !event.metaKey && !event.ctrlKey) {
         event.preventDefault();
         start();
       }
@@ -130,12 +140,14 @@ export function Lobby() {
 
   return (
     <LangProvider>
-      {isPlaying ? <Suspense fallback={null}><Match /></Suspense> : <Title onStart={start} />}
+      {isPlaying ? <Suspense fallback={null}><Match mode={mode} /></Suspense> : <Title mode={mode} onMode={chooseMode} onStart={start} />}
     </LangProvider>
   );
 }
 
-function Title({ onStart }: { onStart: () => void }) {
+type TitleProps = { mode: MatchMode; onMode: (mode: MatchMode) => void; onStart: () => void };
+
+function Title({ mode, onMode, onStart }: TitleProps) {
   const { menu } = useText();
   return (
     <main className="lobby">
@@ -146,6 +158,20 @@ function Title({ onStart }: { onStart: () => void }) {
           ))}
         </div>
         <h1 lang="ja">学ぼうじゃん</h1>
+        <div className="modePicker ui-ruby" role="group" aria-label={menu.mode}>
+          {MATCH_MODES.map((each) => (
+            <button
+              key={each}
+              className="ui-button"
+              aria-pressed={each === mode}
+              // 焦点が残ると、Enterが対局開始ではなくこのボタンに効く
+              onPointerDown={(event) => event.preventDefault()}
+              onClick={() => onMode(each)}
+            >
+              {rich(menu.modes[each])}
+            </button>
+          ))}
+        </div>
         <button className="lobbyStart ui-button is-main" onClick={onStart}>{menu.start}</button>
         <LangPicker />
       </div>

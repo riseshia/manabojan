@@ -1,32 +1,35 @@
-import type { TileFace, YakuId } from "@contract";
-import { glossaryOf, type TermId } from "../../explain/glossary";
-import { plainText, tileText } from "../../explain/inline";
-import { yakuName } from "../../explain/names";
+import type { TileFace } from "@contract";
+import { glossaryOf, ROUND_TERMS_KO, type TermId } from "../../explain/glossary";
+import { tileText, withCommas } from "../../explain/inline";
+import { yakuRuby } from "../../explain/yaku";
 import type { ActionKind } from "../../table/types";
 import { resolveJosa } from "../josa";
 import type { Text } from "../LangProvider";
+import { markup, yakuTexts } from "./markup";
 
 /** 解説と同じ用語表を使う */
-const word = (id: TermId) => glossaryOf("ko")[id].text;
+const word = (id: TermId) => markup(glossaryOf("ko")[id]);
+/** ふりがなを付けられない所に出す語 */
+const plain = (id: TermId) => glossaryOf("ko")[id].text;
+const round = (id: keyof typeof ROUND_TERMS_KO) => markup(ROUND_TERMS_KO[id]);
 /** [은]のような印を、前の語の終声に合う助詞に変える */
 const say = (strings: TemplateStringsArray, ...parts: (string | number)[]) => resolveJosa(String.raw({ raw: strings }, ...parts), "");
-const yaku = (id: YakuId) => plainText(yakuName(id, 0, 0, "ko"), "ko");
 const tileOf = (face: TileFace) => tileText(face, "ko").text;
 
 const actions: Record<ActionKind, string> = {
-  riichi: "리치", ron: "론", tsumo: "쯔모", pon: "퐁", chi: "치", kan: "깡", kyuushu: "큐슈큐하이", pass: "스루",
+  riichi: "리치", ron: "론", tsumo: "쯔모", pon: "퐁", chi: "치", kan: "깡", kyuushu: round("kyuushu"), pass: "스루",
 };
 const ME = "나";
 const subject = (name: string) => (name === ME ? "내가" : say`${name}[이]`);
 
-const ANKO = "안코";
-const MINKO = "밍코";
-const ANKAN = "안깡";
-const HONBA = "혼바";
-const DEPOSITS = "쿄타쿠";
-const NOTEN = "노텐";
+const ANKO = round("anko");
+const MINKO = round("minko");
+const ANKAN = round("ankan");
+const HONBA = round("honba");
+const DEPOSITS = round("deposits");
+const NOTEN = round("noten");
 const STICK = "리치봉";
-const PAO = "파오";
+const PAO = round("pao");
 const BASE = "기본점";
 
 /** 用語と文体はdocs/korean-style.mdに従う */
@@ -40,13 +43,14 @@ export const ko: Text = {
   listComma: ", ",
   computing: "계산 중",
   explainFailed: "해설을 계산하지 못했어요.",
-  merits: "장점",
-  demerits: "단점",
-  points: (points) => `${points}점`,
+  amount: withCommas,
+  points: (points) => `${withCommas(points)}점`,
   pointUnit: "점",
 
   menu: {
     start: "대국 시작",
+    mode: "대국 길이",
+    modes: { single: round("ikkyokusen"), east: round("tonpuusen") },
     title: "메뉴",
     resume: "대국으로 돌아가기",
     ruby: (isOn) => `후리가나: ${isOn ? "켬" : "끔"}`,
@@ -60,7 +64,7 @@ export const ko: Text = {
 
   actions,
   discard: (face, isRiichi) => `${tileOf(face)} ${isRiichi ? "버리고 리치" : "버리기"}`,
-  furiten: word("furiten"),
+  furiten: plain("furiten"),
   askDiscard: "어느 패를 버릴까요?",
   useName: (kind, faces) => `${actions[kind]}: ${faces.map(tileOf).join(", ")}`,
   tile: "패",
@@ -84,10 +88,7 @@ export const ko: Text = {
     shortRank: (rank) => `${rank}`,
     candidates: "후보",
     discardName: (face, mode) => `${tileOf(face)} ${mode === "riichi" ? actions.riichi : mode === "dama" ? "다마텐" : "버리기"}`,
-    columns: { count: word("ukeire"), wait: "대기", shanten: "샹텐", safety: "안전도" },
-    rivalSuffix: ": ",
-    noDifference: "차이가 거의 없어요",
-    noLines: "딱히 없어요",
+    columns: { count: plain("ukeire"), wait: "대기", shanten: "샹텐", safety: "안전도" },
     unsupported: "이 행동은 아직 해설이 없어요.",
     absentSuffix: " 없음",
   },
@@ -100,68 +101,22 @@ export const ko: Text = {
     remaining: "패산",
     dora: "도라 표시패",
     doraName: "도라 표시패",
-    honbaCount: (count) => `${count}${HONBA}`,
-    depositPoints: (points) => `${DEPOSITS} ${points}`,
+    honbaCount: (count) => `${count}${ROUND_TERMS_KO.honba.text}`,
+    depositPoints: (points) => `${ROUND_TERMS_KO.deposits.text} ${withCommas(points)}`,
     called: "후로",
   },
 
-  yaku: {
-    riichi: yaku("riichi"),
-    doubleRiichi: yaku("doubleRiichi"),
-    ippatsu: yaku("ippatsu"),
-    menzenTsumo: yaku("menzenTsumo"),
-    pinfu: yaku("pinfu"),
-    tanyao: yaku("tanyao"),
-    iipeikou: yaku("iipeikou"),
-    yakuhaiSeat: "야쿠하이(자풍)",
-    yakuhaiRound: "야쿠하이(장풍)",
-    yakuhaiHaku: "야쿠하이(백)",
-    yakuhaiHatsu: "야쿠하이(발)",
-    yakuhaiChun: "야쿠하이(중)",
-    rinshan: yaku("rinshan"),
-    chankan: yaku("chankan"),
-    haitei: yaku("haitei"),
-    houtei: yaku("houtei"),
-    chanta: yaku("chanta"),
-    ittsuu: yaku("ittsuu"),
-    sanshokuDoujun: yaku("sanshokuDoujun"),
-    sanshokuDoukou: yaku("sanshokuDoukou"),
-    sankantsu: yaku("sankantsu"),
-    toitoi: yaku("toitoi"),
-    sanankou: yaku("sanankou"),
-    shousangen: yaku("shousangen"),
-    honroutou: yaku("honroutou"),
-    chiitoitsu: yaku("chiitoitsu"),
-    junchan: yaku("junchan"),
-    honitsu: yaku("honitsu"),
-    ryanpeikou: yaku("ryanpeikou"),
-    chinitsu: yaku("chinitsu"),
-    tenhou: "텐호",
-    chiihou: "치호",
-    daisangen: "다이산겐",
-    suuankou: "스안코",
-    suuankouTanki: "스안코 단기",
-    tsuuiisou: "츠이소",
-    ryuuiisou: "류이소",
-    chinroutou: "친로토",
-    kokushi: "코쿠시무소",
-    kokushi13: "코쿠시무소 13면 대기",
-    daisuushi: "다이스시",
-    shousuushi: "쇼스시",
-    suukantsu: "스깡츠",
-    chuuren: "추렌포토",
-    chuuren9: "준세이 추렌포토",
-  },
-  dora: { dora: "도라", red: "적도라", ura: "우라도라" },
-  limits: { mangan: word("mangan"), haneman: "하네만", baiman: "바이만", sanbaiman: "산바이만", yakuman: word("yakuman") },
-  countedYakuman: "카조에역만",
+  yaku: yakuTexts("ko"),
+  dora: { dora: round("dora"), red: round("akaDora"), ura: round("uraDora") },
+  limits: { mangan: word("mangan"), haneman: round("haneman"), baiman: round("baiman"), sanbaiman: round("sanbaiman"), yakuman: word("yakuman") },
+  countedYakuman: round("kazoeYakuman"),
   yakumanTimes: (times) => `${times}배 ${word("yakuman")}`,
 
   result: {
     title: "이번 국 결과",
     hiddenTile: "엎은 패",
-    allPay: (points) => `${points}점 올`,
-    split: (nonDealer, dealer) => `${word("oya")} ${dealer}점, 나머지 ${nonDealer}점씩`,
+    allPay: (points) => `${withCommas(points)}점 올`,
+    split: (nonDealer, dealer) => `${word("oya")} ${withCommas(dealer)}점, 나머지 ${withCommas(nonDealer)}점씩`,
     fuHan: (fu, han) => `${han}판 ${fu}부`,
     gap: " ",
     honba: HONBA,
@@ -173,32 +128,33 @@ export const ko: Text = {
     roundUp: "올림",
     discarder: (name) => `${subject(name)} ${word("houjuu")}`,
     pao: (name) => `${PAO}: ${name}`,
-    uraIndicators: "우라도라 표시패",
+    uraIndicators: `${round("uraDora")} 표시패`,
     winningTile: "화료패",
     winners: "화료한 사람",
-    draw: "류쿄쿠",
+    draw: round("ryuukyoku"),
     tenpai: word("tenpai"),
     noten: NOTEN,
-    stickIncluded: `${STICK} -1000 포함`,
+    stickIncluded: `${STICK} -1,000 포함`,
     calculation: "점수 계산",
     showTable: "탁자 보기",
     replay: "이번 국 복기",
     toStandings: "최종 순위",
     nextRound: "다음 국",
+    again: "한 판 더",
     abort: {
       kyuushu: actions.kyuushu,
-      suuchaRiichi: "스차리치",
-      sanchahou: "산차호",
-      suukansanra: "스깡산라",
-      suufonrenda: "스폰렌다",
+      suuchaRiichi: round("suuchaRiichi"),
+      sanchahou: round("sanchahou"),
+      suukansanra: round("suukansanra"),
+      suufonrenda: round("suufonrenda"),
     },
-    nagashi: (names) => `${names.join(", ")} 나가시만관`,
+    nagashi: (names) => `${names.join(", ")} ${round("nagashiMangan")}`,
     tenpaiCount: (count) => (count === 0 ? `모두 ${NOTEN}` : count === 4 ? `모두 ${word("tenpai")}` : `${word("tenpai")} ${count}명`),
-    nagashiReason: say`${word("mangan")} 쯔모와 똑같이 점수를 주고받아요. ${word("oya")}[이] 끼면 4000점, 아니면 2000점이에요.`,
+    nagashiReason: say`${word("mangan")} 쯔모와 똑같이 점수를 주고받아요. ${word("oya")}[이] 끼면 4,000점, 아니면 2,000점이에요.`,
     noPayment: "모두 같아서 점수는 움직이지 않아요.",
     notenPayment({ notenCount, payment, tenpaiCount, income }) {
       const each = (count: number) => (count > 1 ? "씩" : "을");
-      return say`노텐밧푸는 모두 3000점이에요. ${NOTEN}인 ${notenCount}명이 ${payment}점${each(notenCount)} 내고, ${word("tenpai")}인 ${tenpaiCount}명이 ${income}점${each(tenpaiCount)} 받아요.`;
+      return say`${round("notenBappu")}[은] 모두 3,000점이에요. ${NOTEN}인 ${notenCount}명이 ${withCommas(payment)}점${each(notenCount)} 내고, ${word("tenpai")}인 ${tenpaiCount}명이 ${withCommas(income)}점${each(tenpaiCount)} 받아요.`;
     },
   },
 
@@ -216,23 +172,23 @@ export const ko: Text = {
     yakumanFu: say`${word("yakuman")}[은] 점수가 정해져 있어서 부를 세지 않아요.`,
     calledHan: (closedHan) => ` 울어서 1판 낮다 (${word("menzen")}이면 ${closedHan}판)`,
     fuNames: {
-      base: "푸테이",
+      base: round("fuutei"),
       menzenRon: `${word("menzen")} 론`,
       tsumo: "쯔모",
       openPinfuRon: "울어서 만든 핑후 모양",
-      chiitoi: yaku("chiitoitsu"),
+      chiitoi: yakuRuby("chiitoitsu", "ko").text,
       pair: word("jantou"),
       wait: "대기",
       minko: MINKO,
       anko: ANKO,
-      minkan: "밍깡",
+      minkan: round("minkan"),
       ankan: ANKAN,
       runs: word("shuntsu"),
     },
     fuReasons: {
-      base: "화료하면 무조건 붙는다",
+      base: `${round("agari")}하면 무조건 붙는다`,
       menzenRon: "울지 않고 론하면 붙는다",
-      tsumo: "쯔모로 화료하면 붙는다",
+      tsumo: `쯔모로 ${round("agari")}하면 붙는다`,
       openPinfuRon: "더 붙는 부가 없으면 30부로 친다",
       pinfuTsumo: "핑후로 쯔모하면 쯔모의 2부는 붙지 않는다",
       chiitoi: "모양과 상관없이 25부. 10부 단위로 올리지도 않는다",
@@ -248,27 +204,27 @@ export const ko: Text = {
       return isRonFinish ? `${steps}. 론으로 완성했으니 ${MINKO}로 친다` : steps;
     },
     pairReason(roles) {
-      const names = roles.map((role) => ({ dragon: "백·발·중", round: "장풍", seat: "자풍" })[role]);
-      if (names.length === 0) return "야쿠하이가 아니라서 붙지 않는다";
+      const names = roles.map((role) => ({ dragon: round("sangenpai"), round: round("bakaze"), seat: round("jikaze") })[role]);
+      if (names.length === 0) return say`${round("yakuhai")}[이] 아니라서 붙지 않는다`;
       return names.length === 1 ? `${names[0]} ${word("jantou")}에 붙는다` : say`${names.join("이면서 ")}이라 2부 + 2부`;
     },
     waitReason: (wait, hasFu) => `${word(wait)} 대기에는 ${hasFu ? "붙는다" : "붙지 않는다"}`,
     fuRoundUp: (fu) => ` → 10부 단위로 올려서 ${fu}`,
     basePoints: BASE,
-    yakumanBase: (times) => `${word("yakuman")} 8000 × ${times}`,
+    yakumanBase: (times) => `${word("yakuman")} 8,000 × ${times}`,
     hanLimit: (han, limit) => `${han}판이라서 ${limit}`,
     addTwo: "+2",
-    capped: (base) => ` → ${word("mangan")}이라 ${base}까지만`,
+    capped: (base) => ` → ${word("mangan")}이라 ${withCommas(base)}까지만`,
     payment: { discarder: "쏘인 사람이 냄", nonDealer: "나머지가 냄", dealer: say`${word("oya")}[이] 냄` },
     roundUpPoints: " → 100점 단위로 올림",
     sum: "합계",
-    times: (points, count) => `${points}점${count > 1 ? ` × ${count}명` : ""}`,
+    times: (points, count) => `${withCommas(points)}점${count > 1 ? ` × ${count}명` : ""}`,
     hanRange: (min, max) => (max === null ? `${min}판 이상` : max > min ? `${min}~${max}판` : `${min}판`),
     formula: `${BASE}은 부에 2를 (판수 + 2)번 곱한 값이에요.`,
     baseReasons: {
       byHan: `5판부터는 판수만으로 ${BASE}이 정해져요. 부가 달라도 점수는 같아요.`,
-      mangan: say`${BASE}이 2000 이상이면 ${word("mangan")}[이에요]. 6판이 되기 전까지는 ${BASE}이 2000에서 더 오르지 않아요.`,
-      nearMangan: say`2000이 안 되니 ${word("mangan")}[이] 아니에요. 이 게임에는 ${word("mangan")}[으로] 올려 주는 규칙이 없어요.`,
+      mangan: say`${BASE}이 2,000 이상이면 ${word("mangan")}[이에요]. 6판이 되기 전까지는 ${BASE}이 2,000에서 더 오르지 않아요.`,
+      nearMangan: say`2,000이 안 되니 ${word("mangan")}[이] 아니에요. 이 게임에는 ${word("mangan")}[으로] 올려 주는 규칙이 없어요.`,
       double: `판이 하나 늘 때마다 ${BASE}은 2배가 돼요.`,
     },
     shareReason(isDealer, isRon) {
@@ -279,14 +235,14 @@ export const ko: Text = {
     },
     handPoints: "화료 점수",
     honbaDetail: (count, isSplit) => `${isSplit ? "100점 × 3명" : "300점"} × ${count}${HONBA}`,
-    depositsDetail: (count, hasOwn) => `${STICK} 1000점 × ${count}개${hasOwn ? " (자기가 낸 1개 포함)" : ""}`,
+    depositsDetail: (count, hasOwn) => `${STICK} 1,000점 × ${count}개${hasOwn ? " (자기가 낸 1개 포함)" : ""}`,
     stick: STICK,
     stickDetail: "리치할 때 낸 점수",
     pao: PAO,
     paoDetail: "다른 사람의 화료에 낸 점수",
     change: "이번 국 증감",
     payers: (payers) =>
-      `낸 사람: ${payers.map(({ name, hand, honba }) => `${name} ${hand + honba}점${hand > 0 && honba > 0 ? ` (${hand} + ${honba})` : ""}`).join(", ")}`,
+      `낸 사람: ${payers.map(({ name, hand, honba }) => `${name} ${withCommas(hand + honba)}점${hand > 0 && honba > 0 ? ` (${withCommas(hand)} + ${withCommas(honba)})` : ""}`).join(", ")}`,
     paoReason: (name, yaku, isTsumo) =>
       `${PAO}인 ${subject(name)} ${yaku} 점수를 ${isTsumo ? "전부 내요" : "쏘인 사람과 반씩 내요"}.`,
     doubleRon: say`더블론이면 ${HONBA}[과] ${DEPOSITS}[은] 쏘인 사람의 다음 차례부터 세어 가장 가까운 사람이 받아요.`,
@@ -295,9 +251,9 @@ export const ko: Text = {
   standings: {
     title: "최종 순위",
     place: (place) => `${place}위`,
-    deposits: (points) => `1위 점수에는 남은 ${DEPOSITS} ${points}점이 들어 있어요.`,
+    deposits: (points) => `1위 점수에는 남은 ${DEPOSITS} ${withCommas(points)}점이 들어 있어요.`,
     chooseRound: "국을 골라 복기하기",
-    toTitle: "첫 화면으로",
+    toTitle: "타이틀로",
     again: "한 판 더",
   },
 };

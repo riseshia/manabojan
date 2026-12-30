@@ -38,7 +38,8 @@
   padding: calc(8 * var(--u));
   border-radius: calc(11 * var(--u));
   background: linear-gradient(145deg, #fffef6, #f0e8d2);
-  box-shadow: inset 0 -3px 4px #ae9c79, 0 calc(5.5 * var(--u)) #c9b994, 0 calc(11 * var(--u)) #a46626, 0 calc(18 * var(--u)) calc(17 * var(--u)) #001916b3;
+  /* 傾けた要素の内側の影をぼかすと、ソフトウェアGPUのChromiumで画面の中ほどが描かれないことがある */
+  box-shadow: inset 0 -3px 0 #ae9c79, 0 calc(5.5 * var(--u)) #c9b994, 0 calc(11 * var(--u)) #a46626, 0 calc(18 * var(--u)) calc(17 * var(--u)) #001916b3;
   transform: translateY(calc(13 * var(--u))) rotate(-18deg);
 }
 .lobbyTiles img:nth-child(2) {
@@ -73,6 +74,9 @@
   text-indent: .15em;
 }
 
+.modePicker { display: flex; gap: var(--ui-space-2); width: calc(344 * var(--u)); margin-bottom: var(--ui-space-3); }
+.modePicker .ui-button { flex: 1; min-width: 0; white-space: nowrap; }
+.modePicker [aria-pressed="true"] { outline: calc(2 * var(--u)) solid var(--ui-pick); }
 .langPicker { display: flex; gap: var(--ui-space-2); }
 .langPicker .ui-button { flex: 1; min-width: 0; white-space: nowrap; }
 .langPicker [aria-pressed="true"] { outline: calc(2 * var(--u)) solid var(--ui-pick); }
@@ -97,6 +101,7 @@
 .is-compact .lobby h1 { font-size: min(60px, 13vw); margin-bottom: 14px; }
 .is-compact .ui-button.lobbyStart { width: 240px; height: 56px; font-size: 23px; }
 
+.is-compact .modePicker { width: 240px; margin-bottom: 10px; }
 .is-compact .lobby .langPicker { position: static; width: 240px; margin-top: 12px; }
 
 .is-compact .matchMenu { top: calc(var(--ui-safe-top) + 6px); right: calc(var(--ui-safe-right) + 6px); }
@@ -109,6 +114,8 @@
   .is-compact .lobbyTiles { margin-bottom: 6px; }
   .is-compact .lobbyTiles img { width: 50px; height: 69px; }
   .is-compact .lobby h1 { font-size: 50px; margin-bottom: 8px; }
+  /* 縦に並べると高さが足りない */
+  .is-compact .lobby .langPicker { position: absolute; top: calc(34px + var(--ui-safe-top)); bottom: auto; right: calc(34px + var(--ui-safe-right)); width: 170px; margin: 0; }
 }
 
 .is-compact.is-portrait .matchMenu { z-index: 11; top: calc(var(--ui-safe-top) + 2px); right: calc(var(--ui-safe-right) + 4px); }

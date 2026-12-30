@@ -4,13 +4,14 @@ import type { Candidate } from "../advisor/index";
 import { playEffect, playVoice } from "../audio/player";
 import { cuesBetween } from "../audio/tableSounds";
 import { tileText } from "../explain/inline";
-import { afterRound, FIRST_ROUND } from "../match/match";
+import { FIRST_ROUND, type MatchMode, stepAfter } from "../match/match";
 import { useLang, useText } from "../i18n/LangProvider";
 import type { ActionKind, TableHandle, TableMark, TableWin } from "../table/types";
 import { calloutsBetween, RIICHI_HOLD_MS } from "../table3d/callouts";
 import { LANDING_MS } from "../table3d/renderer";
 import { Table3D } from "../table3d/Table3D";
 import { useIsTouch } from "../ui/device";
+import { isClickOfTouch, usePress } from "../ui/press";
 import { Actions, isRiichi, KINDS, targetsOf, type Target } from "./Actions";
 import { newGame } from "./game";
 import { evidenceKeys, respondingKey, sideOf, stepMarks } from "./marks";
@@ -20,7 +21,7 @@ import { Result } from "./Result";
 import { sceneOf } from "./scene";
 import { FinalStandings, type Round } from "./FinalStandings";
 import { candidatesFor } from "./study";
-import { cardCandidates, cardEvidence, StudyCard } from "./StudyCard";
+import { cardCandidates, cardEvidence, type Shown, StudyCard } from "./StudyCard";
 import { useStudy } from "./useStudy";
 import "../ui/theme.css";
 import "./app.css";
@@ -42,11 +43,12 @@ type Focus = { kind: ActionKind | null; actions: Action[]; key: string | null; i
 type Hover = { kind: "tile"; key: string } | { kind: "actions"; view: PlayerView; target: Target };
 
 type Props = {
+  mode: MatchMode;
   isRubyOn: boolean;
   onExit: () => void;
 };
 
-export function App({ isRubyOn, onExit }: Props) {
+export function App({ mode, isRubyOn, onExit }: Props) {
   const lang = useLang();
   const text = useText();
   const { controls: say } = text;
@@ -73,7 +75,7 @@ export function App({ isRubyOn, onExit }: Props) {
   const { result } = game;
   const isSettled = settledGame === game;
   const round = rounds.at(-1)!;
-  const nextRound = result && afterRound(round.start, result);
+  const nextRound = result && stepAfter(mode, round.start, result);
   const past = replayed?.round.decisions[replayed.index];
   const view = past?.view ?? game.view;
   const scene = useMemo(() => (past ? sceneOf(past.view, undefined, {}, { keys: REPLAY_KEYS }) : game.scene), [past, game]);
@@ -174,10 +176,8 @@ export function App({ isRubyOn, onExit }: Props) {
   }
   function goNext() {
     setTableShown(false);
-    if (nextRound!.kind === "end") {
-      setFinalShown(true);
-      return;
-    }
+    if (nextRound!.kind === "singleEnd") return restart();
+    if (nextRound!.kind === "end") return setFinalShown(true);
     setRounds([...rounds, { start: nextRound!.start, decisions: [] }]);
     setGame(newGame(nextRound!.start, view.me));
   }
@@ -242,7 +242,7 @@ export function App({ isRubyOn, onExit }: Props) {
     if (e.key === " " && canStudy && !isElsewhere(e)) e.preventDefault();
   });
   useEffect(() => {
-    // Subscribed once: a listener replaced while another one handles the same key press would miss that press.
+    // 登録は一度だけ。ほかのリスナーが同じキーを処理している間に入れ替えると、その入力を取りこぼす
     const keydown = (e: KeyboardEvent) => onKeyDown(e);
     const keyup = (e: KeyboardEvent) => onKeyUp(e);
     window.addEventListener("keydown", keydown);
@@ -269,12 +269,16 @@ export function App({ isRubyOn, onExit }: Props) {
   }
   function firstShown(): Focus | null {
     if (past) return selected ? tileFocus(selected) : { kind: kindOf(past.action), actions: [past.action], key: null };
+    // 推奨が一つに決まらないときは、どれかを選んだように見せない
+    if (isMain && study && study.guide.kind !== "clear") return null;
     const best = study && bestOf(study, available);
     return best && focusOf(best);
   }
+  const isMain = !viewed && !past && !isChoosingRiichi;
   const focus = isOpen ? viewed ?? firstShown() : null;
   const shown = focus && study ? cardCandidates(study, candidatesFor(study, focus.actions)) : [];
-  const evidence = study && focus ? cardEvidence(study, shown) : [];
+  const explained: Shown | null = isMain ? { kind: "main" } : shown[0] ? { kind: "note", candidate: shown[0] } : null;
+  const evidence = isOpen && study && explained ? cardEvidence(study, explained) : [];
   const shownSelected = isOpen ? focus?.key ?? null : selected;
 
   return (
@@ -310,9 +314,9 @@ export function App({ isRubyOn, onExit }: Props) {
         {isOpen && (
           <StudyCard
             state={studyState}
-            candidates={shown}
+            shown={explained}
             kind={focus?.kind ?? null}
-            onRival={(candidate) => {
+            onPick={(candidate) => {
               const next = focusOf(candidate);
               if (next) show(next);
               else showWithoutRiichi(candidate);
@@ -350,9 +354,7 @@ export function App({ isRubyOn, onExit }: Props) {
         </nav>
       )}
       {canStudy && isTouch && (
-        <button className="answerToggle ui-button" aria-expanded={isOpen} onClick={() => openAnswer(isOpen ? null : view)}>
-          {isOpen ? text.close : say.answer}
-        </button>
+        <AnswerToggle isOpen={isOpen} onToggle={() => openAnswer(isOpen ? null : view)} />
       )}
       {canStudy && !isTouch && (
         <p className="keys ui-sub">
@@ -373,10 +375,11 @@ export function App({ isRubyOn, onExit }: Props) {
           scene={scene}
           me={view.me}
           indicators={view.doraIndicators}
-          isLast={nextRound!.kind === "end"}
+          step={nextRound!.kind}
           onTable={() => setTableShown(true)}
           onReplay={round.decisions.length > 0 ? () => replay({ round, index: 0 }) : null}
           onNext={goNext}
+          onExit={onExit}
         />
       )}
       {isFinalShown && !past && nextRound?.kind === "end" && (
@@ -417,7 +420,7 @@ export function App({ isRubyOn, onExit }: Props) {
     const face = tiles.find(({ key }) => key === shownSelected)?.face;
     if (shownSelected && face) {
       const { text: label, reading } = tileText(face, lang);
-      // The rank badges take the same place above the hand.
+      // 順位の札が手牌の上の同じ場所に出る
       marks.push({ key: shownSelected, kind: "selected", ...(isOpen ? {} : { label, reading }) });
     }
     const [only] = shown;
@@ -454,6 +457,17 @@ export function App({ isRubyOn, onExit }: Props) {
     }
     return [...faces.values()];
   }
+}
+
+/** 牌を横へ滑らせた直後のタップには、ブラウザーがクリックを送らないことがあるので、指を離した時点で受け取る */
+function AnswerToggle({ isOpen, onToggle }: { isOpen: boolean; onToggle: () => void }) {
+  const text = useText();
+  const { handlers } = usePress({ onTap: onToggle });
+  return (
+    <button className="answerToggle ui-button" aria-expanded={isOpen} onClick={() => !isClickOfTouch() && onToggle()} {...handlers}>
+      {isOpen ? text.close : text.controls.answer}
+    </button>
+  );
 }
 
 function neighbor<T>(items: T[], now: T | null, offset: number): T {

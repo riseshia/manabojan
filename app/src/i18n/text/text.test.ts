@@ -5,7 +5,7 @@ import { ko } from "./ko";
 /** 値を入れる文も、その場の値で組んで調べる */
 const SAMPLES: Record<string, unknown[][]> = {
   round: [[0, 1], [1, 4]],
-  points: [[1000]], ruby: [[true], [false]], effects: [[true], [false]], voice: [[true], [false]],
+  points: [[1000]], amount: [[25000], [-12000]], ruby: [[true], [false]], effects: [[true], [false]], voice: [[true], [false]],
   discard: [["9s", false], ["0m", true], ["1z", false]],
   useName: [["chi", ["4p", "0p"]], ["kan", ["1z"]]],
   discardName: [["6s", "riichi"], ["6s", "dama"], ["6s", null]], rank: [[1]], shortRank: [[1]], honbaCount: [[2]], depositPoints: [[1000]],
@@ -33,9 +33,19 @@ function textsOf(value: unknown, key = ""): string[] {
 it("writes the Korean screen without kana, kanji, Japanese punctuation or unresolved particles", () => {
   const texts = textsOf(ko);
   expect(texts.length).toBeGreaterThan(200);
-  for (const text of texts) expect(text).not.toMatch(/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー、。〜「」（）：＋＝　[\]]|undefined|NaN/u);
+  for (const text of texts) expect(text.replace(/\[([^\]]+) ([^\s\]]+)\]/g, "$1$2")).not.toMatch(/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー、。〜「」（）：＋＝　[\]]|undefined|NaN/u);
+});
+
+it.each([ja, ko])("ふりがなを付けられない所の文には、読みの印がない (%#)", ({ table: { dora: _, ...table }, furiten, controls, marks, winds, answer }) => {
+  for (const text of textsOf({ table, furiten, controls, marks, winds, answer })) expect(text).not.toMatch(/[[\]]/);
 });
 
 it("keeps the Japanese screen free of Hangul", () => {
   for (const text of textsOf(ja)) expect(text.replace(/치|퐁|나|만관|다이산겐/g, "")).not.toMatch(/\p{Script=Hangul}|undefined|NaN/u);
+});
+
+it("点数は、韓国語では三桁ごとに区切り、日本語では区切らない", () => {
+  for (const text of textsOf(ko)) expect(text).not.toMatch(/\d{4}/);
+  for (const text of textsOf(ja)) expect(text).not.toMatch(/\d,\d/);
+  expect([ko.amount(-12000), ko.amount(900), ja.amount(25000)]).toEqual(["-12,000", "900", "25000"]);
 });

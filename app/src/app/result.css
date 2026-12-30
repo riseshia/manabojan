@@ -167,3 +167,6 @@
 .is-portrait .result-nav .ui-button { display: grid; justify-items: center; align-content: center; height: 52px; padding: 0 2px; font-size: 14px; line-height: 1.25; }
 .is-portrait .result-nav .ui-button rt { display: none; }
 .is-portrait .result-rows dd.result-detail { white-space: normal; }
+
+/* ふりがなのある行とない行が左右の列に混じっても、行の高さをそろえる */
+main:not(.is-ruby-off) .result-total dl > div { min-height: calc(27 * var(--u)); align-items: end; }

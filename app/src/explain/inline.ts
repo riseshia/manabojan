@@ -55,7 +55,7 @@ const TILE_NAMES: Record<Lang, TileNames> = {
   ko: { suits: ["만", "통", "삭"], honors: ["동", "남", "서", "북", "백", "발", "중"], red: "적", dot: "·", comma: ", " },
 };
 type TileReadings = { ranks: readonly string[]; suits: readonly string[]; honors: readonly string[]; red: string };
-/** 한국어 화면의 읽기는 일본어 소리를 한글로 적는다. 긴소리는 적지 않는다 */
+/** 韓国語の画面では、日本語の音をハングルで書く。長音は書かない */
 const TILE_READINGS: Record<Lang, TileReadings> = {
   ja: {
     ranks: ["イー", "リャン", "サン", "スー", "ウー", "ロー", "チー", "パー", "キュー"],
@@ -87,7 +87,7 @@ export function kindList(kinds: readonly TileKind[], lang: Lang = DEFAULT_LANG):
   return join([...groups, ...kinds.filter(isHonor).map((kind) => [tile(faceOf(kind))])], comma);
 }
 
-/** 조각 하나의 글자와 읽기. 한국어에서는 패 이름에만 읽기가 있다 */
+/** 断片の文字と読み。韓国語は、本文がもう日本語の音なら読みを付けない */
 type Ruby = { text: string; reading: string | null };
 
 export function tileText(face: TileFace, lang: Lang = DEFAULT_LANG): Ruby {
@@ -105,6 +105,9 @@ export function numberReading(value: number, unit: Unit): string | null {
   if (unit !== "翻") return null;
   return value === 1 ? "イーハン" : value === 2 ? "リャンハン" : null;
 }
+
+/** 韓国語の点数は、四桁から三桁ごとに区切る */
+export const withCommas = (value: number) => String(value).replace(/\B(?=(\d{3})+$)/g, ",");
 
 /** 조각 하나의 표기와 읽기. 화면의 ruby와 테스트가 함께 쓴다 */
 export function rubyOf(inline: Inline, lang: Lang = DEFAULT_LANG): Ruby {
@@ -124,7 +127,7 @@ export function rubyOf(inline: Inline, lang: Lang = DEFAULT_LANG): Ruby {
       return glossaryOf(lang)[inline.id];
     case "num":
       return {
-        text: `${inline.value}${UNIT_NAMES[lang][inline.unit]}`,
+        text: `${lang === "ko" ? withCommas(inline.value) : inline.value}${UNIT_NAMES[lang][inline.unit]}`,
         reading: lang === "ja" ? numberReading(inline.value, inline.unit) : null,
       };
   }

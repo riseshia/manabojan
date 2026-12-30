@@ -1,7 +1,7 @@
 import type { Level, TileFace, TileKind } from "@contract";
 import { faceOf } from "../advisor/tiles";
 import type { Confidence, DangerShape } from "../advisor/types";
-import { join, kindList as kindListOf, koLine as line, num, term, tile, tiles } from "./inline";
+import { join, kindList as kindListOf, koLine as line, num, term, tile, tiles, withCommas } from "./inline";
 import { placeName, shantenName as shantenNameOf, shapeName } from "./names";
 import type { CheapWin, PlanVerdict, Phrasebook, Rest, RouteFacts } from "./phrasebook";
 import type { Inline } from "./types";
@@ -61,13 +61,13 @@ function cheapWin(cheap: CheapWin | null): Inline[] {
     case undefined: return [];
     case "stays": return line`싼 화료로는 ${placeName(cheap!.place)} 그대로 끝나요. `;
     case "dealerContinues": return line`싼 화료로는 ${term("oya")}이 이어져서 대국이 끝나지 않아요. `;
-    case "continues": return line`싼 화료로는 30000점이 안 돼서 다음 국으로 넘어가요. `;
+    case "continues": return line`싼 화료로는 30,000점이 안 돼서 다음 국으로 넘어가요. `;
   }
 }
 
 function routePhrase({ method, seat, points, payment }: RouteFacts): Inline[] {
   if (method === "ron") return line`${seat!}에게 ${num(points, "点")} 이상 론`;
-  const paid = payment!.fromDealer === null ? `${payment!.fromNonDealer}점 올` : `${payment!.fromNonDealer}·${payment!.fromDealer}점`;
+  const paid = payment!.fromDealer === null ? `${withCommas(payment!.fromNonDealer)}점 올` : `${withCommas(payment!.fromNonDealer)}·${withCommas(payment!.fromDealer)}점`;
   return line`${paid} 이상 쯔모`;
 }
 
@@ -304,7 +304,7 @@ export const ko: Phrasebook = {
       line: line`${term("yaku")}을 만들 길이 아직 안 보인다`,
       body: line`울면 ${shantenName(shanten)}[이] 되지만, ${term("yaku")}을 만들 길이 아직 안 보여요. 이대로 빨리만 가면 텐파이해도 화료하지 못할 수 있어요.`,
     }),
-    drawTenpai: () => ({ line: line`류쿄쿠 때 텐파이료는 노릴 수 있다`, body: line`화료하지 못해도 류쿄쿠 때 텐파이료는 노릴 수 있어요.` }),
+    drawTenpai: () => ({ line: line`유국 때 텐파이료는 노릴 수 있다`, body: line`화료하지 못해도 유국 때 텐파이료는 노릴 수 있어요.` }),
     callYakuTsumoOnly: () => ({
       line: line`쯔모할 때만 ${term("yaku")}이 붙어 론할 수 없다`,
       body: line`울면 쯔모할 때만 ${term("yaku")}이 붙어요. 론으로는 화료할 수 없어요.`,
@@ -391,7 +391,7 @@ export const ko: Phrasebook = {
     fewerWaits: (count) => line`대기가 ${num(count, "枚")} 적을 때`,
     riichiByDealer: (seat) => line`${seat}의 리치가 ${term("oya")}의 리치였을 때`,
     riichiByNonDealer: () => line`리치한 사람이 ${term("oya")}이 아닐 때`,
-    evenScores: () => line`모두 25000점인 동1국일 때`,
+    evenScores: () => line`모두 25,000점인 동1국일 때`,
   },
   goal: {
     early: ({ place, toNext, toFourth }) => {

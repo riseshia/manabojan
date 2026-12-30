@@ -350,7 +350,7 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
               {nameOf(side)}
               {seat.riichi !== "none" && <span className="ui-badge is-alert">{text.actions.riichi}</span>}
             </span>
-            <span className="table3d-score ui-digits">{seat.score}</span>
+            <span className="table3d-score ui-digits">{text.amount(seat.score)}</span>
           </section>
         );
       })}

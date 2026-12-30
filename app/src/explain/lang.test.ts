@@ -4,9 +4,11 @@ import { EXAMPLES } from "../advisor/testing/examples";
 import { roundViews } from "../advisor/testing/rounds";
 import type { Advice, Style } from "../advisor/types";
 import { LANGS, type Lang, explain, explainHints, glossaryOf, plainText, rubyOf } from "./index";
+import { ROUND_TERMS_KO } from "./glossary";
 import { shantenName } from "./names";
 import { type Phrasebook, bookOf } from "./phrasebook";
 import { isKorean, koreanProblems, skeletonOf, wrongJosa } from "./testing/checks";
+import { YAKU_RUBIES } from "./yaku";
 
 vi.setConfig({ testTimeout: 120_000 });
 
@@ -65,10 +67,11 @@ test("남은 대기가 없으면 패 이름 자리를 비워 두지 않는다", 
   expect(bodyIn("ja")).toBe("残りの待ちは0枚で、5萬より6枚少なくなります。");
 });
 
-test("한국어 용어 설명과 이름표에도 일본어가 없고, 읽기는 패 이름에만 한글로 붙는다", () => {
-  for (const { text, meaning, reading } of Object.values(glossaryOf("ko"))) {
-    expect([text, meaning].every(isKorean)).toBe(true);
-    expect(reading).toBeNull();
+test("韓国語の用語、役の名前、読みにも日本語の文字がなく、名前と同じ読みは付けない", () => {
+  expect(Object.values(glossaryOf("ko")).map(({ meaning }) => meaning).every(isKorean)).toBe(true);
+  for (const { text, reading } of [...Object.values(glossaryOf("ko")), ...Object.values(YAKU_RUBIES.ko), ...Object.values(ROUND_TERMS_KO)]) {
+    expect(isKorean(text + (reading ?? ""))).toBe(true);
+    expect(reading).not.toBe(text);
   }
   expect(Object.values(bookOf("ko").basis)).toEqual(["계산값", "추정"]);
   expect(["1m", "2p", "9s", "0m", "0p"].map((face) => rubyOf({ t: "tile", face }, "ko").reading)).toEqual(["이완", "량핀", "큐소", "아카우완", "아카우핀"]);
@@ -86,6 +89,6 @@ test("먼 샹텐도 숫자가 아니라 소리로 적는다", () => {
 
 test("한국어 후보 이름과 요약", () => {
   const { explanation } = say(advise(EXAMPLES.five)!, "ko");
-  expect(plainText(explanation.ranking[0]!.headline.inlines, "ko")).toBe("샤차의 현물이고, 이샹텐을 지킬 수 있다");
-  expect(plainText(explanation.planVerdict!, "ko")).toBe("오시히키: 마와시우치");
+  expect(plainText(explanation.ranking[0]!.headline.inlines, "ko")).toBe("서가의 현물이고, 이샹텐을 지킬 수 있다");
+  expect(plainText(explanation.planVerdict!, "ko")).toBe("공수판단: 돌리기");
 });

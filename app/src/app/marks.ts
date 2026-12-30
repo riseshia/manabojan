@@ -16,7 +16,7 @@ function handKeys({ seats }: TableScene, faces: TileFace[], preferred: string | 
   const pool = drawn ? [...hand, drawn] : [...hand];
   pool.sort((a, b) => Number(b.key === preferred) - Number(a.key === preferred));
   return faces.flatMap((face) => {
-    // Shape reasons name a run by its kinds, so a red five there is written as a plain five.
+    // 形の理由は順子を種類で書くので、赤5も普通の5として届く
     const exact = pool.findIndex((tile) => tile.face === face);
     const index = exact >= 0 ? exact : pool.findIndex((tile) => tile.face?.replace("0", "5") === face);
     return index < 0 ? [] : [pool.splice(index, 1)[0]!.key];
@@ -35,7 +35,7 @@ export function evidenceKeys(evidence: TileRef[], view: PlayerView, scene: Table
       case "meld":
         return scene.seats[sideOf(ref.player, view.me)].melds[ref.meldIndex]?.tiles.map(({ key }) => key) ?? [];
       case "indicator": {
-        // The wall is listed in drawing order, and new indicators open towards its start.
+        // 牌山はツモる順に並び、新しい表示牌は先頭側へ開いていく
         const opened = scene.wall.filter(({ face }) => face !== null).reverse()[ref.index];
         return opened ? [opened.key] : [];
       }

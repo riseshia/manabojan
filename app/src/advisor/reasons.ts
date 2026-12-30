@@ -63,7 +63,7 @@ export const COST_CODES: readonly ReasonCode[] = ["SHANTEN_BACK", "SHAPE_BROKEN"
 const callKey = ({ steps: [first] }: Candidate) => (first.type === "pon" || first.type === "chi" ? `${first.type}:${first.use.join()}` : first.type);
 const isRiichi = (candidate: Candidate) => discardOf(candidate)?.riichi ?? false;
 
-export function explainReasons({ sight, graph, drafts, judgement }: Input): { candidates: Candidate[]; ranking: Rank[] } {
+export function explainReasons({ sight, graph, drafts, judgement }: Input): { candidates: Candidate[]; rankBy: (ranks: Map<string, number>) => Rank[] } {
   const { view } = sight;
   const { me } = view;
   const { evaluations, ranks } = judgement;
@@ -460,7 +460,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     }
   }
 
-  function headlineOf(candidate: Candidate, reasons: Reason[], used: Set<ReasonCode>): Reason {
+  function headlineOf(candidate: Candidate, reasons: Reason[], used: Set<ReasonCode>, ranks: Map<string, number>): Reason {
     // 같은 울기에서 버릴 패만 다른 후보는 울기의 득실이 같다. 가장 나은 하나에만 말하고, 나머지는 버리는 패로 견준다.
     const first = evaluations.find(({ id }) => callKey(draftOf.get(id)!.candidate) === callKey(candidate));
     const usable = first!.id === candidate.id ? reasons : reasons.filter(({ code }) => code !== "CALL_COMPARED");
@@ -508,14 +508,17 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     candidate.hintReasons = reasonsOf(draftOf.get(candidate.id)!, null);
   }
   const candidateOf = new Map(candidates.map((candidate) => [candidate.id, candidate]));
-  const used = new Set<ReasonCode>();
-  const ranking = [...evaluations]
-    .sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!)
-    .map(({ id }): Rank => {
-      const candidate = candidateOf.get(id)!;
-      return { rank: ranks.get(id)!, candidateId: id, headline: headlineOf(candidate, candidate.reasons, used) };
-    });
-  return { candidates, ranking };
+  /** 順位は、解説の結論に合わせてから決まる */
+  const rankBy = (ranks: Map<string, number>): Rank[] => {
+    const used = new Set<ReasonCode>();
+    return [...evaluations]
+      .sort((a, b) => ranks.get(a.id)! - ranks.get(b.id)!)
+      .map(({ id }): Rank => {
+        const candidate = candidateOf.get(id)!;
+        return { rank: ranks.get(id)!, candidateId: id, headline: headlineOf(candidate, candidate.reasons, used, ranks) };
+      });
+  };
+  return { candidates, rankBy };
 }
 
 const MIN_DEFICIT = 0.02;

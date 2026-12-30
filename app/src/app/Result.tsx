@@ -4,6 +4,7 @@ import type { Meld, PlayerIndex, RoundResult, WinRecord, WinValue, YakuId } from
 import { isMenzen } from "../advisor/tiles";
 import { tileText } from "../explain/inline";
 import { useLang, useText, type Text } from "../i18n/LangProvider";
+import type { ModeStep } from "../match/match";
 import type { SeatScene, TableScene } from "../table/types";
 import { tileImageUrl } from "../table3d/tileImages";
 import { rich } from "../ui/ruby";
@@ -59,8 +60,8 @@ function Indicators({ name, faces }: { name: string; faces: string[] }) {
 function Payment({ points }: { points: WinValue["points"] }) {
   const { result: say } = useText();
   if ("ron" in points) return null;
-  if (points.fromDealer === null) return <p>{say.allPay(points.fromNonDealer)}</p>;
-  return <p>{say.split(points.fromNonDealer, points.fromDealer)}</p>;
+  if (points.fromDealer === null) return <p>{rich(say.allPay(points.fromNonDealer))}</p>;
+  return <p>{rich(say.split(points.fromNonDealer, points.fromDealer))}</p>;
 }
 
 function limitOf({ yakuman, limit }: WinValue, text: Text): string {
@@ -86,12 +87,12 @@ function Points({ win }: { win: WinRecord }) {
       </p>
       <div className="result-sum">
         <Payment points={value.points} />
-        <p className="result-points">{hand}<small>{text.pointUnit}</small></p>
+        <p className="result-points">{text.amount(hand)}<small>{text.pointUnit}</small></p>
       </div>
       {total !== hand && (
         <p className="ui-sub">
-          {honba > 0 && <>{rich(say.honba)} +{honba}{say.gap}</>}
-          {deposits > 0 && <>{rich(say.deposits)} +{deposits}{say.gap}</>}
+          {honba > 0 && <>{rich(say.honba)} +{text.amount(honba)}{say.gap}</>}
+          {deposits > 0 && <>{rich(say.deposits)} +{text.amount(deposits)}{say.gap}</>}
           <b>{say.income} {text.points(total)}</b>
         </p>
       )}
@@ -147,7 +148,7 @@ function WinHand({ win, seats, indicators, children }: WinProps) {
         <strong className="ui-hero">{win.from === null ? text.actions.tsumo : text.actions.ron}</strong>
         <div>
           {win.from !== null && <p>{rich(say.discarder(seats[win.from]!.name))}</p>}
-          {win.pao !== null && <p>{say.pao(seats[win.pao]!.name)}</p>}
+          {win.pao !== null && <p>{rich(say.pao(seats[win.pao]!.name))}</p>}
         </div>
         <div className="result-dora ui-sub">
           <Indicators name={text.table.dora} faces={indicators} />
@@ -274,12 +275,12 @@ function FuStep({ win, seating }: { win: WinRecord; seating: Seating }) {
 // 30符4翻と60符3翻。満貫に切り上げるルールもあるので、違いを断っておく
 const NEAR_MANGAN_BASE = 1920;
 
-function baseDetail({ fu, han, yakuman }: WinValue, { product, limit }: PointSteps, { calc: say, limits, result }: Text): ReactNode {
+function baseDetail({ fu, han, yakuman }: WinValue, { product, limit }: PointSteps, { calc: say, limits, result, amount }: Text): ReactNode {
   if (yakuman > 1) return rich(say.yakumanBase(yakuman));
   if (product === null) return rich(yakuman === 0 ? say.hanLimit(han, limits[limit!]) : limits[limit!]);
   return (
     <>
-      {rich(result.fu(fu))} × 2<sup>{han}{say.addTwo}</sup>{say.equals}{fu} × {2 ** (han + 2)}{say.equals}{product}
+      {rich(result.fu(fu))} × 2<sup>{han}{say.addTwo}</sup>{say.equals}{fu} × {2 ** (han + 2)}{say.equals}{amount(product)}
       {product > MANGAN_BASE && rich(say.capped(MANGAN_BASE))}
     </>
   );
@@ -301,10 +302,10 @@ function PointStep({ win, seating }: { win: WinRecord; seating: Seating }) {
     <>
       <StepRows
         rows={[
-          { name: say.basePoints, detail: baseDetail(value, steps, text), value: base },
+          { name: say.basePoints, detail: baseDetail(value, steps, text), value: text.amount(base) },
           ...shares.map(({ payer, times, raw, points }) => ({
             name: rich(say.payment[payer]),
-            detail: `${base} × ${times}${say.equals}${raw}${points !== raw ? say.roundUpPoints : ""}`,
+            detail: `${text.amount(base)} × ${times}${say.equals}${text.amount(raw)}${points !== raw ? say.roundUpPoints : ""}`,
             value: pointsText(points),
           })),
           ...(win.from === null ? [{
@@ -320,14 +321,14 @@ function PointStep({ win, seating }: { win: WinRecord; seating: Seating }) {
             <li key={id} aria-current={id === limit}>
               <b>{rich(text.limits[id])}</b>
               <span className="ui-sub">{say.hanRange(minHan, maxHan)}</span>
-              <span className="ui-digits">{base}</span>
+              <span className="ui-digits">{text.amount(base)}</span>
             </li>
           ))}
         </ol>
       )}
       {steps.product !== null && <p className="ui-sub">{rich(say.formula)}</p>}
       {value.yakuman === 0 && <p className="ui-sub">{rich(baseReason(steps, say.baseReasons))}</p>}
-      <p className="ui-sub">{say.shareReason(win.winner === seating.dealer, win.from !== null)}</p>
+      <p className="ui-sub">{rich(say.shareReason(win.winner === seating.dealer, win.from !== null))}</p>
     </>
   );
 }
@@ -351,7 +352,7 @@ function IncomeStep({ win, wins, seats, seating }: StepProps) {
           ...(deposits > 0 ? [{ name: rich(result.deposits), detail: say.depositsDetail(deposits / 1000, stick > 0), value: signed(deposits) }] : []),
           { name: result.income, detail: "", value: pointsText(total) },
           ...(stick > 0 ? [{ name: say.stick, detail: say.stickDetail, value: signed(0 - stick) }] : []),
-          ...(others < 0 ? [{ name: say.pao, detail: say.paoDetail, value: signed(others) }] : []),
+          ...(others < 0 ? [{ name: rich(say.pao), detail: rich(say.paoDetail), value: signed(others) }] : []),
           ...(delta !== total ? [{ name: say.change, detail: "", value: signed(delta) }] : []),
         ]}
       />
@@ -412,15 +413,15 @@ type Props = {
   result: RoundResult;
   scene: TableScene;
   indicators: string[];
-  /** この局で対局が終わる */
-  isLast: boolean;
+  step: ModeStep["kind"];
   onTable: () => void;
   /** 振り返る決定がない局ではnull */
   onReplay: (() => void) | null;
   onNext: () => void;
+  onExit: () => void;
 };
 
-export function Result({ me, result, scene, indicators, isLast, onTable, onReplay, onNext }: Props) {
+export function Result({ me, result, scene, indicators, step: matchStep, onTable, onReplay, onNext, onExit }: Props) {
   const text = useText();
   const { result: say, calc } = text;
   const { outcome, deltas, scores } = result;
@@ -431,6 +432,8 @@ export function Result({ me, result, scene, indicators, isLast, onTable, onRepla
     const offset = (player - me + 4) % 4;
     return { ...scene.seats[SIDES[offset]!], name: nameOfSeat(offset) };
   });
+  const isSingle = matchStep === "singleEnd";
+  const nextNames = { next: say.nextRound, end: say.toStandings, singleEnd: say.again } satisfies Record<ModeStep["kind"], string>;
   const names = seats.map(({ name }) => name);
   const seating: Seating = {
     dealer: seats.findIndex(({ isDealer }) => isDealer) as PlayerIndex,
@@ -484,11 +487,11 @@ export function Result({ me, result, scene, indicators, isLast, onTable, onRepla
                 <span className={`ui-wind ${isDealer ? "is-dealer" : ""}`}>{text.winds[wind]}</span>
                 <span className="ui-sub">
                   {name}
-                  {outcome.type === "exhaustive" && <b>{outcome.tenpai[player] ? say.tenpai : say.noten}</b>}
+                  {outcome.type === "exhaustive" && <b>{rich(outcome.tenpai[player] ? say.tenpai : say.noten)}</b>}
                 </span>
                 <span className="result-score ui-digits">
-                  {scores[player]}
-                  <b className={delta < 0 ? "is-minus" : ""}>{delta > 0 && "+"}{delta}</b>
+                  {!isSingle && text.amount(scores[player]!)}
+                  <b className={delta < 0 ? "is-minus" : ""}>{delta > 0 && "+"}{text.amount(delta)}</b>
                 </span>
                 {riichi === "accepted" && <span className="result-stick ui-sub">{say.stickIncluded}</span>}
               </div>
@@ -499,7 +502,8 @@ export function Result({ me, result, scene, indicators, isLast, onTable, onRepla
           {win && <button className="ui-button result-open" onClick={() => setStep(0)}>{say.calculation}</button>}
           <button className="ui-button" onClick={onTable}>{say.showTable}</button>
           {onReplay && <button className="ui-button" onClick={onReplay}>{say.replay}</button>}
-          <button className="ui-button is-main" onClick={onNext}>{isLast ? say.toStandings : say.nextRound}</button>
+          {isSingle && <button className="ui-button" onClick={onExit}>{text.standings.toTitle}</button>}
+          <button className="ui-button is-main" onClick={onNext}>{nextNames[matchStep]}</button>
         </div>
       </section>
     </div>

@@ -1,6 +1,7 @@
-import type { Limit, TileFace, YakuId } from "@contract";
+import type { Limit, TileFace } from "@contract";
 import { tileText } from "../../explain/inline";
 import type { ActionKind } from "../../table/types";
+import { yakuTexts } from "./markup";
 
 const HAN = "[翻 ハン]";
 const FU = "[符 フ]";
@@ -30,13 +31,15 @@ export const ja = {
   listComma: "、",
   computing: "計算中",
   explainFailed: "解説を計算できませんでした。",
-  merits: "メリット",
-  demerits: "デメリット",
-  points: (points: number | string) => `${points}点`,
+  /** 単位を付けない点数。途中の計算にも使う */
+  amount: (points: number) => `${points}`,
+  points: (points: number) => `${points}点`,
   pointUnit: "点",
 
   menu: {
     start: "対局開始",
+    mode: "対局の長さ",
+    modes: { single: "[一局戦 イッキョクセン]", east: "[東風戦 トンプウセン]" },
     title: "メニュー",
     resume: "対局に戻る",
     ruby: (isOn: boolean) => `ふりがな：${isOn ? "オン" : "オフ"}`,
@@ -78,9 +81,6 @@ export const ja = {
     discardName: (face: TileFace, mode: "riichi" | "dama" | null) => `${tileOf(face)}切り${mode === "riichi" ? "リーチ" : mode === "dama" ? "（ダマ）" : ""}`,
     columns: { count: "受け入れ", wait: "待ち", shanten: "進み具合", safety: "安全度" },
     /** 比べる相手の名前のあとに置く */
-    rivalSuffix: "なら ",
-    noDifference: "差はほとんどありません",
-    noLines: "特にありません",
     unsupported: "この行動の解説には、まだ対応していません。",
     absentSuffix: "なし",
   },
@@ -98,53 +98,7 @@ export const ja = {
     called: "鳴",
   },
 
-  yaku: {
-    riichi: "リーチ",
-    doubleRiichi: "ダブルリーチ",
-    ippatsu: "[一発 イッパツ]",
-    menzenTsumo: "[門前清自摸和 メンゼンチンツモホー]",
-    pinfu: "ピンフ",
-    tanyao: "タンヤオ",
-    iipeikou: "[一盃口 イーペーコー]",
-    yakuhaiSeat: "[自風牌 ジカゼハイ]",
-    yakuhaiRound: "[場風牌 バカゼハイ]",
-    yakuhaiHaku: "[白 ハク]",
-    yakuhaiHatsu: "[發 ハツ]",
-    yakuhaiChun: "[中 チュン]",
-    rinshan: "[嶺上開花 リンシャンカイホウ]",
-    chankan: "[槍槓 チャンカン]",
-    haitei: "[海底摸月 ハイテイモーユエ]",
-    houtei: "[河底撈魚 ホウテイラオユイ]",
-    chanta: "チャンタ",
-    ittsuu: "[一気通貫 イッキツウカン]",
-    sanshokuDoujun: "[三色同順 サンショクドウジュン]",
-    sanshokuDoukou: "[三色同刻 サンショクドウコウ]",
-    sankantsu: "[三槓子 サンカンツ]",
-    toitoi: "[対々和 トイトイホー]",
-    sanankou: "[三暗刻 サンアンコウ]",
-    shousangen: "[小三元 ショウサンゲン]",
-    honroutou: "[混老頭 ホンロウトウ]",
-    chiitoitsu: "[七対子 チートイツ]",
-    junchan: "[純チャン ジュンチャン]",
-    honitsu: "[混一色 ホンイツ]",
-    ryanpeikou: "[二盃口 リャンペーコー]",
-    chinitsu: "[清一色 チンイツ]",
-    tenhou: "[天和 テンホウ]",
-    chiihou: "[地和 チーホウ]",
-    daisangen: "[大三元 ダイサンゲン]",
-    suuankou: "[四暗刻 スーアンコウ]",
-    suuankouTanki: "[四暗刻単騎 スーアンコウタンキ]",
-    tsuuiisou: "[字一色 ツーイーソー]",
-    ryuuiisou: "[緑一色 リューイーソー]",
-    chinroutou: "[清老頭 チンロウトウ]",
-    kokushi: "[国士無双 コクシムソウ]",
-    kokushi13: "[国士無双十三面待ち コクシムソウジュウサンメンマチ]",
-    daisuushi: "[大四喜 ダイスーシー]",
-    shousuushi: "[小四喜 ショウスーシー]",
-    suukantsu: "[四槓子 スーカンツ]",
-    chuuren: "[九蓮宝燈 チューレンポウトウ]",
-    chuuren9: "[純正九蓮宝燈 ジュンセイチューレンポウトウ]",
-  } as Record<YakuId, string>,
+  yaku: yakuTexts("ja"),
   dora: { dora: "ドラ", red: "[赤ドラ アカドラ]", ura: "[裏ドラ ウラドラ]" },
   limits: { mangan: MANGAN, haneman: "[跳満 ハネマン]", baiman: "[倍満 バイマン]", sanbaiman: "[三倍満 サンバイマン]", yakuman: YAKUMAN } as Record<Limit, string>,
   countedYakuman: "[数え役満 カゾエヤクマン]",
@@ -178,6 +132,7 @@ export const ja = {
     replay: "この局を振り返る",
     toStandings: "最終順位へ",
     nextRound: "次局へ",
+    again: "もう一局",
     abort: {
       kyuushu: "[九種九牌 キュウシュキュウハイ]",
       suuchaRiichi: "[四家リーチ スーチャリーチ]",

@@ -44,7 +44,7 @@ export function Overlay({ table, view, scene, ranks, selected, evidence }: Props
   const isPortrait = useIsPortrait();
 
   useEffect(() => {
-    // The table measures itself with a ResizeObserver, which runs after this event.
+    // 卓の大きさはResizeObserverで決まり、このイベントのあとに更新される
     let timer = 0;
     const measureLater = () => {
       clearTimeout(timer);

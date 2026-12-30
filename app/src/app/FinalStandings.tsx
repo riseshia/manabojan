@@ -30,7 +30,7 @@ export function FinalStandings({ standings, deposits, me, rounds, onReplay, onRe
             <li key={player} className={player === me ? "ui-inset is-me" : "ui-inset"}>
               <strong className="ui-title">{say.place(i + 1)}</strong>
               <span className="ui-title">{player === me ? text.me : `CPU ${(player - me + 4) % 4}`}</span>
-              <span><b className="ui-digits">{score}</b>{text.pointUnit}</span>
+              <span><b className="ui-digits">{text.amount(score)}</b>{text.pointUnit}</span>
             </li>
           ))}
         </ol>

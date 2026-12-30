@@ -292,56 +292,117 @@ export type Grade = "best" | "same" | "near" | "weaker" | "bad";
 /** 安全と言える根拠。river = 本人の捨て牌, passed = リーチの後に通った牌, seen = 残りが少ない, other = 言葉にできる根拠がない */
 export type SafetyBasis = "river" | "passed" | "suji" | "kabe" | "seen" | "other";
 
+/** アガったときの平均の点数。hanemanは、比べた側だけが跳満を狙えるとき。kindsは、ツモれば跳満になる待ち */
+export type PointsGap = { points: number; own: number; other: number; haneman: { kinds: TileKind[] } | null };
+
 /** 二つの候補を比べて、一方が失うもの。相手から見れば、そのまま得るものになる */
 export type Point =
   // 速さ
   | { code: "SHANTEN"; from: number; to: number; broken: { shape: "pair" | "triplet" | "run" | "ryanmen" | "kanchan" | "penchan"; tiles: TileFace[] } | null }
-  | { code: "WIDTH"; count: number; kinds: TileKind[]; shanten: number }
+  /** ownとotherは、失う側と比べた側の枚数 */
+  | { code: "WIDTH"; count: number; own: number; other: number; kinds: TileKind[]; shanten: number }
   | { code: "WAITS"; count: number; kinds: TileKind[] }
   | { code: "LATER_WAITS" }
-  | { code: "WIN" }
-  | { code: "FURITEN"; kinds: TileKind[] }
-  | { code: "NO_YAKU"; isOpen: boolean }
+  /** 局の終わりまでにアガる確率 */
+  | { code: "WIN"; own: number; other: number }
+  | { code: "MISS_WIN"; points: number }
+  /** アガると、その着順のまま対局が終わる */
+  | { code: "ENDS_GAME"; place: Place }
+  /** 鳴いてもシャンテンが進まない */
+  | { code: "NOT_CLOSER"; shanten: number }
+  /** ratioは、和了率が相手の何倍になるか。ロンできないことだけを言わず、その結果まで伝えるため */
+  | { code: "FURITEN"; ratio: number }
+  | { code: "NO_YAKU"; ratio: number }
   | { code: "YAKUHAI_PAIR"; tile: TileFace }
   // 打点
-  | { code: "DORA"; tile: TileFace }
-  | { code: "YAKU"; id: YakuId; isOnly: boolean }
-  | { code: "POINTS"; points: number; by: "dama" | "call" | "shape" }
+  | ({ code: "DORA"; tile: TileFace } & PointsGap)
+  | ({ code: "YAKU"; id: YakuId; isOnly: boolean } & PointsGap)
+  | ({
+      code: "POINTS"; by: "dama" | "call" | "shape";
+      /** ダマでもロンできるとき、ロンの最低点と、必ず付く役 */
+      dama: { own: number; riichi: number; yaku: YakuId | null } | null;
+    } & PointsGap)
   // 安全
   | {
       code: "SAFETY"; risky: TileFace; /** 何も切らない候補ならnull */ safer: TileFace | null;
       /** 差が最も大きい相手と、その人に安全なほうが通ると言える根拠 */
       player: PlayerIndex; isRiichi: boolean; melds: number; basis: SafetyBasis; riskyLabel: SafetyLabel;
       /** 安全なほうの牌が現物になっている相手 */
-      players: PlayerIndex[]; isSmall: boolean; evidence: TileRef[];
+      players: PlayerIndex[];
+      /** 安全なほうが、リーチした全員にロンされない */
+      isForAll: boolean;
+      /** 筋や壁で安全なほうが両面に当たらない理由。byは通っている牌か見え切った牌、holdsは成り立たない待ちの形 */
+      block: { by: TileKind[]; holds: TileKind[][]; isOwn: boolean } | null;
+      isSmall: boolean;
+      /** 危ないほうの牌で、この打牌で放銃する確率 */
+      chance: number;
+      /** 根拠の牌。相手のリーチ宣言牌や鳴いた牌も入る */
+      evidence: TileRef[];
     }
   | { code: "SAFE_TURNS"; tile: TileFace | null }
   // そのほか
   | { code: "KEEP"; tile: TileFace; use: "yakuhai" | "safe" | "dora" }
-  | { code: "LOCKED" }
-  | { code: "STICK_PLACE"; place: Place };
+  /** hasRiichi = もうリーチした人がいる */
+  | { code: "LOCKED"; hasRiichi: boolean }
+  /** 目立つ差はないが、合わせると劣る */
+  | { code: "OVERALL" }
+  /** leadは、すぐ下の人との今の点差 */
+  | { code: "STICK_PLACE"; place: Place; lead: number };
 
 export type Opinion = {
   candidateId: string;
   /** 比べた相手。推奨そのものならnull */
   againstId: string | null;
   grade: Grade;
+  /** 他家を気にしなければ、これを切るのが一番だった。人はまずこの牌を思い浮かべる */
+  isHandFirst: boolean;
   /** 大きいものから。比べた相手より劣る点と、優る点 */
   losses: Point[];
   gains: Point[];
+  /** 打点が下がるのに評価が近いのは、どちらもめったにアガれないから。両者の高いほうの和了率。当てはまらなければnull */
+  longShot: number | null;
   evidence: TileRef[];
 };
 
 /** 次に見る牌 */
 export type NextStep =
-  | { code: "ADVANCE"; kinds: TileKind[] }
+  | { code: "ADVANCE"; kinds: TileKind[]; count: number }
+  /** 遠い手で、一つ進む牌の枚数。shantenは進んだ後 */
+  | { code: "STEP_UP"; shanten: number; count: number }
+  /** 今アガる。fromからtoへ着順が動く */
+  | { code: "WIN_NOW"; points: number; from: Place; to: Place; endsGame: boolean }
   | { code: "PON"; tile: TileFace }
-  | { code: "WAIT"; kinds: TileKind[]; count: number; isFuriten: boolean; shape: WaitShape | "multi" }
+  /** endsFirst = どの点数でアガっても、トップで対局が終わる */
+  | { code: "WAIT"; kinds: TileKind[]; count: number; isFuriten: boolean; endsFirst: boolean }
+  /** 鳴いても打点がほとんど下がらない。yakuは、どうアガっても付く役 */
+  | { code: "CALL_KEEPS"; yaku: YakuId | null }
   | { code: "SAFE_NEXT"; tile: TileFace; isSame: boolean; everyone: boolean };
 
 /** 選ぶ人の好み。fast/big = 速さか打点か, safe/push = 守るか押すか, steady/first = 着順を守るかトップだけを狙うか */
 export type Trait = "fast" | "big" | "safe" | "push" | "steady" | "first";
-export type SplitOption = { candidateId: string; trait: Trait; gain: Point; cost: Point; evidence: TileRef[] };
+export type SplitOption = { candidateId: string; trait: Trait; gain: Point; cost: Point; /** 押す手がアガったときの平均。ほかの好みではnull */ points: number | null; evidence: TileRef[] };
+
+/** 同じ評価の候補に共通すること */
+export type SameTrait =
+  | { code: "IDLE_HONORS" }
+  | { code: "ISOLATED" }
+  /** playersの全員にロンされない。isRiverなら全員が自分で捨てている */
+  | { code: "SAFE"; players: PlayerIndex[]; isRiver: boolean }
+  | { code: "WAITS" | "WIDTH"; count: number; shanten: number };
+
+/** 危ない牌でも切る価値がある理由 */
+export type PushReason =
+  | { code: "RON"; min: number; max: number }
+  | { code: "AVERAGE"; points: number }
+  /** 最後の局で、アガらなければ今の着順で終わる */
+  | { code: "LAST_CHANCE"; place: Place }
+  /** この牌は両面待ちには当たらない */
+  | { code: "NO_RYANMEN"; player: PlayerIndex; basis: "suji" | "kabe"; block: Extract<Point, { code: "SAFETY" }>["block"] }
+  | { code: "NO_SAFE_TILE" }
+  | { code: "WIDE_WAIT"; count: number }
+  | { code: "FEW_DRAWS"; draws: number }
+  | { code: "LIKELY_WIN"; chance: number }
+  | { code: "LOW_RISK"; chance: number };
 
 /** 解説の骨組み。文はexplainが作る */
 export type Guide =
@@ -349,12 +410,12 @@ export type Guide =
       kind: "clear"; candidateId: string;
       /** 最も迷う相手を推奨と比べたもの。候補が一つならnull */
       against: Opinion | null;
-      /** 危ない牌を押すときだけ。この牌がどれほど危ないか */
-      push: Point | null;
+      /** 危ない牌を押すときだけ。計算の中で最も効いている理由。見つからなければwhyがnull */
+      push: { why: PushReason | null } | null;
       next: NextStep | null; evidence: TileRef[];
     }
   | { kind: "split"; options: SplitOption[] }
-  | { kind: "same"; candidateIds: string[]; common: "idleHonors" | null; losses: Point[]; gains: Point[] };
+  | { kind: "same"; candidateIds: string[]; common: SameTrait | null; /** 守りのために外した、手だけなら一番の牌 */ against: Opinion | null; losses: Point[]; gains: Point[]; longShot: number | null };
 
 export type Limit =
   | { code: "OUTLINE_VALUE" } // 샹텐이 멀어 타점을 어림했다

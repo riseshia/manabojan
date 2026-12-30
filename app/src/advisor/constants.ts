@@ -198,13 +198,28 @@ export const CALL_BACK_COST = 2;
 /** 순위 가치의 차이가 이보다 작으면 같은 순위 / 微差. 0.08까지는 검증 국면에서 실제 득점 차가 10점 안팎이었다 */
 export const TIE_GAP = 0.08;
 export const CLOSE_GAP = 0.5;
-/** これ以上の差があれば、切ってはいけない牌として伝える。およそ250点分 */
-export const BAD_GAP = 2;
+/** これ以上の差があれば、切ってはいけない牌として伝える。およそ190点分 */
+export const BAD_GAP = 1.5;
 /**
  * 差が小さく、得るものが逆を向くと言える境目。gapは順位の単位、topとtopOnlyはトップ率の差。
- * 2019局面のうち2.6%がこれに当たった。topOnlyは、平均では劣ってもトップ率だけで逆転する局面に使う
+ * 2062局面のうち2.7%がこれに当たった。topOnlyは、平均では劣ってもトップ率だけで逆転する局面に使う
  */
-export const SPLIT = { gap: 1.5, top: 0.02, win: 0.05, points: 1000, pointRatio: 1.3, dealIn: 0.03, topOnly: 0.03 };
+export const SPLIT = {
+  gap: 1.5, top: 0.02, win: 0.05, points: 1000, pointRatio: 1.3, topOnly: 0.03,
+  /** 画面で「5%未満」と出る手は、速さか打点かの選択肢として並べない。アガる見込みのない手を選ばせることになる */
+  minWin: 0.05,
+};
+/**
+ * 放銃率の差の段階。放銃一回の損はおよそ6000点なので、1ポイントの差は60点ほどでCLOSE_GAPに、
+ * 3ポイントの差は180点ほどでBAD_GAPに当たる。小さいほうに届かない差は、危険を理由にしない。
+ * 大きいほうに届く差は、合計の評価が近くても「同じ」とは言わない
+ */
+export const NOTABLE_DEAL_IN = 0.01;
+export const DANGER_GAP = 0.03;
+/** 速さと打点の差は、これ以上でなければ言葉にしない */
+export const NOTABLE_WIN = 0.02;
+export const NOTABLE_POINTS = 500;
+export const NOTABLE_POINT_RATIO = 1.1;
 /** 手の価値の差がこれより小さければ同じと見る。同じ形どうしの計算のずれだけを吸収する幅 */
 export const SAME_HAND_GAP = 0.005;
 /** 和了率と打点を同じと言える差。画面の刻み(5%、100点)より十分小さい */
@@ -225,3 +240,6 @@ export const WOBBLES = [
 ] as const;
 export type Wobble = { win: number; dealIn: number; loss: number };
 export const BASE_WOBBLE: Wobble = WOBBLES[0];
+
+/** ここから先は、受け入れの枚数より「遅くなる」と言うほうが伝わる */
+export const FAR_SHANTEN = 3;

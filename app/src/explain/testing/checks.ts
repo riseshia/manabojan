@@ -46,7 +46,8 @@ export function factsOf(inlines: Inline[]): string[] {
   const facts = inlines.flatMap((inline) => {
     switch (inline.t) {
       // 일본어의 "4シャンテン"은 한국어로 "스샹텐"이라 숫자가 없다.
-      case "text": return inline.s.replace(/\dシャンテン/g, "").match(/\d+/g) ?? [];
+      // 三桁ごとの区切りは韓国語だけにある
+      case "text": return inline.s.replace(/\dシャンテン|(?<=\d),(?=\d{3})/g, "").match(/\d+/g) ?? [];
       case "tile": return [inline.face];
       case "tiles": return [inline.faces.join("")];
       case "num": return [`${inline.value}${inline.unit}`];
