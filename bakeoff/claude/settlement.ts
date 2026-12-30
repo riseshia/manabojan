@@ -18,7 +18,7 @@ function add(a: PerPlayer<number>, b: PerPlayer<number>): PerPlayer<number> {
   return perPlayer((p) => a[p] + b[p]);
 }
 
-/** 대삼원·대사희를 확정시킨 후로를 내준 사람. 마지막 조각이 안깡이면 책임은 없다. */
+/** 大三元・大四喜を確定させる副露を出した人。最後の一組が暗槓なら包はない。 */
 function paoOf(state: RoundState, winner: PlayerIndex, value: WinValue): PlayerIndex | null {
   const { melds } = state.players[winner];
   const lastFrom = (isTarget: (kind: number) => boolean, size: number) =>
@@ -28,7 +28,7 @@ function paoOf(state: RoundState, winner: PlayerIndex, value: WinValue): PlayerI
   return null;
 }
 
-/** 각자 낼 점수. 화료한 사람은 0 */
+/** 各自が払う点数。和了した人は0 */
 function charges(points: Points, winner: PlayerIndex, from: PlayerIndex | null, dealer: PlayerIndex): PerPlayer<number> {
   return perPlayer((p) => {
     if (p === winner) return 0;
@@ -56,7 +56,7 @@ function winRecord(state: RoundState, winner: PlayerIndex, isFirst: boolean): Wi
   const tile = phase.type === "response" ? phase.tile : state.players[winner].drawn!.tile;
   const hand = handOf(state, winner);
   const value = evaluateWin(hand, tile, winContextOf(state, winner, from === null ? "tsumo" : "ron"));
-  if (!value.ok) throw new Error(`화료할 수 없는 손이다: ${value.reason}`);
+  if (!value.ok) throw new Error(`和了できない手: ${value.reason}`);
 
   const pao = paoOf(state, winner, value);
   const honba = isFirst ? state.setup.honba : 0;

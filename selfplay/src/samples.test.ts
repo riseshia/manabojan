@@ -17,7 +17,7 @@ async function wildMatch(seed: number): Promise<MatchRecord> {
   return playMatch(seed, [player, player, player, player], NAMES);
 }
 
-test("입력에는 정해진 필드만 있다", async () => {
+test("入力には定められたフィールドのみある", async () => {
   const fields = [
     "me", "roundWind", "roundNumber", "dealer", "honba", "deposits", "scores", "wallCount", "doraIndicators", "hand", "drawn",
     "players", "furiten", "respondingTo", "legalActions",
@@ -28,7 +28,7 @@ test("입력에는 정해진 필드만 있다", async () => {
   }
 });
 
-test("숨은 정보 바꾸기는 상대 손을 실제로 바꾸고, 보이는 것이 바뀌면 입력도 바뀐다", async () => {
+test("隠し情報の差し替えは相手の手を実際に変え、見えるものが変われば入力も変わる", async () => {
   const { rounds } = await wildMatch(2);
   const random = createRandom(2);
   for (const { state, player } of decisionsOf(rounds[0]!)) {
@@ -39,7 +39,7 @@ test("숨은 정보 바꾸기는 상대 손을 실제로 바꾸고, 보이는 �
   }
 });
 
-test("아직 뽑지 않은 패가 달라 결말이 바뀌어도, 그때까지의 입력은 같다", async () => {
+test("まだ引いていない牌が違い結末が変わっても、それまでの入力は同じ", async () => {
   const random = createRandom(3);
   let changedResults = 0;
   for (let seed = 1; seed <= 20; seed++) {
@@ -71,7 +71,7 @@ test("아직 뽑지 않은 패가 달라 결말이 바뀌어도, 그때까지의
   assert.ok(changedResults > 0);
 });
 
-test("라벨은 국의 결과와 최종 순위에 맞는다", async () => {
+test("ラベルは局の結果と最終順位に一致する", async () => {
   let [rons, tsumos] = [0, 0];
   for (let seed = 1; seed <= 20; seed++) {
     const match = await wildMatch(seed);

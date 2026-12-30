@@ -7,7 +7,7 @@ import { filesIn } from "./record.ts";
 import { mergeTables, toMarkdown } from "./tables.ts";
 import type { Task, TaskResult } from "./tasks.ts";
 
-/** 파일 하나에 담는 대국 수. 작업자 수와 무관하게 고정해 같은 시드면 같은 파일이 나온다 */
+/** 1ファイルに入れる対局数。ワーカー数と無関係に固定し、同じシードなら同じファイルになる */
 const MATCHES_PER_FILE = 50;
 
 const { positionals: [command], values } = parseArgs({
@@ -20,7 +20,7 @@ const { positionals: [command], values } = parseArgs({
 
 function required(name: "in" | "out"): string {
   const value = values[name];
-  if (!value) throw new Error(`--${name}이 필요하다`);
+  if (!value) throw new Error(`--${name}が必要`);
   return value;
 }
 
@@ -49,7 +49,7 @@ function tasksFor(name: string | undefined): Task[] {
     case "tables":
       return filesIn(join(required("in"), "inputs")).map((file) => ({ kind: "tables", file }));
     default:
-      throw new Error("명령: generate, check, to-mjai, from-mjai, samples, danger, tables");
+      throw new Error("コマンド: generate, check, to-mjai, from-mjai, samples, danger, tables");
   }
 }
 

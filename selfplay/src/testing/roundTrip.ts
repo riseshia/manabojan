@@ -6,9 +6,9 @@ import { wildPlayer } from "./wildPlayer.ts";
 
 const MATCHES = 60;
 
-/** 시드 묶음마다 파일을 나눠 테스트 러너가 병렬로 돌리게 한다 */
+/** シードの束ごとにファイルを分け、テストランナーに並列で回させる */
 export function testRoundTrip(firstSeed: number): void {
-  test(`mjai로 내보냈다 읽어도 같은 국면이고, 숨은 정보를 바꿔도 입력이 같다 (시드 ${firstSeed}부터)`, async (t) => {
+  test(`mjaiに書き出して読んでも同じ局面で、隠し情報を変えても入力が同じ (シード ${firstSeed} から)`, async (t) => {
     const counts: Counts = {};
     for (let seed = firstSeed; seed < firstSeed + MATCHES; seed++) {
       const player = wildPlayer(seed);
@@ -18,7 +18,7 @@ export function testRoundTrip(firstSeed: number): void {
     }
     t.diagnostic(JSON.stringify(counts));
     for (const kind of ["ankan", "kakan", "minkan", "chi", "pon", "kyuushu", "tsumo", "ron", "2win", "exhaustive"]) {
-      assert.ok((counts[kind] ?? 0) > 0, `${kind}이 한 번도 나오지 않았다`);
+      assert.ok((counts[kind] ?? 0) > 0, `${kind}が一度も出なかった`);
     }
   });
 }

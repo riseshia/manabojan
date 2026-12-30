@@ -24,12 +24,12 @@ function resolve(core: AnyCore, state: unknown, responses: readonly Response[]):
 export const responseOrder: Check = {
   id: "responseOrder",
   contractItems: "5",
-  title: "응답 순서 무관",
+  title: "応答順に依存しない",
   total: { full: 20000, quick: 100 },
   shardSize: { full: 200, quick: 10 },
   minimumCoverage: {
-    "여러 명이 응답하는 지점": { full: 2000, quick: 50 },
-    "론이 겹치는 조합": { full: 20, quick: 0 },
+    "複数人が応答する点": { full: 2000, quick: 50 },
+    "ロンが重なる組み合わせ": { full: 20, quick: 0 },
   },
   run([core], { seed, count }) {
     const recorder = new Recorder();
@@ -42,17 +42,17 @@ export const responseOrder: Check = {
           onState(state) {
             const pending = core!.pendingDecisions(state);
             if (pending.length < 2) return;
-            // 일부가 이미 응답한 상태는 앞 지점에서 모든 순서를 검사했다.
+            // 一部がすでに応答した状態は、手前の点で全順序を検査済み。
             const last = played.at(-1)?.action.type;
             if (last !== "discard" && last !== "kakan") return;
-            recorder.cover("여러 명이 응답하는 지점");
+            recorder.cover("複数人が応答する点");
             for (const actions of random.shuffle(combinations(pending.map(({ legal }) => sortActions(legal)))).slice(0, 12)) {
               const responses = pending.map(({ player }, position) => ({ player, action: actions[position]! }));
-              if (actions.filter(({ type }) => type === "ron").length >= 2) recorder.cover("론이 겹치는 조합");
+              if (actions.filter(({ type }) => type === "ron").length >= 2) recorder.cover("ロンが重なる組み合わせ");
               const [first, ...others] = permutations(responses).map((order) => snapshotOf(core!, resolve(core!, state, order)));
               for (const other of others) {
                 if (isSame(first, other)) continue;
-                recorder.fail("순서에 따라 결과가 다름", describeDifference(first, other), { seed: index, setup, steps: describeSteps(played), responses });
+                recorder.fail("順序で結果が違う", describeDifference(first, other), { seed: index, setup, steps: describeSteps(played), responses });
               }
             }
           },

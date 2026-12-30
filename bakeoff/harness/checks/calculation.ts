@@ -20,8 +20,8 @@ function checkShanten(core: AnyCore, random: Random, recorder: Recorder): void {
   const hand = randomHand(random, random.pick([13, 14] as const));
   const expected = oracleShanten(hand);
   const actual = core.shanten(hand);
-  recorder.cover("샹텐");
-  if (!isSame(actual, expected)) recorder.fail("샹텐", describeDifference(actual, expected), { hand });
+  recorder.cover("シャンテン");
+  if (!isSame(actual, expected)) recorder.fail("シャンテン", describeDifference(actual, expected), { hand });
 }
 
 function checkUkeire(core: AnyCore, random: Random, recorder: Recorder): void {
@@ -35,9 +35,9 @@ function checkUkeire(core: AnyCore, random: Random, recorder: Recorder): void {
   });
   const expected = { shanten: min, tiles, total: tiles.reduce((sum, { count }) => sum + count, 0) };
   const actual = core.ukeire(hand, visible);
-  recorder.cover("유효패");
+  recorder.cover("有効牌");
   if (!isSame({ ...actual, tiles: [...actual.tiles].sort((a, b) => a.kind - b.kind) }, expected)) {
-    recorder.fail("유효패", describeDifference(actual, expected), { hand, visible });
+    recorder.fail("有効牌", describeDifference(actual, expected), { hand, visible });
   }
 }
 
@@ -45,8 +45,8 @@ function checkWaits(core: AnyCore, { hand, context }: WinCase, random: Random, r
   const concealed = countKinds(hand.concealed);
   const expected = KINDS.filter((kind) => concealed[kind]! < 4 && oracleShanten(withTile(hand, kind)).min === -1);
   const actual = [...core.waits(hand)].sort((a, b) => a - b);
-  recorder.cover("대기");
-  if (!isSame(actual, expected)) recorder.fail("대기", `${actual} ≠ ${expected}`, { hand });
+  recorder.cover("待ち");
+  if (!isSame(actual, expected)) recorder.fail("待ち", `${actual} ≠ ${expected}`, { hand });
 
   const own = facesOfHand(hand);
   const visible = random.next() < 0.5 ? [] : expected.slice(0, 1).map(faceOf).filter((face) => own.filter((other) => other === face).length < 3);
@@ -65,12 +65,12 @@ function checkWaits(core: AnyCore, { hand, context }: WinCase, random: Random, r
       tsumo: core.evaluateWin(hand, tile, { ...context, method: "tsumo" }),
     }));
   });
-  // 론과 쯔모를 한 입력으로 받으므로 한쪽에만 성립하는 상황 역은 넣지 않는다.
+  // ロンとツモを一つの入力で受けるので、片方にしか成立しない状況役は入れない。
   const neutral = { ...context, rinshan: false, chankan: false, firstTurn: false };
   if (!isSame(neutral, context)) return;
   const listed = [...core.waitValues(hand, visible, context)].sort((a, b) => kindOf(a.tile) - kindOf(b.tile) || Number(isRed(b.tile)) - Number(isRed(a.tile)));
-  recorder.cover("대기별 점수");
-  if (!isSame(listed, values)) recorder.fail("대기별 점수", describeDifference(listed, values), { hand, visible, context });
+  recorder.cover("待ちごとの点数");
+  if (!isSame(listed, values)) recorder.fail("待ちごとの点数", describeDifference(listed, values), { hand, visible, context });
 }
 
 function summarize(core: AnyCore, { hand, tile, context }: WinCase, recorder: Recorder): OracleWin {
@@ -80,7 +80,7 @@ function summarize(core: AnyCore, { hand, tile, context }: WinCase, recorder: Re
     ...winValueProblems(value),
     ...breakdownProblems(value, context.seatWind === 0, context.method === "tsumo"),
   ];
-  for (const problem of problems) recorder.fail(`내역: ${problem.split(/[ :]/)[0]}`, problem, { hand, tile, context, value });
+  for (const problem of problems) recorder.fail(`内訳: ${problem.split(/[ :]/)[0]}`, problem, { hand, tile, context, value });
   return {
     ok: true,
     yaku: value.yaku.map(({ id, han }) => `${id}:${han}`).sort(),
@@ -100,14 +100,14 @@ function checkWin(core: AnyCore, winCase: WinCase, recorder: Recorder): void {
   const { hand, tile, context } = winCase;
   const expected = yakumanAsContract(oracleWin(hand, tile, context));
   const actual = summarize(core, winCase, recorder);
-  recorder.cover("화료 대조");
-  if (hand.melds.length > 0) recorder.cover("후로·깡 있음");
-  if (hand.melds.some(({ tiles }) => tiles.length === 4)) recorder.cover("깡 있음");
-  if (!expected.ok) recorder.cover(expected.reason === "noYaku" ? "역 없음" : "미완성");
-  else for (const yaku of expected.yaku) recorder.cover(`역 ${yaku.split(":")[0]}`);
-  if (expected.ok && expected.yakuman > 0) recorder.cover("역만");
+  recorder.cover("和了照合");
+  if (hand.melds.length > 0) recorder.cover("副露・カンあり");
+  if (hand.melds.some(({ tiles }) => tiles.length === 4)) recorder.cover("カンあり");
+  if (!expected.ok) recorder.cover(expected.reason === "noYaku" ? "役なし" : "未完成");
+  else for (const yaku of expected.yaku) recorder.cover(`役 ${yaku.split(":")[0]}`);
+  if (expected.ok && expected.yakuman > 0) recorder.cover("役満");
   if (isSame(actual, expected)) return;
-  recorder.fail(expected.ok && actual.ok && actual.total === expected.total ? "화료 내역" : "화료 점수", describeDifference(actual, expected), {
+  recorder.fail(expected.ok && actual.ok && actual.total === expected.total ? "和了内訳" : "和了点", describeDifference(actual, expected), {
     hand, tile, context, actual, expected: canonical(expected),
   });
 }
@@ -123,16 +123,16 @@ const YAKU_COVERAGE = [
 export const calculation: Check = {
   id: "calculation",
   contractItems: "7, 8",
-  title: "majiang-core와 계산 대조, 내역 정합성",
+  title: "majiang-coreとの計算照合、内訳の整合性",
   total: { full: 100000, quick: 3000 },
   shardSize: { full: 1000, quick: 200 },
   minimumCoverage: {
-    "샹텐": { full: 100000, quick: 3000 },
-    "화료 대조": { full: 100000, quick: 3000 },
-    "후로·깡 있음": { full: 20000, quick: 500 },
-    "깡 있음": { full: 5000, quick: 100 },
-    "역만": { full: 1000, quick: 20 },
-    ...Object.fromEntries(YAKU_COVERAGE.map((id) => [`역 ${id}`, { full: 5, quick: 0 }])),
+    "シャンテン": { full: 100000, quick: 3000 },
+    "和了照合": { full: 100000, quick: 3000 },
+    "副露・カンあり": { full: 20000, quick: 500 },
+    "カンあり": { full: 5000, quick: 100 },
+    "役満": { full: 1000, quick: 20 },
+    ...Object.fromEntries(YAKU_COVERAGE.map((id) => [`役 ${id}`, { full: 5, quick: 0 }])),
   },
   run([core], { seed, count }) {
     const recorder = new Recorder();

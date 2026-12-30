@@ -91,7 +91,7 @@ export function turnActions(state: RoundState, player: PlayerIndex, forbiddenKin
   return actions;
 }
 
-/** 치한 직후에 낼 수 없는 종류: 같은 패와, 슌쯔의 반대쪽 끝 */
+/** チー直後に切れない種類: 同じ牌と、順子の反対側の端 */
 function forbiddenAfterChi(called: TileKind, used: TileKind[]): TileKind[] {
   const rank = called % 9;
   if (called < Math.min(...used) && rank + 3 <= 8) return [called, called + 3];
@@ -142,7 +142,7 @@ function callActions(state: RoundState, player: PlayerIndex, from: PlayerIndex, 
   return actions;
 }
 
-/** 할 일이 없으면 빈 배열, 있으면 pass를 포함한 선택지 */
+/** することがなければ空配列、あればpassを含む選択肢 */
 export function responseActions(state: RoundState, player: PlayerIndex): ResponseAction[] {
   if (state.phase.type !== "response" || state.phase.from === player) return [];
   const { from, tile, kind } = state.phase;

@@ -12,7 +12,7 @@ type Point = {
   stepCount: number;
   pending: PlayerIndex[];
   views: PlayerView[];
-  /** 각자가 지금 손에 든 패의 패산 위치 */
+  /** 各自が今手に持つ牌の牌山上の位置 */
   held: number[][];
 };
 
@@ -22,7 +22,7 @@ const viewsOf = (core: AnyCore, state: unknown) => PLAYERS.map((player) => norma
 function drawCounts(views: readonly PlayerView[]): { wall: number; rinshan: number } {
   const [view] = views;
   const claimed = views.find(({ respondingTo }) => respondingTo?.kind === "kakan")?.respondingTo?.seq;
-  // 창깡을 기다리는 가깡은 후로에 보이지만 아직 영상패를 뽑지 않았다.
+  // 槍槓待ちの加槓は副露に見えるが、まだ嶺上牌を引いていない。
   const rinshan = view!.players.flatMap(({ melds }) => melds).filter(({ tiles, seq }) => tiles.length === 4 && (seq === null || seq !== claimed)).length;
   return { wall: LIVE_END - DEAL_END - rinshan - view!.wallCount, rinshan };
 }
@@ -45,8 +45,8 @@ function dealtPositions(setup: RoundSetup): number[][] {
 }
 
 /**
- * 손에서 나간 패의 위치를 지운다. 같은 이름의 패가 여럿이면 어느 것이 나갔는지 알 수 없지만,
- * 남은 쪽을 바꾸고 지운 쪽을 그대로 두면 같은 패를 낼 수 있으므로 아무거나 골라도 된다.
+ * 手から出た牌の位置を消す。同じ名前の牌が複数あればどれが出たかは分からないが、
+ * 残す側を入れ替えて消した側をそのままにしても同じ牌が出せるので、どれを選んでもよい。
  */
 function dropMissing(held: readonly number[], wall: readonly TileFace[], view: PlayerView, isLatestFirst: boolean): number[] {
   const faces = [...view.hand.concealed, ...(view.drawn ? [view.drawn.tile] : [])];
@@ -76,7 +76,7 @@ function recordRound(core: AnyCore, setup: RoundSetup, random: Random, steps: St
       held = held.map((positions, player) => {
         const isDrawer = isNewDraw && player === drawer;
         const position = views[player]!.drawn?.from === "rinshan" ? LIVE_END + counts.rinshan - 1 : DEAL_END + counts.wall - 1;
-        // 새로 뽑은 패를 넣기 전에 앞선 버림을 반영해야 쯔모기리한 위치를 정확히 지운다.
+        // 新しく引いた牌を入れる前に先の打牌を反映しないと、ツモ切りした位置を正確に消せない。
         const before = dropMissing(positions, setup.wall, isDrawer ? { ...views[player]!, drawn: null } : views[player]!, isTsumogiri);
         return isDrawer ? [...before, position] : before;
       });
@@ -95,7 +95,7 @@ function permute(wall: readonly TileFace[], positions: readonly number[], random
 
 type ReplayOutcome = { type: "reached"; state: unknown } | { type: "diverged" } | { type: "leaked"; message: string };
 
-/** 상대의 숨은 손이 바뀐 국에서 같은 공개 행동을 재현한다. */
+/** 相手の伏せた手が変わった局で同じ公開行動を再現する。 */
 function replayPublicly(core: AnyCore, setup: RoundSetup, steps: readonly Step[], points: readonly Point[], viewer: PlayerIndex): ReplayOutcome {
   let { state } = core.createRound(setup);
   const passNewResponses = (expected: readonly PlayerIndex[]) => {
@@ -113,7 +113,7 @@ function replayPublicly(core: AnyCore, setup: RoundSetup, steps: readonly Step[]
       ({ state } = core.applyAction(state, player, action));
     } catch (error) {
       if (player !== viewer) return { type: "diverged" };
-      return { type: "leaked", message: `같은 공개 정보인데 ${player}의 행동이 거부됨: ${errorMessage(error)}` };
+      return { type: "leaked", message: `同じ公開情報なのに${player}の行動が拒否された: ${errorMessage(error)}` };
     }
   }
   passNewResponses(points[steps.length]!.pending);
@@ -124,23 +124,23 @@ function swapOpponents(core: AnyCore, setup: RoundSetup, steps: readonly Step[],
   const deciding = points.filter(({ pending }) => pending.length > 0);
   if (deciding.length === 0) return;
   const point = random.pick(deciding);
-  // 상대만 응답을 기다리는 지점은 상대의 손에 따라 국이 더 나아갈 수 있어, 자기 결정 지점에서만 비교한다.
+  // 相手だけが応答を待つ点は相手の手次第で局がさらに進みうるので、自分の決定点でのみ比べる。
   const viewer = random.pick(point.pending);
   const view = point.views[viewer]!;
   const opponents = PLAYERS.filter((player) => player !== viewer);
-  // 리치한 상대의 손을 바꾸면 거의 언제나 선언이 불법이 되어 시도가 버려진다.
+  // リーチした相手の手を変えると、ほぼ常に宣言が非合法になり試行が捨てられる。
   const swapped = opponents.filter((player) => random.next() < (view.players[player].riichi.status === "none" ? 0.8 : 0.1));
   const hidden = swapped.flatMap((player) => point.held[player]!);
   if (hidden.length === 0) return;
   const wall = permute(setup.wall, [...hidden, ...unseenPositions(point.views)], random);
   const prefix = steps.slice(0, point.stepCount);
   const outcome = replayPublicly(core, { ...setup, wall }, prefix, points, viewer);
-  if (outcome.type === "diverged") { recorder.cover("상대 손 교체: 버린 시도"); return; }
-  recorder.cover("상대 손 교체: 유효한 시도");
+  if (outcome.type === "diverged") { recorder.cover("相手の手の交換: 捨てた試行"); return; }
+  recorder.cover("相手の手の交換: 有効な試行");
   const reproduction = { seed, viewer, setup, changedWall: wall, steps: describeSteps(prefix) };
-  if (outcome.type === "leaked") { recorder.fail("상대 손이 행동 가능 여부에 영향", outcome.message, reproduction); return; }
+  if (outcome.type === "leaked") { recorder.fail("相手の手が行動可否に影響", outcome.message, reproduction); return; }
   const changed = normalizeView(core.viewFor(outcome.state, viewer));
-  if (!isSame(view, changed)) recorder.fail("상대 손이 시야에 드러남", describeDifference(view, changed), reproduction);
+  if (!isSame(view, changed)) recorder.fail("相手の手が視点に現れた", describeDifference(view, changed), reproduction);
 }
 
 function shuffleWall(core: AnyCore, setup: RoundSetup, steps: readonly Step[], points: readonly Point[], random: Random, recorder: Recorder, seed: number): void {
@@ -148,26 +148,26 @@ function shuffleWall(core: AnyCore, setup: RoundSetup, steps: readonly Step[], p
   const wall = permute(setup.wall, unseenPositions(point.views), random);
   const prefix = steps.slice(0, point.stepCount);
   const reproduction = { seed, setup, changedWall: wall, steps: describeSteps(prefix) };
-  recorder.cover("패산 섞기: 시도");
+  recorder.cover("牌山シャッフル: 試行");
   try {
     let { state } = core.createRound({ ...setup, wall });
     for (const { player, action } of prefix) ({ state } = core.applyAction(state, player, action));
     const views = viewsOf(core, state);
-    if (!isSame(point.views, views)) recorder.fail("패산이 시야에 드러남", describeDifference(point.views, views), reproduction);
+    if (!isSame(point.views, views)) recorder.fail("牌山が視点に現れた", describeDifference(point.views, views), reproduction);
   } catch (error) {
-    recorder.fail("패산이 행동 가능 여부에 영향", errorMessage(error), reproduction);
+    recorder.fail("牌山が行動可否に影響", errorMessage(error), reproduction);
   }
 }
 
 export const hiddenInfo: Check = {
   id: "hiddenInfo",
   contractItems: "6",
-  title: "숨은 정보가 시야에 없음",
+  title: "隠し情報が視点にない",
   total: { full: 2000, quick: 60 },
   shardSize: { full: 25, quick: 6 },
   minimumCoverage: {
-    "패산 섞기: 시도": { full: 1000, quick: 50 },
-    "상대 손 교체: 유효한 시도": { full: 1000, quick: 20 },
+    "牌山シャッフル: 試行": { full: 1000, quick: 50 },
+    "相手の手の交換: 有効な試行": { full: 1000, quick: 20 },
   },
   run([core], { seed, count }) {
     const recorder = new Recorder();

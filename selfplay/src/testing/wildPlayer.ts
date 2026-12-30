@@ -2,7 +2,7 @@ import { core } from "../../../bakeoff/claude/index.ts";
 import { createRandom, pick } from "../../../bakeoff/claude/testing/random.ts";
 import type { Player } from "../players.ts";
 
-/** simpleCpu는 깡과 구종구패를 하지 않아, 그런 국면을 만들려고 타패 아닌 행동을 자주 고른다 */
+/** simpleCpuはカンと九種九牌をしないので、そうした局面を作るため打牌以外の行動をよく選ぶ */
 export function wildPlayer(seed: number): Player {
   const random = createRandom(seed);
   return (view) => {

@@ -7,12 +7,12 @@ import { buildWall, DEFAULT_SETUP } from "./tiles.ts";
 export class ExpectationError extends Error {}
 
 export function expectEqual(actual: unknown, expected: unknown, label: string): void {
-  if (!isSame(actual, expected)) throw new ExpectationError(`${label}: ${canonical(actual)} (기대: ${canonical(expected)})`);
+  if (!isSame(actual, expected)) throw new ExpectationError(`${label}: ${canonical(actual)} (期待: ${canonical(expected)})`);
 }
 
 type DiscardOptions = { riichi?: boolean; tsumogiri?: boolean };
 
-/** 배패와 쯔모를 정해 둔 국을 한 수씩 진행한다. 지시하지 않은 응답은 모두 넘긴다. */
+/** 配牌とツモを決めた局を一手ずつ進める。指示のない応答はすべて見送る。 */
 export class Scene {
   readonly core: AnyCore;
   #state: unknown;
@@ -36,7 +36,7 @@ export class Scene {
   }
   result(): RoundResult {
     const result = this.core.resultOf(this.#state);
-    if (!result) throw new ExpectationError("국이 끝나지 않음");
+    if (!result) throw new ExpectationError("局が終わらない");
     return result;
   }
   isFinished(): boolean {
@@ -48,7 +48,7 @@ export class Scene {
 
   act(player: PlayerIndex, action: Action): this {
     if (!this.legal(player).some((legal) => isSame(legal, action))) {
-      throw new ExpectationError(`${player}의 ${canonical(action)}가 목록에 없음: ${canonical(this.legal(player))}`);
+      throw new ExpectationError(`${player}の${canonical(action)}が一覧にない: ${canonical(this.legal(player))}`);
     }
     this.#state = this.core.applyAction(this.#state, player, action).state;
     return this;
@@ -64,19 +64,19 @@ export class Scene {
     this.passAll();
     return this.act(player, { type: "discard", tile, tsumogiri, riichi });
   }
-  /** 차례마다 뽑은 패를 그대로 버리며 turns번 진행한다. */
+  /** 手番ごとに引いた牌をそのまま切りながらturns回進める。 */
   idle(turns = 1): this {
     for (let turn = 0; turn < turns; turn++) {
       this.passAll();
       if (this.isFinished()) return this;
       const [player] = this.deciders();
       const drawn = this.view(player!).drawn;
-      if (!drawn) throw new ExpectationError(`${player}에게 뽑은 패가 없음`);
+      if (!drawn) throw new ExpectationError(`${player}に引いた牌がない`);
       this.discard(player!, drawn.tile, { tsumogiri: true });
     }
     return this;
   }
-  /** 마지막 버림에 대한 응답까지 넘긴다. */
+  /** 最後の打牌への応答まで済ませる。 */
   idleToEnd(): this {
     while (!this.isFinished()) this.idle();
     return this;

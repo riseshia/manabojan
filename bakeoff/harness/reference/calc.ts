@@ -1,6 +1,6 @@
 import type { FuItem, Hand, Limit, Meld, NoWin, ShantenResult, TileFace, TileKind, UkeireResult, WaitValue, WinContext, WinValue, YakuId } from "./bakeoff/contract/types.ts";
 import { countKinds, faceOf, isRed, kindOf } from "./bakeoff/harness/tiles.ts";
-export const M = new Set<string>(); // 변이 이름
+export const M = new Set<string>(); // 変異の名前
 const yao = (k: number) => k >= 27 || k % 9 === 0 || k % 9 === 8;
 function rec(c: number[], i: number, m: number, t: number, p: number): number {
   while (i < 34 && !c[i]) i++;

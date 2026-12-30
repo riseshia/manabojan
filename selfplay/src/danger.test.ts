@@ -15,15 +15,15 @@ async function wildMatch(seed: number): Promise<MatchRecord> {
   return playMatch(seed, [player, player, player, player], ["a", "b", "c", "d"]);
 }
 
-test("실제로 버린 패의 정답은 코어의 론과 기보의 론, 점수에 맞는다", async (t) => {
+test("実際に切った牌の正解はコアのロン、牌譜のロン、点数と一致する", async (t) => {
   const counts: Counts = {};
   for (let seed = 1; seed <= 60; seed++) for (const round of (await wildMatch(seed)).rounds) checkDanger(round, counts);
   t.diagnostic(JSON.stringify(counts));
   assert.equal(counts.matchedRons, counts.recordedRons);
-  for (const kind of ["matchedRons", "blockedByFuriten", "blockedByNoYaku"]) assert.ok((counts[kind] ?? 0) > 0, `${kind}이 한 번도 나오지 않았다`);
+  for (const kind of ["matchedRons", "blockedByFuriten", "blockedByNoYaku"]) assert.ok((counts[kind] ?? 0) > 0, `${kind}が一度も出なかった`);
 });
 
-test("버리지 않은 패도, 그 패를 버리면 코어가 론을 허락하는지와 같다", async () => {
+test("切らなかった牌も、切った場合にコアがロンを許すかと一致する", async () => {
   let [ronnable, afterKan] = [0, 0];
   for (let seed = 1; seed <= 20; seed++) {
     for (const round of (await wildMatch(seed)).rounds) {
@@ -48,7 +48,7 @@ test("버리지 않은 패도, 그 패를 버리면 코어가 론을 허락하�
   assert.ok(ronnable > 0 && afterKan > 0);
 });
 
-test("표본과 id로 이어지고, 버린 결정마다 한 줄이다", async () => {
+test("サンプルとidで結び付き、打牌の決定ごとに一行", async () => {
   const match = await wildMatch(3);
   const discards = [...samplesOf(match)].filter(({ label }) => label.action.type === "discard");
   const rows = [...dangerRowsOf(match)];
@@ -59,7 +59,7 @@ test("표본과 id로 이어지고, 버린 결정마다 한 줄이다", async ()
   });
 });
 
-test("빨간 5와 보통 5는 론할 수 있는지가 언제나 같고 점수만 다르다", async () => {
+test("赤5と通常の5はロン可否が常に同じで、点数だけ違う", async () => {
   let different = 0;
   for (let seed = 1; seed <= 30; seed++) {
     for (const { opponents } of dangerRowsOf(await wildMatch(seed))) {

@@ -5,9 +5,9 @@ import { Table } from "./testing/table.ts";
 import { planWall, setup } from "./testing/tiles.ts";
 
 const RON: Action = { type: "ron" };
-// 요구패 13종이 한 장씩 있는 손
+// 么九牌13種が一枚ずつある手
 const YAOCHU = "19m19p19s1234567z";
-// 3만 간짱 대기, 탕야오뿐이라 다마 론은 40부 1판 1300점
+// 3萬嵌張待ち、タンヤオのみなのでダマのロンは40符1翻1300点
 const WAIT_3M_A = "24m345p678p567s22s";
 const WAIT_3M_B = "24m456p345s678m55m";
 const WAIT_3M_C = "24m234p567p345s88s";
@@ -16,28 +16,28 @@ const kinds = (actions: Action[]) => actions.map(({ type }) => type).sort();
 const discardable = (table: Table, player: PlayerIndex) =>
   table.legal(player, "discard").map((action) => (action.type === "discard" ? action.tile : ""));
 
-describe("응답", () => {
+describe("応答", () => {
   const discard3m = (responses: Partial<Record<PlayerIndex, Action>>) =>
     new Table({ hands: ["3m19p19s1234567z1p", "12m999m147p147s55z", "33m1258p258s3456z", WAIT_3M_C], draws: { 1: "9p" } })
       .discard(0, "3m", responses);
   const chi: Action = { type: "chi", use: ["1m", "2m"] };
   const pon: Action = { type: "pon", use: ["3m", "3m"] };
 
-  it("론이 퐁과 치보다 앞선다", () => {
+  it("ロンはポンとチーより優先", () => {
     const { result } = discard3m({ 1: chi, 2: pon, 3: RON });
     expect(result?.outcome).toMatchObject({ type: "win", wins: [{ winner: 3, from: 0, tile: "3m" }] });
     expect(result?.deltas).toEqual([-1300, 0, 0, 1300]);
     expect([result?.dealerContinues, result?.nextHonba]).toEqual([false, 0]);
   });
 
-  it("퐁이 치보다 앞서고, 모두 패스해야 치가 된다", () => {
+  it("ポンはチーより優先し、全員パスでチーが成立", () => {
     expect(discard3m({ 1: chi, 2: pon }).turn()).toBe(2);
     expect(discard3m({ 1: chi }).view(1).players[1].melds).toEqual([
       { type: "chi", tiles: ["1m", "2m", "3m"], calledTile: "3m", from: 0, seq: null },
     ]);
   });
 
-  it("더블론의 본장과 공탁은 방총자의 다음 차례부터 가까운 사람이 받는다", () => {
+  it("ダブロンの本場と供託は放銃者の次の番に近い人が受け取る", () => {
     const table = new Table(
       { hands: ["3m19p19s1234567z1p", WAIT_3M_A, undefined, WAIT_3M_C], draws: { 1: "9p" } },
       { honba: 2, deposits: 1, scores: [24000, 25000, 25000, 25000] },
@@ -54,7 +54,7 @@ describe("응답", () => {
     });
   });
 
-  it("선언패로 삼가화면 유국이고 리치봉을 내지 않는다", () => {
+  it("宣言牌で三家和なら流局でリーチ棒は出さない", () => {
     const table = new Table(
       { hands: ["3m123789p111789s", WAIT_3M_A, WAIT_3M_B, WAIT_3M_C], draws: { 1: "1z" }, dora: "9m", ura: "9m" },
     ).riichi(0, "3m", { 1: RON, 2: RON, 3: RON });
@@ -64,12 +64,12 @@ describe("응답", () => {
     });
   });
 
-  it("선언패로 방총하면 공탁이 없다", () => {
+  it("宣言牌で放銃すると供託はない", () => {
     const table = new Table({ hands: ["3m123789p111789s", WAIT_3M_A], draws: { 1: "1z" } }).riichi(0, "3m", { 1: RON });
     expect(table.result).toMatchObject({ deltas: [-1300, 1300, 0, 0], deposits: 0 });
   });
 
-  it("창깡은 일발과 복합하고, 응답은 론과 패스뿐이다", () => {
+  it("槍槓は一発と複合し、応答はロンとパスのみ", () => {
     const table = new Table({
       hands: ["33m19p19s1234567z", WAIT_3M_A],
       draws: { 1: "9p", 2: "9m", 3: "9m", 4: "3m", 5: "9m", 6: "8m", 7: "8m", 8: "3m" },
@@ -89,7 +89,7 @@ describe("응답", () => {
     expect(table.result?.deltas).toEqual([-8000, 8000, 0, 0]);
   });
 
-  it("안깡에는 국사무쌍도 론할 수 없다", () => {
+  it("暗槓には国士無双でもロンできない", () => {
     const table = new Table({ hands: ["111m258p369s1123z", "9m19p19s12345677z"], draws: { 1: "1m" } })
       .act(0, { type: "ankan", kind: 0 });
     expect(table.turn()).toBe(0);
@@ -97,11 +97,11 @@ describe("응답", () => {
   });
 });
 
-describe("후리텐", () => {
-  // 3만-6만 대기, 탕야오
+describe("フリテン", () => {
+  // 3萬-6萬待ち、タンヤオ
   const RYANMEN = "45m345p678p567s22s";
 
-  it("대기 하나를 버렸으면 울려 나갔어도 다른 대기까지 론할 수 없다", () => {
+  it("待ちの一つを捨てていれば、鳴かれていても他の待ちもロンできない", () => {
     const table = new Table({
       hands: [undefined, RYANMEN, undefined, "66m19p19s1234567z"],
       draws: { 1: "9m", 2: "6m", 3: "3m" },
@@ -114,7 +114,7 @@ describe("후리텐", () => {
     expect(table.legal(1, "ron")).toEqual([]);
   });
 
-  it("동순 후리텐은 다음 내 쯔모 뒤의 타패로 풀린다", () => {
+  it("同巡フリテンは次の自分のツモ後の打牌で解ける", () => {
     const table = new Table({
       hands: [YAOCHU, WAIT_3M_A],
       draws: { 1: "9m", 2: "9m", 3: "9p", 4: "3m", 5: "3m", 6: "9p", 7: "3m" },
@@ -130,14 +130,14 @@ describe("후리텐", () => {
     expect(table.legal(1, "ron")).toEqual([RON]);
   });
 
-  it("역이 없어 못 나는 패가 지나가도 동순 후리텐이다", () => {
+  it("役がなく和了れない牌が通っても同巡フリテン", () => {
     const table = new Table({ hands: ["3m19p19s1234567z1p", "24m123p678p567s22s"], draws: { 1: "9p" } })
       .act(0, { type: "discard", tile: "3m", tsumogiri: false, riichi: false });
     expect(table.legal(1, "ron")).toEqual([]);
     expect(table.respond().view(1).furiten).toEqual({ discard: false, temporary: true, riichi: false });
   });
 
-  it("울고 나서의 타패로는 풀리지 않는다", () => {
+  it("鳴いた後の打牌では解けない", () => {
     const table = new Table({
       hands: [YAOCHU, "24m345678p22277s"],
       draws: { 1: "9m", 2: "9m", 3: "9p", 4: "3m", 5: "7s", 6: "3m" },
@@ -151,7 +151,7 @@ describe("후리텐", () => {
     expect(table.legal(1, "ron")).toEqual([]);
   });
 
-  it("리치 뒤에 놓치면 끝까지 론할 수 없지만 쯔모는 된다", () => {
+  it("リーチ後に見逃すと最後までロンできないがツモは可能", () => {
     const table = new Table({
       hands: [YAOCHU, WAIT_3M_A],
       draws: { 1: "9m", 2: "9m", 3: "3m", 4: "9p", 5: "9p", 6: "1s", 7: "3m", 8: "1s", 9: "9m", 10: "3m" },
@@ -168,8 +168,8 @@ describe("후리텐", () => {
   });
 });
 
-describe("리치", () => {
-  it("1000점 미만이면 할 수 없고, 1000점이면 할 수 있다", () => {
+describe("リーチ", () => {
+  it("1000点未満ならできず、1000点ならできる", () => {
     const canRiichi = (score: number) => {
       const table = new Table(
         { hands: [WAIT_3M_A], draws: { 1: "9m" } },
@@ -180,7 +180,7 @@ describe("리치", () => {
     expect([canRiichi(900), canRiichi(1000)]).toEqual([false, true]);
   });
 
-  it("쯔모할 패가 4장 이상 남아야 한다", () => {
+  it("ツモする牌が4枚以上残っている必要がある", () => {
     const table = new Table({ hands: [undefined, WAIT_3M_A] });
     const canRiichiAt = new Map<number, boolean>();
     while (!table.result) {
@@ -193,7 +193,7 @@ describe("리치", () => {
     expect([canRiichiAt.get(4), canRiichiAt.get(0)]).toEqual([true, false]);
   });
 
-  it("첫 타패는 더블리치이고, 울기가 있으면 일발이 사라진다", () => {
+  it("最初の打牌はダブルリーチで、鳴きがあれば一発は消える", () => {
     const table = new Table({
       hands: [WAIT_3M_A, undefined, "99p19m19s1234567z"], draws: { 1: "9m", 2: "9p" },
     }).riichi(0, "9m");
@@ -203,7 +203,7 @@ describe("리치", () => {
     expect(table.view(1).players[0].riichi).toEqual({ status: "accepted", double: true, ippatsu: false });
   });
 
-  it("앞사람이 울었으면 첫 타패라도 더블리치가 아니다", () => {
+  it("前の人が鳴いていれば最初の打牌でもダブルリーチではない", () => {
     const table = new Table({
       hands: ["9p147m258p369s123z", WAIT_3M_A, undefined, "99p19m19s1234567z"],
       draws: { 1: "4z", 2: "5z", 3: "9m" },
@@ -221,16 +221,16 @@ describe("리치", () => {
       draws: { 1: "7z", 2: "7z", 3: "6z", 4: "6z", 5: drawn },
     }).riichi(0, "7z").tsumogiri(3).legal(0, "ankan");
 
-  it("대기가 같으면 멘쯔 구성이 바뀌는 안깡도 할 수 있다", () => {
+  it("待ちが同じなら面子構成が変わる暗槓も可能", () => {
     expect(ankanAfterRiichi("222333444m123p9s", "3m")).toEqual([{ type: "ankan", kind: 2 }]);
   });
 
-  it("대기가 바뀌는 안깡과 보내기깡은 할 수 없다", () => {
+  it("待ちが変わる暗槓と送り槓はできない", () => {
     expect(ankanAfterRiichi("11123m456p78999s", "1m")).toEqual([]);
     expect(ankanAfterRiichi("111123m456p99s99p", "5z")).toEqual([]);
   });
 
-  it("리치 뒤에는 쯔모기리만 할 수 있다", () => {
+  it("リーチ後はツモ切りのみ", () => {
     const table = new Table({
       hands: [WAIT_3M_A], draws: { 1: "9m", 2: "9p", 3: "9p", 4: "9p", 5: "2p" },
     }).riichi(0, "9m").tsumogiri(3);
@@ -238,15 +238,15 @@ describe("리치", () => {
   });
 });
 
-describe("깡", () => {
-  it("안깡은 도라를 바로 연다", () => {
+describe("カン", () => {
+  it("暗槓はドラをすぐめくる", () => {
     const table = new Table({ hands: ["1111m258p369s123z"], dora: "1z9s8s", rinshan: "9m" })
       .act(0, { type: "ankan", kind: 0 });
     expect(table.view(1)).toMatchObject({ doraIndicators: ["1z", "9s"], wallCount: 68 });
     expect(table.view(0).drawn).toEqual({ tile: "9m", from: "rinshan" });
   });
 
-  it("명깡의 도라는 타패 직전에 열리고, 응답할 때는 보인다", () => {
+  it("明槓のドラは打牌直前にめくれ、応答時には見える", () => {
     const table = new Table({
       hands: ["1m369p369s123456z", "111m258p258s1234z"],
       draws: { 1: "9p" }, dora: "1z9s", rinshan: "3m",
@@ -256,7 +256,7 @@ describe("깡", () => {
     expect(table.view(0).doraIndicators).toEqual(["1z", "9s"]);
   });
 
-  it("명깡에 이어 안깡하면 영상패 직전에 둘 다 열린다", () => {
+  it("明槓に続けて暗槓すると嶺上牌の直前に両方めくれる", () => {
     const table = new Table({
       hands: ["1m369p369s123456z", "111m999m258p2589s"],
       draws: { 1: "9p" }, dora: "1z9s8s", rinshan: "9m",
@@ -265,7 +265,7 @@ describe("깡", () => {
     expect(table.view(0).doraIndicators).toEqual(["1z", "9s", "8s"]);
   });
 
-  it("두 명이 네 번 깡하면 다음 타패가 통과한 뒤 유국이고, 다섯 번째 깡은 없다", () => {
+  it("二人で四回カンすると次の打牌が通った後に流局し、五回目のカンはない", () => {
     const table = new Table({
       hands: ["1111m2222m35s124z", "3333m4444m58s124z"],
       draws: { 1: "9p", 2: "9p" }, rinshan: "9s9s6z6z",
@@ -281,7 +281,7 @@ describe("깡", () => {
     });
   });
 
-  it("한 명이 네 번 깡하면 계속하고, 사깡쯔로 화료할 수 있다", () => {
+  it("一人で四回カンすると続行し、四槓子で和了できる", () => {
     const table = new Table({
       hands: ["1111m2222m3333m4s"], draws: { 1: "5p" }, rinshan: "4s4s4s5p",
     });
@@ -294,7 +294,7 @@ describe("깡", () => {
     expect(table.result?.deltas).toEqual([96000, -32000, -32000, -32000]);
   });
 
-  it("쯔모할 패가 없으면 깡할 수 없고, 마지막 버림패에는 론만 할 수 있다", () => {
+  it("ツモする牌がなければカンできず、最後の捨て牌にはロンのみ", () => {
     const table = new Table({
       hands: ["1111m258p369s124z", undefined, "2233m258p69s456z", WAIT_3M_C],
       draws: { 70: "3m" },
@@ -313,20 +313,20 @@ describe("깡", () => {
   });
 });
 
-describe("울기", () => {
-  it("치한 패와 스지는 바로 버릴 수 없다", () => {
+describe("鳴き", () => {
+  it("チーした牌とスジはすぐ切れない", () => {
     const table = new Table({ hands: ["3m19p19s1234567z1p", "34456m258p2589s1z"], draws: { 1: "9p" } })
       .discard(0, "3m", { 1: { type: "chi", use: ["4m", "5m"] } });
     expect(discardable(table, 1)).toEqual(["4m", "2p", "5p", "8p", "2s", "5s", "8s", "9s", "1z"]);
   });
 
-  it("퐁한 패의 네 번째 장은 바로 버릴 수 없다", () => {
+  it("ポンした牌の4枚目はすぐ切れない", () => {
     const table = new Table({ hands: ["3m19p19s1234567z1p", "333m258p2589s125z"], draws: { 1: "9p" } })
       .discard(0, "3m", { 1: { type: "pon", use: ["3m", "3m"] } });
     expect(discardable(table, 1)).not.toContain("3m");
   });
 
-  it("적5를 쓰는 울기와 안 쓰는 울기를 모두 낸다", () => {
+  it("赤5を使う鳴きと使わない鳴きの両方を出す", () => {
     const table = new Table({ hands: ["5p19m19s12345677z", "05p46p2589s2589m1z"], draws: { 1: "9p" } })
       .act(0, { type: "discard", tile: "5p", tsumogiri: false, riichi: false });
     expect(table.legal(1, "pon")).toEqual([{ type: "pon", use: ["0p", "5p"] }]);
@@ -339,13 +339,13 @@ describe("울기", () => {
   });
 });
 
-describe("유국", () => {
+describe("流局", () => {
   const playOut = (table: Table) => {
     while (!table.result) table.tsumogiri();
     return table.result;
   };
 
-  it("텐파이한 한 명이 1000점씩 받고, 역이 없어도 텐파이다", () => {
+  it("テンパイした一人が1000点ずつ受け取り、役がなくてもテンパイ", () => {
     const result = playOut(new Table(
       { hands: [undefined, "24m123p678p567s99s"] }, { honba: 1, deposits: 1, scores: [24000, 25000, 25000, 25000] },
     ));
@@ -356,20 +356,20 @@ describe("유국", () => {
     });
   });
 
-  it("두 명, 세 명이면 1500점씩, 1000점씩 받는다", () => {
+  it("二人なら1500点ずつ、三人なら1000点ずつ受け取る", () => {
     const pair = playOut(new Table({ hands: [WAIT_3M_A, WAIT_3M_C] }));
     expect([pair.deltas, pair.dealerContinues]).toEqual([[1500, 1500, -1500, -1500], true]);
     const three = playOut(new Table({ hands: [WAIT_3M_A, WAIT_3M_C, WAIT_3M_B] }));
     expect(three.deltas).toEqual([1000, 1000, 1000, -3000]);
   });
 
-  it("기다리는 패 4장을 손에 다 쓰면 노텐이다", () => {
+  it("待ち牌4枚を手で使い切るとノーテン", () => {
     const result = playOut(new Table({ hands: ["234567p789s1111z"] }));
     expect(result.outcome).toMatchObject({ tenpai: [false, false, false, false] });
     expect(result.deltas).toEqual([0, 0, 0, 0]);
   });
 
-  it("유국만관은 텐파이 정산을 대신하고 본장을 붙이지 않는다", () => {
+  it("流し満貫はテンパイ精算に代わり、本場は付かない", () => {
     const yaochu = ["1m", "9m", "1p", "9p", "1s", "9s"];
     const draws = Object.fromEntries(Array.from({ length: 18 }, (_, i) => [1 + i * 4, yaochu[i % 6]!]));
     const result = playOut(new Table(
@@ -380,7 +380,7 @@ describe("유국", () => {
     expect([result.deltas, result.nextHonba]).toEqual([[12000, -4000, -4000, -4000], 4]);
   });
 
-  it("구종구패는 아무도 울지 않은 첫 쯔모에서만 할 수 있다", () => {
+  it("九種九牌は誰も鳴いていない第一ツモでのみ可能", () => {
     const hands = ["19m19p19s123z2345m", "19m19p19s123z2345p"];
     const table = new Table({ hands, draws: { 1: "6m", 2: "6m", 5: "6s" } });
     expect(table.legal(0, "kyuushu")).toHaveLength(1);
@@ -392,12 +392,12 @@ describe("유국", () => {
     expect(declared.result).toMatchObject({ outcome: { reason: "kyuushu" }, dealerContinues: true, nextHonba: 1 });
   });
 
-  it("첫 바퀴에 같은 바람을 버리면 사풍연타다", () => {
+  it("第一巡に同じ風牌を捨てると四風連打", () => {
     const table = new Table({ draws: { 1: "1z", 2: "1z", 3: "1z", 4: "1z" } }).tsumogiri(4);
     expect(table.result?.outcome).toEqual({ type: "abort", reason: "suufonrenda" });
   });
 
-  it("네 번째 리치가 통과하면 유국이고 리치봉은 모두 남는다", () => {
+  it("四人目のリーチが通れば流局し、リーチ棒はすべて残る", () => {
     const table = new Table({
       hands: ["123456789m123p1z", "123456789m456p2z", "123456789s123p3z", "123456789s456p4z"],
       draws: { 1: "5z", 2: "6z", 3: "7z", 4: "5z" }, dora: "8p", ura: "8p",
@@ -411,8 +411,8 @@ describe("유국", () => {
   });
 });
 
-describe("책임지불", () => {
-  // 1번이 백을 0번에게, 발을 2번에게, 중을 3번에게서 퐁해 3번이 책임을 진다.
+describe("包", () => {
+  // 1番が白を0番から、發を2番から、中を3番からポンして3番が包になる。
   const daisangen = () => {
     const pon = (tile: string): Action => ({ type: "pon", use: [tile, tile] });
     return new Table(
@@ -432,20 +432,20 @@ describe("책임지불", () => {
       .tsumogiri(2);
   };
 
-  it("론은 방총자와 절반씩 내고 본장은 책임자가 낸다", () => {
+  it("ロンは放銃者と折半し、本場は包が払う", () => {
     const { result } = daisangen().discard(0, "5s", { 1: RON });
     expect(result?.outcome).toMatchObject({ wins: [{ pao: 3, value: { yaku: [{ id: "daisangen" }] } }] });
     expect(result?.deltas).toEqual([-16000, 32300, 0, -16300]);
   });
 
-  it("쯔모는 책임자가 전액 낸다", () => {
+  it("ツモは包が全額払う", () => {
     const { result } = daisangen().discard(0, "5s").act(1, { type: "tsumo" });
     expect(result?.deltas).toEqual([0, 32300, 0, -32300]);
   });
 });
 
-describe("시야와 입력", () => {
-  it("decisionId는 내가 받은 결정만 센다", () => {
+describe("視点と入力", () => {
+  it("decisionIdは自分が受けた決定だけ数える", () => {
     const table = new Table({ hands: [YAOCHU], draws: { 1: "9m", 2: "9p", 3: "9p", 4: "9p" } });
     expect([table.view(0).decisionId, table.view(1).decisionId]).toEqual([0, null]);
     expect(table.view(0).opponentStyles).toEqual([null, "hidden", "hidden", "hidden"]);
@@ -453,7 +453,7 @@ describe("시야와 입력", () => {
     expect(table.view(1).decisionId).toBe(0);
   });
 
-  it("패 구성이나 점수의 합이 틀리면 예외를 던진다", () => {
+  it("牌構成や点数の合計が誤りなら例外を投げる", () => {
     const wall = planWall({});
     expect(() => core.createRound(setup(wall.slice(1)))).toThrow();
     expect(() => core.createRound(setup(["1m", ...wall.slice(1, 135), "1m"]))).toThrow();

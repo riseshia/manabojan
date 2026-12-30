@@ -22,37 +22,37 @@ function assertSame(actual: unknown, expected: unknown, message: string): void {
   if (!isDeepStrictEqual(actual, expected)) throw new Error(message);
 }
 
-/** mjai로 내보냈다가 읽어도 모든 결정의 네 시야, 고른 행동, 결과, 학습 표본이 같은가 */
+/** mjaiに書き出して読み直しても、全決定の四視点、選んだ行動、結果、学習サンプルが同じか */
 export function checkRoundTrip(match: MatchRecord, counts: Counts): void {
   const exported = matchToMjai(match);
   const imported = matchFromMjai(JSON.parse(JSON.stringify(exported)) as MjaiEvent[], match.id);
-  assertSame(matchToMjai(imported), exported, `${match.id}: 다시 내보낸 mjai가 다르다`);
-  assertSame(imported.standings, match.standings, `${match.id}: 최종 순위가 다르다`);
+  assertSame(matchToMjai(imported), exported, `${match.id}: 再出力したmjaiが違う`);
+  assertSame(imported.standings, match.standings, `${match.id}: 最終順位が違う`);
   for (const [index, round] of match.rounds.entries()) {
     const name = `${match.id}:${index}`;
     const other = imported.rounds[index]!;
     const unobserved = new Set(other.unobserved);
     const decisions = [...decisionsOf(round)];
     const others = [...decisionsOf(other)];
-    assertSame(others.length, decisions.length, `${name}: 결정 수가 다르다`);
+    assertSame(others.length, decisions.length, `${name}: 決定数が違う`);
     for (const [i, { state, player, action, eventIndex }] of decisions.entries()) {
       const twin = others[i]!;
-      assertSame(PLAYERS.map((p) => core.viewFor(twin.state, p)), PLAYERS.map((p) => core.viewFor(state, p)), `${name}: ${i}번째 결정의 시야가 다르다`);
-      if (!unobserved.has(eventIndex)) assertSame([twin.player, twin.action], [player, action], `${name}: ${i}번째 행동이 다르다`);
+      assertSame(PLAYERS.map((p) => core.viewFor(twin.state, p)), PLAYERS.map((p) => core.viewFor(state, p)), `${name}: ${i}番目の決定の視点が違う`);
+      if (!unobserved.has(eventIndex)) assertSame([twin.player, twin.action], [player, action], `${name}: ${i}番目の行動が違う`);
       add(counts, action.type);
       add(counts, "decisions");
     }
-    assertSame(resultOf(other), resultOf(round), `${name}: 결과가 다르다`);
+    assertSame(resultOf(other), resultOf(round), `${name}: 結果が違う`);
     const { outcome } = resultOf(round);
     add(counts, outcome.type === "abort" ? outcome.reason : outcome.type === "win" ? `${outcome.wins.length}win` : "exhaustive");
     add(counts, "unobserved", unobserved.size);
     add(counts, "rounds");
   }
   const originals = new Map([...samplesOf(match)].map((sample) => [sample.id, sample]));
-  for (const sample of samplesOf(imported)) assertSame(sample, originals.get(sample.id), `${sample.id}: 표본이 다르다`);
+  for (const sample of samplesOf(imported)) assertSame(sample, originals.get(sample.id), `${sample.id}: サンプルが違う`);
 }
 
-/** 한 사람이 볼 수 없는 것을 모두 다른 값으로 바꾼 상태. 합법 행동도 바뀐 상태에서 다시 구한다 */
+/** 一人が見られないものをすべて別の値に変えた状態。合法行動も変えた状態から求め直す */
 export function shuffleHidden(state: RoundState, viewer: PlayerIndex, random: Random): RoundState {
   const { setup, drawCount, kanCount, doraCount, players, phase } = state;
   const opponents = PLAYERS.filter((player) => player !== viewer);
@@ -64,7 +64,7 @@ export function shuffleHidden(state: RoundState, viewer: PlayerIndex, random: Ra
     ...opponents.flatMap((player) => [...players[player].concealed, ...(players[player].drawn ? [players[player].drawn.tile] : [])]),
   ]);
   const wall: TileFace[] = [...setup.wall];
-  // 이미 뽑힌 자리는 누가 언제 뽑았는지를 담고 있어 함께 섞는다.
+  // すでに引かれた位置は誰がいつ引いたかを持つので一緒に混ぜる。
   shuffle(random, wall.slice(0, liveNext)).forEach((tile, i) => { wall[i] = tile; });
   for (const i of hiddenWall) wall[i] = pool.pop()!;
   const shuffled: RoundState = {
@@ -93,7 +93,7 @@ export function checkHiddenInfo(match: MatchRecord, counts: Counts): void {
     for (const { state, player } of decisionsOf(round)) {
       const shuffled = shuffleHidden(state, player, random);
       assertSame(
-        inputOf(core.viewFor(shuffled, player)), inputOf(core.viewFor(state, player)), `${match.id}:${index}: 숨은 정보가 입력을 바꾼다`,
+        inputOf(core.viewFor(shuffled, player)), inputOf(core.viewFor(state, player)), `${match.id}:${index}: 隠し情報が入力を変える`,
       );
       add(counts, "hiddenSwaps");
     }

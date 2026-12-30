@@ -8,12 +8,12 @@ import type { CheckId, Failure, Shard } from "./check.ts";
 import { CHECKS } from "./checks/index.ts";
 import type { WorkerInput, WorkerOutput } from "./worker.ts";
 
-const USAGE = `node harness/run.ts <claude|codex|구현 파일 경로>... [--quick] [--check 이름,...] [--seed N --count N]
-  대상 하나: 계약 7장의 1~9. 대상 둘: 각각 1~9와, 둘을 비교하는 10.
-  검사: ${Object.values(CHECKS).map(({ id, contractItems }) => `${id}(${contractItems})`).join(" ")}
-  --seed/--count: 그 구간만 돌려 실패를 다시 본다. --check와 함께 쓴다.`;
+const USAGE = `node harness/run.ts <claude|codex|実装ファイルのパス>... [--quick] [--check 名前,...] [--seed N --count N]
+    対象一つ: 契約7章の1〜9。対象二つ: それぞれ1〜9と、二つを比較する10。
+    検査: ${Object.values(CHECKS).map(({ id, contractItems }) => `${id}(${contractItems})`).join(" ")}
+    --seed/--count: その区間だけ実行して失敗を再確認する。--checkと併用する。`;
 const OUTPUT_DIRECTORY = resolve(import.meta.dirname, "output");
-/** 조각 하나가 이보다 오래 걸리면 무한 반복으로 본다. */
+/** シャード一つがこれより長くかかれば無限ループとみなす。 */
 const SHARD_TIMEOUT_MS = 300_000;
 
 type Job = { input: WorkerInput; name: string };
@@ -36,7 +36,7 @@ function targetPath(target: string): string {
 }
 for (const target of positionals) {
   if (existsSync(targetPath(target))) continue;
-  console.error(`구현이 없음: ${targetPath(target)}`);
+  console.error(`実装がない: ${targetPath(target)}`);
   process.exit(2);
 }
 const targetUrls = Object.fromEntries(positionals.map((target) => [target, pathToFileURL(targetPath(target)).href]));
@@ -59,7 +59,7 @@ const jobs: Job[] = (requested as CheckId[]).flatMap((checkId) => {
     shardsOf(checkId).map((shard) => ({ input: { checkId, targets, shard }, name: `${targets.join(" ↔ ")} / ${checkId}` })));
 });
 if (jobs.length === 0) {
-  console.error("돌릴 검사가 없음. pairwise는 대상이 둘이어야 함");
+  console.error("実行する検査がない。pairwiseは対象が二つ必要");
   process.exit(2);
 }
 
@@ -70,7 +70,7 @@ function record({ name, input }: Job, output: WorkerOutput): void {
   const summary = summaries.get(name)!;
   if (!output.ok) {
     summary.failureCount++;
-    summary.failures.push({ kind: "조각 실행 실패", message: output.message, reproduction: input.shard });
+    summary.failures.push({ kind: "シャード実行失敗", message: output.message, reproduction: input.shard });
     return;
   }
   const { report, milliseconds } = output;
@@ -78,7 +78,7 @@ function record({ name, input }: Job, output: WorkerOutput): void {
   summary.milliseconds += milliseconds;
   summary.failures.push(...report.failures);
   for (const [key, amount] of Object.entries(report.coverage)) {
-    if (key === "실패") summary.failureCount += amount;
+    if (key === "失敗") summary.failureCount += amount;
     else summary.coverage[key] = (summary.coverage[key] ?? 0) + amount;
   }
 }
@@ -90,9 +90,9 @@ function runShard(worker: Worker, input: WorkerInput): Promise<WorkerOutput> {
       worker.off("message", finish).off("error", onError).off("exit", onExit);
       settle(output);
     };
-    const timer = setTimeout(() => finish({ ok: false, message: `${SHARD_TIMEOUT_MS / 1000}초 안에 끝나지 않음` }), SHARD_TIMEOUT_MS);
+    const timer = setTimeout(() => finish({ ok: false, message: `${SHARD_TIMEOUT_MS / 1000}秒以内に終わらない` }), SHARD_TIMEOUT_MS);
     const onError = (error: unknown) => finish({ ok: false, message: String(error) });
-    const onExit = (code: number) => finish({ ok: false, message: `작업자가 종료됨 (${code})` });
+    const onExit = (code: number) => finish({ ok: false, message: `ワーカーが終了した (${code})` });
     worker.on("message", finish).on("error", onError).on("exit", onExit);
     worker.postMessage(input);
   });
@@ -124,14 +124,14 @@ for (const [name, summary] of summaries) {
   const missing = isPartial ? [] : Object.entries(minimumCoverage)
     .filter(([key, minimum]) => (summary.coverage[key] ?? 0) < minimum[mode])
     .map(([key, minimum]) => `${key} ${summary.coverage[key] ?? 0} < ${minimum[mode]}`);
-  const status = summary.failureCount > 0 ? "불합격" : missing.length > 0 ? "표본 부족" : "합격";
-  if (status !== "합격") hasFailed = true;
-  console.log(`[${status}] ${name} — ${contractItems}. ${title}: ${summary.checked}건, 실패 ${summary.failureCount}, 계산 ${(summary.milliseconds / 1000).toFixed(1)}초`);
-  if (missing.length > 0) console.log(`    표본 부족: ${missing.join(", ")}`);
+  const status = summary.failureCount > 0 ? "不合格" : missing.length > 0 ? "サンプル不足" : "合格";
+  if (status !== "合格") hasFailed = true;
+  console.log(`[${status}] ${name} — ${contractItems}. ${title}: ${summary.checked}件、失敗 ${summary.failureCount}、計算 ${(summary.milliseconds / 1000).toFixed(1)}秒`);
+  if (missing.length > 0) console.log(`    サンプル不足: ${missing.join(", ")}`);
   const firstOfKind = summary.failures.filter(({ kind }, index) => summary.failures.findIndex((other) => other.kind === kind) === index);
   for (const { kind, message } of firstOfKind) console.log(`    ${kind}\n      ${message.split("\n").slice(0, 3).join("\n      ")}`);
   mkdirSync(outputDirectory, { recursive: true });
   writeFileSync(resolve(outputDirectory, `${name.replace(/\W+/g, "_")}.json`), JSON.stringify(summary, null, 2));
 }
-console.log(`${((performance.now() - startedAt) / 1000).toFixed(1)}초. 대조 횟수와 실패의 시드·행동 목록: ${outputDirectory}`);
+console.log(`${((performance.now() - startedAt) / 1000).toFixed(1)}秒。照合回数と失敗のシード・行動一覧: ${outputDirectory}`);
 process.exitCode = hasFailed ? 1 : 0;

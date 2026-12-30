@@ -2,7 +2,7 @@ import type { Hand, ShantenResult, TileKind, UkeireResult } from "../contract/ty
 import { ownKindCounts } from "./shape.ts";
 import { KIND_COUNT, assertHandSize, countKinds, isYaochu } from "./tiles.ts";
 
-/** [머리 수 × 5 + 멘쯔 수] = 그때 만들 수 있는 멘쯔 후보의 최대 개수. 불가능하면 -1 */
+/** [雀頭の数 × 5 + 面子の数] = そのとき作れる面子候補の最大数。不可能なら-1 */
 type BlockTable = number[];
 
 const SETS_LIMIT = 4;
@@ -18,7 +18,7 @@ function suitTable(counts: number[], start: TileKind): BlockTable {
   const isNumberSuit = start < 27;
   const end = isNumberSuit ? start + 9 : KIND_COUNT;
 
-  // 같은 묶음 집합을 순서만 바꿔 다시 세지 않도록, 한 종류 안에서는 option 번호가 줄지 않게 고른다.
+  // 同じ組の集合を順番だけ変えて数え直さないよう、一種類の中ではoption番号が減らないように選ぶ。
   function search(from: TileKind, minOption: number, pairs: number, sets: number, partials: number): void {
     let kind = from;
     let option = minOption;
@@ -143,7 +143,7 @@ export function ukeire(hand: Hand, visible: number[]): UkeireResult {
 
   const tiles: UkeireResult["tiles"] = [];
   SUIT_STARTS.forEach((start, suit) => {
-    // 한 장을 더해도 바뀌는 것은 한 색뿐이라 나머지 색은 한 번만 합친다.
+    // 一枚足して変わるのは一色だけなので、残りの色は一度だけ合わせる。
     const others = tables.filter((_, index) => index !== suit).reduce(mergeTables);
     for (let kind = start; kind < Math.min(start + 9, KIND_COUNT); kind++) {
       const count = 4 - own[kind]! - visible[kind]!;

@@ -24,14 +24,14 @@ export function context(change: Partial<WinContext> = {}): WinContext {
 }
 
 type WallPlan = {
-  hands?: (string | undefined)[]; // 친부터 자리순
-  draws?: Record<number, string>; // 1부터 센 쯔모 순서
+  hands?: (string | undefined)[]; // 親から席順
+  draws?: Record<number, string>; // 1から数えたツモ順
   rinshan?: string;
   dora?: string;
   ura?: string;
 };
 
-/** 지정하지 않은 손은 남는 패를 띄엄띄엄 모은 노텐 손으로, 나머지 자리는 정렬된 순서로 채운다 */
+/** 指定のない手は残り牌を飛び飛びに集めたノーテンの手、残りの位置は整列順で埋める */
 export function planWall({ hands = [], draws = {}, rinshan = "", dora = "3z", ura = "3z" }: WallPlan): TileFace[] {
   const wall: (TileFace | null)[] = new Array(136).fill(null);
   const put = (start: number, text = "") => parse(text).forEach((tile, i) => { wall[start + i] = tile; });

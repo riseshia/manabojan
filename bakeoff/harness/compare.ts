@@ -1,6 +1,6 @@
 import type { Action, PendingDecision } from "../contract/types.ts";
 
-/** 객체 키 순서에 좌우되지 않는 JSON */
+/** オブジェクトのキー順に左右されないJSON */
 export function canonical(value: unknown): string {
   return JSON.stringify(value, (_key, nested: unknown) => {
     if (typeof nested !== "object" || nested === null || Array.isArray(nested)) return nested;
@@ -22,7 +22,7 @@ export function isSame(a: unknown, b: unknown): boolean {
   return canonical(a) === canonical(b);
 }
 
-/** 처음으로 달라지는 위치. 사람이 원인을 찾을 때와 같은 원인의 실패를 묶을 때 쓴다. */
+/** 最初に食い違う位置。人が原因を探すときと、同じ原因の失敗をまとめるときに使う。 */
 export function firstDifference(a: unknown, b: unknown, path = "$"): { path: string; left: unknown; right: unknown } | null {
   if (isSame(a, b)) return null;
   const isContainer = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -35,7 +35,7 @@ export function firstDifference(a: unknown, b: unknown, path = "$"): { path: str
   return { path, left: a, right: b };
 }
 
-/** 배열의 길이가 다르면 그 배열에서 멈춘다. 원소를 짝지어 봐야 원인과 무관한 차이만 늘어난다. */
+/** 配列の長さが違えばその配列で止める。要素を対にしても原因と無関係な差が増えるだけ。 */
 export function allDifferences(a: unknown, b: unknown, path = "$"): { path: string; left: unknown; right: unknown }[] {
   if (isSame(a, b)) return [];
   if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return [{ path, left: a, right: b }];
@@ -47,14 +47,14 @@ export function allDifferences(a: unknown, b: unknown, path = "$"): { path: stri
 
 export function describeDifference(a: unknown, b: unknown): string {
   const difference = firstDifference(a, b);
-  if (!difference) return "차이 없음";
+  if (!difference) return "差なし";
   const show = (value: unknown) => (canonical(value)).slice(0, 300);
   return `${difference.path}: ${show(difference.left)} ≠ ${show(difference.right)}`;
 }
 
 export function deepFreeze<T>(value: T): T {
   if (typeof value !== "object" || value === null || Object.isFrozen(value)) return value;
-  // 원소가 있는 TypedArray는 freeze가 예외를 던진다. 변경 여부는 호출 전후 비교로 잡는다.
+  // 要素のあるTypedArrayはfreezeが例外を投げる。変更の有無は呼び出し前後の比較で捉える。
   if (ArrayBuffer.isView(value)) return value;
   Object.freeze(value);
   for (const nested of Object.values(value)) deepFreeze(nested);

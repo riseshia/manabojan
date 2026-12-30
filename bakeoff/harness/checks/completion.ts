@@ -12,12 +12,12 @@ function playCpuRound(core: AnyCore, setup: RoundSetup, steps: Step[], onState: 
   let { state } = core.createRound(setup);
   onState(state);
   while (!isFinished(core, state)) {
-    if (steps.length >= MAX_STEPS) throw new Error(`${MAX_STEPS}번의 행동 뒤에도 끝나지 않음`);
+    if (steps.length >= MAX_STEPS) throw new Error(`${MAX_STEPS}回の行動後も終わらない`);
     const decision = core.pendingDecisions(state)[0];
-    if (!decision) throw new Error("국이 끝나지 않았는데 결정이 없음");
+    if (!decision) throw new Error("局が終わっていないのに決定がない");
     const view = core.viewFor(state, decision.player);
     const action = core.simpleCpu(view);
-    if (!isSame(action, core.simpleCpu(view))) throw new Error("simpleCpu가 같은 시야에 다른 행동을 냄");
+    if (!isSame(action, core.simpleCpu(view))) throw new Error("simpleCpuが同じ視点に違う行動を返す");
     steps.push({ player: decision.player, action });
     ({ state } = core.applyAction(state, decision.player, action));
     onState(state);
@@ -29,16 +29,16 @@ function finalProblems(core: AnyCore, state: unknown, setup: RoundSetup): string
   const result = core.resultOf(state)!;
   const { scores, deltas, deposits, outcome } = result;
   const problems = resultProblems(result);
-  if (scores.reduce((sum, score) => sum + score, 0) + deposits * 1000 !== 100000) problems.push(`점수와 공탁의 합: ${scores} + ${deposits}`);
+  if (scores.reduce((sum, score) => sum + score, 0) + deposits * 1000 !== 100000) problems.push(`点数と供託の合計: ${scores} + ${deposits}`);
   if (scores.some((score, player) => score !== setup.scores[player]! + deltas[player]!)) problems.push("scores ≠ setup.scores + deltas");
-  if (core.pendingDecisions(state).length > 0) problems.push("끝난 국에 결정이 남음");
+  if (core.pendingDecisions(state).length > 0) problems.push("終了した局に決定が残る");
   const isNonDealerWin = outcome.type === "win" && outcome.wins.every(({ winner }) => winner !== setup.roundNumber - 1);
   if (result.nextHonba !== (isNonDealerWin ? 0 : setup.honba + 1)) problems.push(`nextHonba ${result.nextHonba}`);
   if (outcome.type === "win") {
-    if (result.dealerContinues === isNonDealerWin) problems.push(`화료 뒤 dealerContinues ${result.dealerContinues}`);
-    if (deposits !== 0) problems.push(`화료 뒤 공탁 ${deposits}`);
+    if (result.dealerContinues === isNonDealerWin) problems.push(`和了後の dealerContinues ${result.dealerContinues}`);
+    if (deposits !== 0) problems.push(`和了後の供託 ${deposits}`);
     const riichiSticks = PLAYERS.map((player) => outcome.wins.reduce((sum, { payments }) => sum + payments[player], 0) - deltas[player]);
-    if (riichiSticks.some((points) => points !== 0 && points !== 1000)) problems.push(`payments와 deltas의 차이가 리치봉이 아님: ${riichiSticks}`);
+    if (riichiSticks.some((points) => points !== 0 && points !== 1000)) problems.push(`paymentsとdeltasの差がリーチ棒でない: ${riichiSticks}`);
   }
   return problems;
 }
@@ -46,52 +46,52 @@ function finalProblems(core: AnyCore, state: unknown, setup: RoundSetup): string
 export const completion: Check = {
   id: "completion",
   contractItems: "1, 2",
-  title: "완주와 보존 (형식 검사 포함)",
+  title: "完走と保存 (形式検査を含む)",
   total: { full: 20000, quick: 200 },
   shardSize: { full: 200, quick: 20 },
   minimumCoverage: {
-    "화료": { full: 1000, quick: 10 },
-    "리치 화료": { full: 200, quick: 1 },
-    "황패유국": { full: 1000, quick: 10 },
-    "더블론": { full: 10, quick: 0 },
-    "깡": { full: 1000, quick: 5 },
-    "울기": { full: 5000, quick: 50 },
+    "和了": { full: 1000, quick: 10 },
+    "リーチ和了": { full: 200, quick: 1 },
+    "荒牌流局": { full: 1000, quick: 10 },
+    "ダブロン": { full: 10, quick: 0 },
+    "カン": { full: 1000, quick: 5 },
+    "鳴き": { full: 5000, quick: 50 },
   },
   run([core], { seed, count }) {
     const recorder = new Recorder();
     for (let index = seed; index < seed + count; index++) {
       const random = createRandom(index);
       const setup = randomSetup(random);
-      // 절반은 simpleCpu, 나머지는 균등 선택과 화료 우선 선택을 번갈아 쓴다.
+      // 半分はsimpleCpu、残りは一様選択と和了優先選択を交互に使う。
       const mode = index % 2 === 0 ? "cpu" : index % 4 === 1 ? "uniform" : "winFirst";
       const steps: Step[] = [];
       const reproduction = () => ({ seed: index, mode, setup, steps: describeSteps(steps) });
       const wall = canonical(sortFaces(setup.wall));
       const onState = (state: unknown) => {
         const tiles = canonical(sortFaces(core!.auditTiles(state)));
-        if (tiles !== wall) recorder.fail("패 보존", `auditTiles: ${tiles}`, reproduction());
-        // 형식 검사는 네 명의 시야를 모두 만들어 비싸므로 일부 국에서만 한다.
+        if (tiles !== wall) recorder.fail("牌の保存", `auditTiles: ${tiles}`, reproduction());
+        // 形式検査は四人の視点をすべて作るので高くつき、一部の局でのみ行う。
         if (index % 8 > 1) return;
         const problems = [
-          ...core!.pendingDecisions(state).flatMap(({ legal, player }) => legalProblems(legal, `${player}의 legal`)),
+          ...core!.pendingDecisions(state).flatMap(({ legal, player }) => legalProblems(legal, `${player}のlegal`)),
           ...PLAYERS.flatMap((player) => viewProblems(core!.viewFor(state, player))),
         ];
-        for (const problem of problems) recorder.fail(`형식: ${problem.split(":")[0]}`, problem, reproduction());
+        for (const problem of problems) recorder.fail(`形式: ${problem.split(":")[0]}`, problem, reproduction());
       };
       try {
         const state = mode === "cpu"
           ? playCpuRound(core!, setup, steps, onState)
           : playRandomRound(core!, setup, random, mode, steps, { onState });
-        for (const problem of finalProblems(core!, state, setup)) recorder.fail(`결과: ${problem.split(":")[0]}`, problem, reproduction());
+        for (const problem of finalProblems(core!, state, setup)) recorder.fail(`結果: ${problem.split(":")[0]}`, problem, reproduction());
         const { outcome } = core!.resultOf(state)!;
         if (outcome.type === "win") {
-          recorder.cover("화료");
-          if (outcome.wins.length === 2) recorder.cover("더블론");
-          if (outcome.wins.some(({ value }) => value.yaku.some(({ id }) => id === "riichi"))) recorder.cover("리치 화료");
-        } else recorder.cover(outcome.type === "abort" ? `도중유국 ${outcome.reason}` : "황패유국");
+          recorder.cover("和了");
+          if (outcome.wins.length === 2) recorder.cover("ダブロン");
+          if (outcome.wins.some(({ value }) => value.yaku.some(({ id }) => id === "riichi"))) recorder.cover("リーチ和了");
+        } else recorder.cover(outcome.type === "abort" ? `途中流局 ${outcome.reason}` : "荒牌流局");
         for (const { action } of steps) {
-          if (["ankan", "kakan", "minkan"].includes(action.type)) recorder.cover("깡");
-          if (["pon", "chi"].includes(action.type)) recorder.cover("울기");
+          if (["ankan", "kakan", "minkan"].includes(action.type)) recorder.cover("カン");
+          if (["pon", "chi"].includes(action.type)) recorder.cover("鳴き");
         }
       } catch (error) {
         recorder.fail(errorKind(error), errorMessage(error), reproduction());

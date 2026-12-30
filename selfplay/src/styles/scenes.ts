@@ -7,12 +7,12 @@ import { type Deviation, roundKey, seat } from "./styles.ts";
 
 export type Scene = {
   style: string; matchId: string; seats: string[]; view: PlayerView; deviation: Deviation;
-  /** 실제로 둔 국의 결과와, 이 한 수만 엔진 1위로 바꾸고 같은 패산으로 이어 둔 결과 */
+  /** 実際に打った局の結果と、この一手だけエンジン1位に替えて同じ牌山で続けた結果 */
   actual: RoundResult; instead: RoundResult;
 };
 
 const TRIALS = 16;
-/** 첫 몇 순은 카와가 비어 있어 읽을 것이 없다 */
+/** 最初の数巡は河が空で読むものがない */
 const MIN_DISCARDS = 3;
 
 async function playOn(from: RoundState, seats: string[], hero: PlayerIndex, forced: Action[]): Promise<RoundResult> {
@@ -30,7 +30,7 @@ async function playOn(from: RoundState, seats: string[], hero: PlayerIndex, forc
   }
 }
 
-/** 성향이 드러난 장면을 무작위로 뽑아, 엔진대로 두었으면 그 국이 어떻게 끝났을지까지 둔다 */
+/** スタイルが表れた場面を無作為に抽出し、エンジンどおりに打った場合の局の結末まで打つ */
 export async function scenesOf(matches: StyleMatch[], style: string): Promise<Scene[]> {
   const found = matches.flatMap((match) => match.deviations
     .filter(({ player }) => match.players[player] === style).map((deviation) => ({ match, deviation })));

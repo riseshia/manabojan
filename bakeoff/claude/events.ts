@@ -15,7 +15,7 @@ export type CoreEvent =
   | { type: "doraRevealed"; indicator: TileFace }
   | { type: "discarded"; player: PlayerIndex; tile: TileFace; tsumogiri: boolean; riichi: boolean }
   | { type: "responded"; player: PlayerIndex; action: ResponseAction }
-  | { type: "tilePassed" } // 타패나 가깡이 론 없이 지나갔다
+  | { type: "tilePassed" } // 打牌や加槓がロンされずに通った
   | { type: "riichiAccepted"; player: PlayerIndex }
   | { type: "called"; player: PlayerIndex; meld: Meld }
   | { type: "ankanDeclared"; player: PlayerIndex; kind: TileKind }
@@ -165,7 +165,7 @@ function applyResponse(state: RoundState, player: PlayerIndex, action: ResponseA
 function reduce(state: RoundState, event: CoreEvent): RoundState {
   switch (event.type) {
     case "roundStarted":
-      throw new Error("국은 한 번만 시작할 수 있다");
+      throw new Error("局は一度しか開始できない");
     case "drawn": {
       const { player, tile, from } = event;
       const drawCount = state.drawCount + (from === "wall" ? 1 : 0);
@@ -217,6 +217,6 @@ export function startProgress(setup: RoundSetup): Progress {
 
 export function replay(events: CoreEvent[]): RoundState {
   const [first, ...rest] = events;
-  if (first?.type !== "roundStarted") throw new Error("첫 이벤트는 roundStarted여야 한다");
+  if (first?.type !== "roundStarted") throw new Error("最初のイベントはroundStartedでなければならない");
   return rest.reduce(reduce, initialState(first.setup));
 }

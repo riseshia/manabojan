@@ -8,12 +8,12 @@ import type { AnyCore, Step } from "../round.ts";
 import { chooseAction, describeSteps, firstPending, isFinished, PLAYERS, randomSetup, snapshotOf } from "../round.ts";
 import { faceOf } from "../tiles.ts";
 
-/** 난수나 시각을 쓰면 같은 입력에 다른 답이 나올 수 있다. 두 번 불러 비교하는 것만으로는 드문 분기를 놓친다. */
+/** 乱数や時刻を使うと同じ入力に違う答えが出うる。二度呼んで比べるだけでは稀な分岐を見落とす。 */
 function withoutAmbientInputs<T>(run: () => T): T {
   const { random } = Math;
   const { now } = Date;
-  Math.random = () => { throw new Error("Math.random 사용"); };
-  Date.now = () => { throw new Error("Date.now 사용"); };
+  Math.random = () => { throw new Error("Math.random の使用"); };
+  Date.now = () => { throw new Error("Date.now の使用"); };
   try {
     return run();
   } finally {
@@ -48,17 +48,17 @@ function checkCalculations(core: AnyCore, seed: number, recorder: Recorder): voi
     ["ukeire", () => core.ukeire(hand, visible)],
   ];
   for (const [name, call] of calls) {
-    if (!isSame(withoutAmbientInputs(call), withoutAmbientInputs(call))) recorder.fail(`${name} 비결정`, name, { win, hand });
+    if (!isSame(withoutAmbientInputs(call), withoutAmbientInputs(call))) recorder.fail(`${name} 非決定的`, name, { win, hand });
   }
 }
 
 export const purity: Check = {
   id: "purity",
   contractItems: "4",
-  title: "동기·순수 함수와 불법 행동 거부",
+  title: "同期・純粋関数と非合法行動の拒否",
   total: { full: 1000, quick: 40 },
   shardSize: { full: 20, quick: 4 },
-  minimumCoverage: { "불법 행동": { full: 500000, quick: 10000 } },
+  minimumCoverage: { "非合法行動": { full: 500000, quick: 10000 } },
   run([core], { seed, count }) {
     const recorder = new Recorder();
     for (let index = seed; index < seed + count; index++) {
@@ -72,28 +72,28 @@ export const purity: Check = {
         while (!isFinished(core!, state)) {
           const before = snapshotOf(core!, state);
           for (const { player, action } of illegalAttempts(core!, state)) {
-            recorder.cover("불법 행동");
+            recorder.cover("非合法行動");
             let isRejected = false;
             try { core!.applyAction(state, player, deepFreeze(action)); } catch { isRejected = true; }
-            if (!isRejected) recorder.fail(`불법 행동 허용: ${action.type}`, `${player}: ${canonical(action)}`, reproduction());
+            if (!isRejected) recorder.fail(`非合法行動を許可: ${action.type}`, `${player}: ${canonical(action)}`, reproduction());
           }
           const decision = firstPending(core!, state);
           const action = deepFreeze(chooseAction(core!, state, decision, random, index % 2 === 0 ? "uniform" : "winFirst"));
           const apply = () => core!.applyAction(state, decision.player, action);
           const first = deepFreeze(withoutAmbientInputs(apply));
           const second = withoutAmbientInputs(apply);
-          if (first instanceof Promise) throw new Error("applyAction이 Promise를 반환");
+          if (first instanceof Promise) throw new Error("applyActionがPromiseを返した");
           const [left, right] = [first, second].map((applied) => ({ events: applied.events, snapshot: snapshotOf(core!, applied.state) }));
-          if (!isSame(left, right)) recorder.fail("같은 호출의 결과가 다름", describeDifference(left, right), reproduction());
+          if (!isSame(left, right)) recorder.fail("同じ呼び出しの結果が違う", describeDifference(left, right), reproduction());
           const after = snapshotOf(core!, state);
-          if (!isSame(before, after)) recorder.fail("입력 상태가 바뀜", describeDifference(before, after), reproduction());
+          if (!isSame(before, after)) recorder.fail("入力状態が変わった", describeDifference(before, after), reproduction());
           steps.push({ player: decision.player, action });
           state = first.state;
         }
         for (const { player, action } of illegalAttempts(core!, state)) {
           let isRejected = false;
           try { core!.applyAction(state, player, action); } catch { isRejected = true; }
-          if (!isRejected) recorder.fail("끝난 국의 행동 허용", `${player}: ${canonical(action)}`, reproduction());
+          if (!isRejected) recorder.fail("終了した局の行動を許可", `${player}: ${canonical(action)}`, reproduction());
         }
       } catch (error) {
         recorder.fail(errorKind(error), errorMessage(error), reproduction());

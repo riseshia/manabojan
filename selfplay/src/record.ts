@@ -5,14 +5,14 @@ import type { Standing } from "../../app/src/match/match.ts";
 import type { CoreEvent } from "../../bakeoff/claude/index.ts";
 
 export type RoundRecord = {
-  /** 앞에서부터 몇 개를 잘라 core.replay에 넣어도 그 시점의 국면이 된다 */
+  /** 先頭から何個切ってcore.replayに入れても、その時点の局面になる */
   events: CoreEvent[];
-  /** 기보에 남지 않아 패스로 채운 응답의 events 위치. 직접 둔 기보에서는 비어 있다 */
+  /** 牌譜に残らずパスで埋めた応答のevents位置。自分で打った牌譜では空 */
   unobserved: number[];
 };
 export type MatchRecord = {
   id: string;
-  /** mjai면 아무도 뽑지 않은 패산과 공개되지 않은 뒷도라는 남은 패로 임의로 채운 값이다 */
+  /** mjaiなら、誰も引かなかった牌山と公開されなかった裏ドラは残り牌で任意に埋めた値 */
   source: "selfplay" | "mjai";
   players: string[];
   rounds: RoundRecord[];

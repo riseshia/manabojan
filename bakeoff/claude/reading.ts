@@ -4,7 +4,7 @@ import { countKinds, kindOf } from "./tiles.ts";
 
 export type Group = { type: "run" | "triplet" | "quad"; kind: TileKind; isConcealed: boolean };
 export type Wait = "ryanmen" | "kanchan" | "penchan" | "tanki" | "shanpon";
-/** 완성된 손을 읽는 한 가지 방법. 같은 손도 나누는 법과 화료패의 자리에 따라 값이 다르다. */
+/** 完成した手の読み方の一つ。同じ手でも分け方と和了牌の位置で値が変わる。 */
 export type Reading =
   | { form: "standard"; pair: TileKind; groups: Group[]; wait: Wait }
   | { form: "chiitoi" }

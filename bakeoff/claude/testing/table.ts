@@ -4,7 +4,7 @@ import { planWall, setup } from "./tiles.ts";
 
 type Responses = Partial<Record<PlayerIndex, Action>>;
 
-/** 지정한 패산으로 한 국을 손으로 두는 테스트용 탁자. 따로 적지 않은 응답은 모두 패스한다. */
+/** 指定した牌山で一局を手で打つテスト用の卓。指定のない応答はすべてパスする。 */
 export class Table {
   state: RoundState;
 

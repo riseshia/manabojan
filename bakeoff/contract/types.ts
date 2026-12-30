@@ -1,30 +1,30 @@
-// docs/core-contract.md 1~5장의 타입. 형식을 바꾸려면 문서를 먼저 고친다.
+// docs/core-contract.md の1〜5章の型。形式を変えるときは先に文書を直す。
 
-/** "1m".."9m" "1p".."9p" "1s".."9s" "1z".."7z"(동남서북백발중). 적5는 "0m" "0p" "0s" */
+/** "1m".."9m" "1p".."9p" "1s".."9s" "1z".."7z"(東南西北白發中)。赤5は "0m" "0p" "0s" */
 export type TileFace = string;
-/** 0..33 = 1m..9m, 1p..9p, 1s..9s, 1z..7z. 적5는 보통 5와 같은 값 */
+/** 0..33 = 1m..9m, 1p..9p, 1s..9s, 1z..7z。赤5は通常の5と同じ値 */
 export type TileKind = number;
-/** 동1국의 자리 번호. 국이 바뀌어도 그대로다. 0 = 동1국의 친 */
+/** 東1局の席番号。局が変わってもそのまま。0 = 東1局の親 */
 export type PlayerIndex = 0 | 1 | 2 | 3;
-/** 0=동 1=남 2=서 3=북 */
+/** 0=東 1=南 2=西 3=北 */
 export type Wind = 0 | 1 | 2 | 3;
 
 export type Meld = {
   type: "chi" | "pon" | "minkan" | "kakan" | "ankan";
-  tiles: TileFace[];              // 3장 또는 4장
-  calledTile: TileFace | null;    // ankan은 null. kakan은 원래 퐁한 패
-  from: PlayerIndex | null;       // ankan은 null. kakan은 원래 퐁한 상대
-  seq: number | null;             // kakan만: 더한 행동의 공개 순번(4장)
+  tiles: TileFace[];              // 3枚か4枚
+  calledTile: TileFace | null;    // ankanはnull。kakanは元のポンの牌
+  from: PlayerIndex | null;       // ankanはnull。kakanは元のポンの相手
+  seq: number | null;             // kakanのみ: 加えた行動の公開順番(4章)
 };
 export type Hand = { concealed: TileFace[]; melds: Meld[] }
 
 export type RoundSetup = {
-  wall: TileFace[];               // 정확히 136장
-  roundWind: 0 | 1;               // 동장, 남장(연장)
-  roundNumber: 1 | 2 | 3 | 4;     // 친 = roundNumber - 1
+  wall: TileFace[];               // ちょうど136枚
+  roundWind: 0 | 1;               // 東場、南場(延長)
+  roundNumber: 1 | 2 | 3 | 4;     // 親 = roundNumber - 1
   honba: number;
-  deposits: number;               // 공탁 리치봉 개수
-  scores: [number, number, number, number]; // PlayerIndex 순
+  deposits: number;               // 供託リーチ棒の本数
+  scores: [number, number, number, number]; // PlayerIndex順
 };
 
 export type Action =
@@ -34,7 +34,7 @@ export type Action =
   | { type: "kakan"; tile: TileFace }
   | { type: "kyuushu" }
   | { type: "ron" }
-  | { type: "pon"; use: [TileFace, TileFace] }   // 내 손에서 내는 2장
+  | { type: "pon"; use: [TileFace, TileFace] }   // 自分の手から出す2枚
   | { type: "chi"; use: [TileFace, TileFace] }
   | { type: "minkan" }
   | { type: "pass" };
@@ -42,10 +42,10 @@ export type PendingDecision = { player: PlayerIndex; legal: Action[] }
 
 export type RiverTile = {
   tile: TileFace;
-  seq: number;                    // 공개 순번
+  seq: number;                    // 公開順番
   tsumogiri: boolean;
-  riichi: boolean;                // 리치 선언패
-  calledBy: PlayerIndex | null;   // 울어 간 사람. 패는 목록에 남긴다
+  riichi: boolean;                // リーチ宣言牌
+  calledBy: PlayerIndex | null;   // 鳴いた人。牌は一覧に残す
 };
 export type PublicPlayer = {
   river: RiverTile[];
@@ -62,13 +62,13 @@ export type PlayerView = {
   roundWind: 0 | 1; roundNumber: 1 | 2 | 3 | 4; dealer: PlayerIndex;
   honba: number; deposits: number; scores: [number, number, number, number];
   wallCount: number; doraIndicators: TileFace[];
-  hand: Hand;                     // drawn을 포함하지 않는다
+  hand: Hand;                     // drawnは含まない
   drawn: { tile: TileFace; from: "wall" | "rinshan" } | null;
-  players: [PublicPlayer, PublicPlayer, PublicPlayer, PublicPlayer]; // PlayerIndex 순
+  players: [PublicPlayer, PublicPlayer, PublicPlayer, PublicPlayer]; // PlayerIndex順
   furiten: { discard: boolean; temporary: boolean; riichi: boolean };
   respondingTo: { from: PlayerIndex; tile: TileFace; kind: "discard" | "kakan"; seq: number } | null;
-  legalActions: Action[];         // 내가 결정할 때가 아니면 빈 배열
-  opponentStyles: (CpuStyle | "hidden" | null)[]; // PlayerIndex 순. null = 해당 없음
+  legalActions: Action[];         // 自分が決める番でなければ空配列
+  opponentStyles: (CpuStyle | "hidden" | null)[]; // PlayerIndex順。null = 該当なし
 };
 
 export type ShantenResult = { min: number; standard: number; chiitoi: number | null; kokushi: number | null }
@@ -79,27 +79,27 @@ export type WinContext = {
   seatWind: Wind; roundWind: 0 | 1;
   riichi: "none" | "riichi" | "double"; ippatsu: boolean;
   rinshan: boolean; chankan: boolean;
-  lastTile: boolean;              // 해저, 하저
-  firstTurn: boolean;             // 천화, 지화 조건
+  lastTile: boolean;              // 海底、河底
+  firstTurn: boolean;             // 天和、地和の条件
   doraIndicators: TileFace[]; uraIndicators: TileFace[];
 };
 export type FuId = "base" | "menzenRon" | "tsumo" | "openPinfuRon" | "chiitoi"
   | "pair" | "wait" | "minko" | "anko" | "minkan" | "ankan";
-export type FuItem = { id: FuId; fu: number; kind: TileKind | null } // kind: 머리, 커쯔, 깡쯔의 패
+export type FuItem = { id: FuId; fu: number; kind: TileKind | null } // kind: 雀頭、刻子、槓子の牌
 export type Limit = "mangan" | "haneman" | "baiman" | "sanbaiman" | "yakuman";
 export type WinValue = {
   ok: true;
-  yaku: { id: YakuId; han: number }[];   // 역만이면 han은 0
+  yaku: { id: YakuId; han: number }[];   // 役満ならhanは0
   dora: { dora: number; red: number; ura: number };
-  han: number;                           // 역 + 도라. 역만이면 0
-  yakuman: number;                       // 역만 배수. 없으면 0
-  fu: number; fuItems: FuItem[];         // 역만이면 0과 빈 배열
-  limit: Limit | null;                   // 13판 이상은 "yakuman"
+  han: number;                           // 役 + ドラ。役満なら0
+  yakuman: number;                       // 役満の倍数。なければ0
+  fu: number; fuItems: FuItem[];         // 役満なら0と空配列
+  limit: Limit | null;                   // 13翻以上は "yakuman"
   points: { ron: number } | { fromDealer: number | null; fromNonDealer: number };
 };
 export type NoWin = { ok: false; reason: "notComplete" | "noYaku" }
 export type WaitValue = {
-  tile: TileFace; count: number;         // 보통 5와 적5는 따로 낸다
+  tile: TileFace; count: number;         // 通常の5と赤5は別に出す
   ron: WinValue | NoWin; tsumo: WinValue | NoWin;
 };
 
@@ -115,21 +115,21 @@ export type YakuId =
   | "suukantsu" | "chuuren" | "chuuren9";
 
 export type WinRecord = {
-  winner: PlayerIndex; from: PlayerIndex | null;  // null = 쯔모
-  tile: TileFace; hand: Hand;                     // 화료패를 뺀 손
+  winner: PlayerIndex; from: PlayerIndex | null;  // null = ツモ
+  tile: TileFace; hand: Hand;                     // 和了牌を除いた手
   value: WinValue;
-  uraIndicators: TileFace[];                      // 리치일 때만, 아니면 빈 배열
+  uraIndicators: TileFace[];                      // リーチのときのみ、他は空配列
   pao: PlayerIndex | null;
-  payments: [number, number, number, number];     // 이 화료의 증감. 본장과 공탁 포함
+  payments: [number, number, number, number];     // この和了の増減。本場と供託込み
 };
 export type RoundResult = {
   outcome:
-    | { type: "win"; wins: WinRecord[] }          // 방총자의 다음 차례부터 가까운 순
+    | { type: "win"; wins: WinRecord[] }          // 放銃者の次の番から近い順
     | { type: "exhaustive"; tenpai: boolean[]; nagashi: PlayerIndex[] }
     | { type: "abort"; reason: "kyuushu" | "suuchaRiichi" | "sanchahou" | "suukansanra" | "suufonrenda" };
-  deltas: [number, number, number, number];       // 국 시작 점수와의 차. 낸 리치봉 포함
+  deltas: [number, number, number, number];       // 局開始時の点数との差。出したリーチ棒込み
   scores: [number, number, number, number];
-  deposits: number;                               // 다음 국으로 넘어갈 공탁
+  deposits: number;                               // 次の局に持ち越す供託
   dealerContinues: boolean;
   nextHonba: number;
 };
@@ -141,7 +141,7 @@ export type CoreApi<RoundState, CoreEvent> = {
   replay(events: CoreEvent[]): RoundState;
   resultOf(state: RoundState): RoundResult | null;
   viewFor(state: RoundState, player: PlayerIndex, opponentStyles?: (CpuStyle | "hidden" | null)[]): PlayerView;
-  /** 테스트 전용: 손, 후로, 강, 패산, 왕패의 모든 실물. 울려 나간 패는 후로에서만 센다 */
+  /** テスト専用: 手、副露、河、牌山、王牌の全実物。鳴かれた牌は副露でのみ数える */
   auditTiles(state: RoundState): TileFace[];
 
   shanten(hand: Hand): ShantenResult;

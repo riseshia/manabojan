@@ -13,7 +13,7 @@ import { filesIn } from "./record.ts";
 import type { Task } from "./tasks.ts";
 import { wildPlayer } from "./testing/wildPlayer.ts";
 
-test("같은 시드면 작업자 수가 달라도 같은 파일이 나온다", async () => {
+test("同じシードならワーカー数が違っても同じファイルになる", async () => {
   const root = mkdtempSync(join(tmpdir(), "selfplay-test-"));
   const written = async (workerCount: number) => {
     const out = join(root, String(workerCount));
@@ -30,12 +30,12 @@ test("같은 시드면 작업자 수가 달라도 같은 파일이 나온다", a
   }
 });
 
-test("기보에서 꺼낸 시야와 행동은 둘 때 플레이어가 받은 시야와 낸 행동이다", async () => {
+test("牌譜から取り出した視点と行動は、打つときプレイヤーが受けた視点と返した行動", async () => {
   let doraRevealedByDiscard = 0;
   for (let seed = 1; seed <= 30; seed++) {
     const asked: { view: PlayerView; action: Action }[] = [];
     const inner = wildPlayer(seed);
-    // 비동기로 답하는 AI도 같은 경로를 타는지 함께 본다.
+    // 非同期で答えるAIも同じ経路を通るかも併せて見る。
     const player: Player = async (view) => {
       const action = await inner(view);
       asked.push({ view, action });
@@ -51,7 +51,7 @@ test("기보에서 꺼낸 시야와 행동은 둘 때 플레이어가 받은 시
   assert.ok(doraRevealedByDiscard > 0);
 });
 
-test("이벤트를 앞에서부터 잘라 재생하면 그 시점의 상태가 된다", async () => {
+test("イベントを先頭から切って再生するとその時点の状態になる", async () => {
   const player = wildPlayer(5);
   const { rounds } = await playMatch(5, [player, player, player, player], ["a", "b", "c", "d"]);
   for (const { events } of rounds) {

@@ -1,7 +1,7 @@
 import type { Hand, TileKind } from "../contract/types.ts";
 import { KIND_COUNT, assertHandSize, countKinds, isYaochu, kindOf } from "./tiles.ts";
 
-export type ConcealedSet = { type: "run" | "triplet"; kind: TileKind }; // run의 kind는 가장 작은 패
+export type ConcealedSet = { type: "run" | "triplet"; kind: TileKind }; // runのkindは最も小さい牌
 export type Decomposition = { pair: TileKind; sets: ConcealedSet[] };
 
 function canStartRun(counts: readonly number[], kind: TileKind): boolean {
@@ -27,7 +27,7 @@ function listSets(counts: number[], from: TileKind): ConcealedSet[][] {
   return results;
 }
 
-/** 머리 하나와 멘쯔로 남김없이 나누는 모든 방법 */
+/** 雀頭一つと面子に余りなく分ける全通り */
 export function decompose(counts: readonly number[]): Decomposition[] {
   const rest = [...counts];
   const results: Decomposition[] = [];
@@ -40,7 +40,7 @@ export function decompose(counts: readonly number[]): Decomposition[] {
   return results;
 }
 
-/** 존재 여부만 본다. 같은 슌쯔 3개는 커쯔 3개로도 나뉘므로 커쯔를 먼저 떼어도 놓치지 않는다. */
+/** 有無だけを見る。同じ順子3つは刻子3つにも分けられるので、刻子を先に外しても見落とさない。 */
 function isAllSets(counts: readonly number[], pair: TileKind): boolean {
   let carriedByPrevious = 0;
   let carriedByCurrent = 0;
@@ -76,7 +76,7 @@ function isCompleteShape(counts: readonly number[], hasMelds: boolean): boolean 
   return !hasMelds && (isChiitoi(counts) || isKokushi(counts));
 }
 
-/** 13장에 한 장을 더하면 화료 모양인가 */
+/** 13枚に一枚足すと和了形か */
 export function isCompletedBy(hand: Hand, kind: TileKind): boolean {
   const counts = countKinds(hand.concealed);
   counts[kind]!++;

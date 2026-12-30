@@ -16,7 +16,7 @@ function drawFromWall(progress: Progress, player: PlayerIndex): Progress {
   return emit(progress, { type: "drawn", player, tile: nextWallTile(progress.state), from: "wall" });
 }
 
-/** 깡마다 표시패가 하나씩 열린다. 아직 열 때가 아닌 `hidden`개만 남기고 연다. */
+/** カンのたびに表示牌が一枚ずつめくれる。まだめくる時でない`hidden`枚だけ残してめくる。 */
 function revealDora(progress: Progress, hidden: 0 | 1): Progress {
   let current = progress;
   while (current.state.doraCount - 1 < current.state.kanCount - hidden) {
@@ -111,9 +111,9 @@ function perform(progress: Progress, player: PlayerIndex, action: Action): Progr
 
 export function applyAction(state: RoundState, player: PlayerIndex, action: Action): Progress {
   const decision = state.decisions.find((pending) => pending.player === player);
-  if (!decision) throw new Error(`${player}번 자리는 결정할 차례가 아니다`);
+  if (!decision) throw new Error(`${player}番の席は決定する番ではない`);
   const legal = decision.legal.find((candidate) => isSameAction(candidate, action));
-  if (!legal) throw new Error(`합법이 아닌 행동이다: ${JSON.stringify(action)}`);
+  if (!legal) throw new Error(`非合法な行動: ${JSON.stringify(action)}`);
   return resolveIfAnswered(perform({ state, events: [] }, player, legal));
 }
 

@@ -5,16 +5,16 @@ import type { Player } from "../players.ts";
 import { type Forecast, type Option, optionsOf } from "./engine.ts";
 
 /**
- * 성향은 1위와의 차이가 width(순위 가치) 안인 후보들 가운데서만 고른다.
- * prefer가 가장 큰 후보를 고르고, 같으면 엔진의 순위를 따른다.
+ * スタイルは1位との差がwidth(順位価値)以内の候補の中からのみ選ぶ。
+ * preferが最大の候補を選び、同じならエンジンの順位に従う。
  */
 export type Leaning = { kind: "leaning"; width: number; prefer: (option: Option, view: PlayerView) => number };
-/** 약점은 일부 정보를 지운 시야로 엔진을 돌린다 */
+/** 弱点は一部の情報を消した視点でエンジンを回す */
 type Blindness = { kind: "blindness"; see: (view: PlayerView) => PlayerView };
 type Style = { kind: "plain" } | Leaning | Blindness | { kind: "kan" };
 
 const EARLY_TURNS = 8;
-/** 이보다 화료하기 어려운 손은 성향 때문에 울지 않는다. 접거나 형식 텐파이만 바라는 손에서 뜻 없이 울게 된다 */
+/** これより和了しにくい手はスタイルのために鳴かない。降りるか形式テンパイを狙うだけの手で無意味に鳴くことになる */
 const MIN_WIN_TO_CALL = 0.1;
 
 const turnOf = ({ players, me }: PlayerView) => players[me].river.length + 1;
@@ -34,7 +34,7 @@ function hideRiichi(view: PlayerView): PlayerView {
   };
 }
 
-/** 울지 정할 때는 지금 나온 패 한 장만 안다 */
+/** 鳴くか決めるときは、今出た一枚しか分からない */
 function hideRivers(view: PlayerView): PlayerView {
   const hidden = hideRiichi(view);
   return {
@@ -67,16 +67,16 @@ export const STYLES: Record<string, Style> = {
   noRiichi: { kind: "blindness", see: hideRiichi },
 };
 
-/** 다음 실행에 앉힐 성향. 나머지는 옛 결과를 다시 뽑을 때와 나중에 다시 볼 때 쓴다 */
+/** 次の実行で座らせるスタイル。残りは古い結果を出し直すときと、後で見直すときに使う */
 export const CANDIDATES = ["call", "riichi", "dama", "big", "win", "safe", "noRiver"];
 
-/** `call@0.5`처럼 적으면 폭만 바꾼다 */
+/** `call@0.5`のように書くと幅だけ変える */
 export function styleOf(name: string): Style {
   const [id, width] = name.split("@") as [string, string?];
   const style = STYLES[id];
-  if (!style) throw new Error(`없는 성향: ${id}. 있는 이름: ${Object.keys(STYLES).join(", ")}`);
+  if (!style) throw new Error(`存在しないスタイル: ${id}。ある名前: ${Object.keys(STYLES).join(", ")}`);
   if (width === undefined) return style;
-  if (style.kind !== "leaning" || !(Number(width) >= 0)) throw new Error(`폭을 바꿀 수 없다: ${name}`);
+  if (style.kind !== "leaning" || !(Number(width) >= 0)) throw new Error(`幅を変えられない: ${name}`);
   return { ...style, width: Number(width) };
 }
 
@@ -95,7 +95,7 @@ export function lean(options: Option[], { width, prefer }: Pick<Leaning, "width"
   return best.option;
 }
 
-/** 엔진은 깡을 평가하지 못하므로 규칙으로 정한다: 리치한 상대가 없고 샹텐이 늦어지지 않을 때만 */
+/** エンジンはカンを評価できないのでルールで決める: リーチした相手がおらず、シャンテンが遅くならないときのみ */
 function kanOf(view: PlayerView, top: Option): Action | null {
   if (top.plan === "win" || view.players.some(({ riichi }, player) => player !== view.me && riichi.status !== "none")) return null;
   const { hand, drawn, respondingTo, me } = view;
@@ -116,21 +116,21 @@ function kanOf(view: PlayerView, top: Option): Action | null {
   };
   return view.legalActions.find((action) => {
     if (action.type !== "ankan" && action.type !== "kakan" && action.type !== "minkan") return false;
-    // 멘젠을 깨는 대명깡까지 하면 깡 선호가 아니라 무리한 후로가 된다.
+    // 門前を崩す大明槓までするとカン好みではなく無理な副露になる。
     if (action.type === "minkan" && isMenzen(hand)) return false;
     return view.players[me].riichi.status !== "none" || shantenAfter(action) <= top.shanten;
   }) ?? null;
 }
 
 export type Choice = { steps: Action[]; gap: number | null; forecast: Forecast | null };
-/** 엔진의 1위와 다르게 고른 결정. round는 `장풍-국-본장`이고 decisionId와 함께 기보의 자리를 가리킨다 */
+/** エンジンの1位と違う選択をした決定。roundは`場風-局-本場`で、decisionIdと合わせて牌譜の位置を指す */
 export type Deviation = { player: PlayerIndex; round: string; decisionId: number; top: Choice; pick: Choice };
 export type Tally = { player: PlayerIndex; style: string; decisions: number; calls: number; kans: number };
 
 export const roundKey = ({ roundWind, roundNumber, honba }: Pick<PlayerView, "roundWind" | "roundNumber" | "honba">) => `${roundWind}-${roundNumber}-${honba}`;
 export const idOf = (steps: Action[]) => JSON.stringify(steps);
 
-/** 한 자리에 앉은 성향. 결정 수와, 엔진과 다르게 고른 장면을 함께 남긴다 */
+/** 一席に座ったスタイル。決定数と、エンジンと違う選択をした場面を併せて残す */
 export function seat(name: string, player: PlayerIndex, deviations: Deviation[]): { play: Player; tally: Tally } {
   const style = styleOf(name);
   const tally: Tally = { player, style: name, decisions: 0, calls: 0, kans: 0 };

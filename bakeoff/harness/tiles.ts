@@ -62,31 +62,31 @@ export function meldOf(type: Meld["type"], notation: string, calledTile: TileFac
 }
 
 export type WallPlan = {
-  /** 친부터 자리순 */
+  /** 親から席順 */
   hands: [string, string, string, string];
   draws?: string;
-  /** 쯔모 순번(0부터)별 지정. 유국 직전 상황처럼 뒤쪽만 정할 때 쓴다. */
+  /** ツモ順番(0から)ごとの指定。流局直前のように後ろだけ決めるときに使う。 */
   drawsAt?: Record<number, string>;
   rinshan?: string;
   dora?: string;
   ura?: string;
 };
 
-/** 지정하지 않은 자리는 남은 패를 kind 순으로 채운다. 채워진 패에 기대는 사례는 직접 지정해야 한다. */
+/** 指定のない位置は残り牌をkind順に埋める。埋まる牌に頼る事例は直接指定すること。 */
 export function buildWall(plan: WallPlan): TileFace[] {
   const wall = Array<TileFace | null>(WALL_SIZE).fill(null);
   const remaining = [...FULL_SET];
   const place = (start: number, end: number, notation: string) => {
     parseTiles(notation).forEach((face, offset) => {
-      if (start + offset >= end) throw new Error(`패산 지정이 범위를 넘음: ${notation}`);
+      if (start + offset >= end) throw new Error(`牌山指定が範囲を超える: ${notation}`);
       const index = remaining.indexOf(face);
-      if (index < 0) throw new Error(`패산에 ${face}가 모자람`);
+      if (index < 0) throw new Error(`牌山に${face}が足りない`);
       remaining.splice(index, 1);
       wall[start + offset] = face;
     });
   };
   plan.hands.forEach((hand, seat) => {
-    if (parseTiles(hand).length !== 13) throw new Error(`배패가 13장이 아님: ${hand}`);
+    if (parseTiles(hand).length !== 13) throw new Error(`配牌が13枚でない: ${hand}`);
     place(seat * 13, seat * 13 + 13, hand);
   });
   place(DEAL_END, LIVE_END, plan.draws ?? "");

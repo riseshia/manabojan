@@ -3,7 +3,7 @@ import type { Sample, SampleInput, SampleLabel } from "./samples.ts";
 
 export type Cell = {
   decisions: number;
-  /** 서로 다른 (국, 사람)의 수. 한 국에서 나온 결정들은 결과가 같으므로 오차는 이 수로 본다 */
+  /** 異なる(局, 人)の数。一局から出た決定は結果が同じなので、誤差はこの数で見る */
   hands: number;
   wins: number; winPoints: number; dealIns: number; lostPoints: number;
 };
@@ -12,13 +12,13 @@ export type Table = Record<string, Cell>;
 const TURN_STEPS = [
   { from: 13, name: "13+" }, { from: 10, name: "10-12" }, { from: 7, name: "7-9" }, { from: 4, name: "4-6" }, { from: 0, name: "0-3" },
 ];
-const HAND_NAMES = ["텐파이", "1샹텐", "2샹텐", "3샹텐", "4샹텐 이상"];
+const HAND_NAMES = ["テンパイ", "1シャンテン", "2シャンテン", "3シャンテン", "4シャンテン以上"];
 const COLUMNS = [false, true].flatMap((isThreatened) => TURN_STEPS.map(({ name }) => ({ isThreatened, name })));
 
 function handName({ hand, drawn, players, me }: SampleInput): string {
-  if (players[me].riichi.status === "accepted") return "내가 리치 중";
+  if (players[me].riichi.status === "accepted") return "自分がリーチ中";
   const { min } = core.shanten(drawn ? { ...hand, concealed: [...hand.concealed, drawn.tile] } : hand);
-  return min < 0 ? "화료 모양" : HAND_NAMES[Math.min(min, HAND_NAMES.length - 1)]!;
+  return min < 0 ? "和了形" : HAND_NAMES[Math.min(min, HAND_NAMES.length - 1)]!;
 }
 
 function cellName(input: SampleInput): string {
@@ -40,7 +40,7 @@ export function mergeTables(tables: Table[]): Table {
   return merged;
 }
 
-/** 내 차례에 받은 결정만 센다. 응답 차례는 울 수 있을 때만 생겨 표본이 치우친다 */
+/** 自分の手番の決定だけ数える。応答の番は鳴けるときにしか生じず、サンプルが偏る */
 export function tally(samples: Iterable<Sample>): Table {
   const table: Table = {};
   const seen = new Set<string>();
@@ -61,18 +61,18 @@ function outcomeCounts({ win, dealIn }: SampleLabel): Omit<Cell, "decisions" | "
 const percent = (count: number, total: number) => (total === 0 ? "-" : `${((count / total) * 100).toFixed(1)}%`);
 const average = (sum: number, count: number) => (count === 0 ? "-" : String(Math.round(sum / count)));
 const MEASURES: { title: string; valueOf: (cell: Cell) => string }[] = [
-  { title: "화료율", valueOf: ({ wins, decisions }) => percent(wins, decisions) },
-  { title: "방총률", valueOf: ({ dealIns, decisions }) => percent(dealIns, decisions) },
-  { title: "화료했을 때 평균 타점", valueOf: ({ winPoints, wins }) => average(winPoints, wins) },
-  { title: "방총했을 때 평균 손실", valueOf: ({ lostPoints, dealIns }) => average(lostPoints, dealIns) },
-  { title: "결정 수 / 서로 다른 (국, 사람) 수", valueOf: ({ decisions, hands }) => `${decisions} / ${hands}` },
+  { title: "和了率", valueOf: ({ wins, decisions }) => percent(wins, decisions) },
+  { title: "放銃率", valueOf: ({ dealIns, decisions }) => percent(dealIns, decisions) },
+  { title: "和了時の平均打点", valueOf: ({ winPoints, wins }) => average(winPoints, wins) },
+  { title: "放銃時の平均失点", valueOf: ({ lostPoints, dealIns }) => average(lostPoints, dealIns) },
+  { title: "決定数 / 異なる(局, 人)の数", valueOf: ({ decisions, hands }) => `${decisions} / ${hands}` },
 ];
 
 export function toMarkdown(table: Table): string {
-  const header = `| 손 | ${COLUMNS.map(({ isThreatened, name }) => `${isThreatened ? "리치 있음" : "리치 없음"} ${name}`).join(" | ")} |`;
+  const header = `| 手 | ${COLUMNS.map(({ isThreatened, name }) => `${isThreatened ? "リーチあり" : "リーチなし"} ${name}`).join(" | ")} |`;
   const line = `|---|${COLUMNS.map(() => "---:").join("|")}|`;
   return MEASURES.map(({ title, valueOf }) => {
-    const rows = ["내가 리치 중", ...HAND_NAMES].map((name) => {
+    const rows = ["自分がリーチ中", ...HAND_NAMES].map((name) => {
       const cells = COLUMNS.map((column) => {
         const cell = table[[name, column.isThreatened, column.name].join("|")];
         return cell ? valueOf(cell) : "-";

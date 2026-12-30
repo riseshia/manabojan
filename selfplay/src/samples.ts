@@ -3,22 +3,22 @@ import type { Action, PlayerIndex, PlayerView, RoundResult, WinValue, YakuId } f
 import { decisionsOf, resultOf } from "./decisions.ts";
 import type { MatchRecord } from "./record.ts";
 
-/** 늘 같은 값(룰, 숨긴 성향)과 결정 번호만 뺀 시야 */
+/** 常に同じ値(ルール、隠したスタイル)と決定番号だけ除いた視点 */
 export type SampleInput = Omit<PlayerView, "ruleset" | "decisionId" | "opponentStyles">;
 export type SampleLabel = {
   action: Action;
   win: {
-    /** 본장과 공탁을 뺀 손의 점수 */
+    /** 本場と供託を除いた手の点数 */
     points: number;
-    /** 본장과 공탁까지 받은 점수 */
+    /** 本場と供託まで受け取った点数 */
     received: number;
     han: number; yakuman: number; fu: number;
     yaku: YakuId[];
     dora: WinValue["dora"];
   } | null;
-  /** 론당해 낸 점수. 방총이 아니면 null */
+  /** ロンされて払った点数。放銃でなければnull */
   dealIn: { lost: number } | null;
-  /** 국 시작 점수와의 차. 낸 리치봉 포함 */
+  /** 局開始時の点数との差。出したリーチ棒込み */
   roundDelta: number;
   finalRank: 1 | 2 | 3 | 4;
   finalScore: number;
@@ -26,7 +26,7 @@ export type SampleLabel = {
 export type Sample = { id: string; input: SampleInput; label: SampleLabel };
 type Outcome = Omit<SampleLabel, "action">;
 
-/** PlayerView만 받으므로 상대 손패, 패산, 뒷도라에 손댈 수 없다 */
+/** PlayerViewだけ受け取るので、相手の手牌、牌山、裏ドラには触れられない */
 export function inputOf(view: PlayerView): SampleInput {
   const { ruleset, decisionId, opponentStyles, ...input } = view;
   return input;
@@ -58,7 +58,7 @@ function outcomeFor(player: PlayerIndex, { outcome, deltas }: RoundResult, stand
   };
 }
 
-/** 이벤트 위치를 id로 쓰면 남이 응답을 받았는지가 번호로 새어 나가므로, 그 사람이 받은 결정만 센 번호를 쓴다 */
+/** イベント位置をidにすると他人が応答を得たかが番号から漏れるので、その人が受けた決定だけ数えた番号を使う */
 export function sampleIdOf(matchId: string, roundIndex: number, player: PlayerIndex, state: RoundState): string {
   return `${matchId}:${roundIndex}:${player}:${state.players[player].decisionCount - 1}`;
 }

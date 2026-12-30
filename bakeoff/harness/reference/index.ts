@@ -13,7 +13,7 @@ const dep = (s: S) => s.setup.deposits + s.sticks.reduce((a, b) => a + b, 0);
 const ctx = (s: S, p: number, o: Partial<WinContext>): WinContext => ({ method: "ron", seatWind: wind(s, p), roundWind: s.setup.roundWind, riichi: s.riichi[p]!.status === "accepted" ? (s.riichi[p]!.double ? "double" : "riichi") : "none", ippatsu: s.riichi[p]!.ippatsu, rinshan: false, chankan: false, lastTile: false, firstTurn: false, doraIndicators: s.setup.wall.slice(126, 126 + s.dora), uraIndicators: s.setup.wall.slice(131, 131 + s.dora), ...o });
 const first = (s: S, p: number) => !s.called && s.rivers[p]!.length === 0;
 const tsumoCtx = (s: S, p: number) => ctx(s, p, { method: "tsumo", rinshan: s.drawn!.from === "rinshan", lastTile: left(s) === 0, firstTurn: first(s, p), ippatsu: s.riichi[p]!.ippatsu && s.drawn!.from === "wall" });
-const drop = (l: TileFace[], f: TileFace) => { const i = l.indexOf(f); if (i < 0) throw Error("없는 패 " + f); return l.filter((_, j) => j !== i); };
+const drop = (l: TileFace[], f: TileFace) => { const i = l.indexOf(f); if (i < 0) throw Error("存在しない牌 " + f); return l.filter((_, j) => j !== i); };
 const menzen = (s: S, p: number) => s.melds[p]!.every((m) => m.type === "ankan");
 function turnLegal(s: S): Action[] {
   const p = s.turn, h = s.hands[p]!, d = s.drawn, ri = s.riichi[p]!.status === "accepted", out: Action[] = [];
@@ -45,7 +45,7 @@ function openResp(s: S, from: PlayerIndex, tile: TileFace, kind: "discard" | "ka
 function end(s: S, outcome: RoundResult["outcome"], pay: number[], deposits: number, cont: boolean, honba: number) { const deltas = P.map((p) => pay[p]! - s.sticks[p]! * 1000) as RoundResult["deltas"]; s.result = { outcome, deltas, scores: P.map((p) => s.setup.scores[p]! + deltas[p]!) as RoundResult["scores"], deposits, dealerContinues: cont, nextHonba: honba }; s.resp = null; s.drawn = null; }
 const abort = (s: S, reason: "kyuushu" | "suuchaRiichi" | "sanchahou" | "suukansanra" | "suufonrenda") => end(s, { type: "abort", reason }, [0, 0, 0, 0], dep(s), true, s.setup.honba + 1);
 function wins(s: S, ws: { p: PlayerIndex; from: PlayerIndex | null; tile: TileFace; c: WinContext }[]) {
-  const YM = (o: number) => o; void YM; const total = [0, 0, 0, 0], recs: WinRecord[] = ws.map(({ p, from, tile, c }, i) => { const v = evaluateWin(hand(s, p), tile, c); if (!v.ok) throw Error("화료 아님"); const hb = i ? 0 : s.setup.honba, pay = [0, 0, 0, 0]; const give = (q: number, n: number) => { pay[q]! -= n; pay[p]! += n; };
+  const YM = (o: number) => o; void YM; const total = [0, 0, 0, 0], recs: WinRecord[] = ws.map(({ p, from, tile, c }, i) => { const v = evaluateWin(hand(s, p), tile, c); if (!v.ok) throw Error("和了ではない"); const hb = i ? 0 : s.setup.honba, pay = [0, 0, 0, 0]; const give = (q: number, n: number) => { pay[q]! -= n; pay[p]! += n; };
     const pp = v.yaku.map((y) => (y.id === "daisangen" || y.id === "daisuushi" ? s.pao[p]![y.id] : null)).find((q) => q !== null) ?? null;
     if (from !== null) { const n = (v.points as { ron: number }).ron; if (pp !== null) { const u = n / v.yakuman; give(from, n - u / 2); give(pp, u / 2 + hb * 300); } else give(from, n + hb * 300); }
     else { const t = v.points as { fromDealer: number | null; fromNonDealer: number }; for (const q of P) if (q !== p) { const n = (q === dealer(s) ? t.fromDealer! : t.fromNonDealer) + hb * 100; if (pp !== null) { const u = (n - hb * 100) / v.yakuman; give(q, n - hb * 100 - u); give(pp, u + hb * 100); } else give(q, n); } }
@@ -84,9 +84,9 @@ function exhaustive(s: S) {
   end(s, { type: "exhaustive", tenpai, nagashi }, pay, dep(s), tenpai[dealer(s)]!, s.setup.honba + 1);
 }
 function act(s: S, player: PlayerIndex, a: Action) {
-  if (s.result) throw Error("끝난 국");
-  if (s.resp) { const l = s.resp.list.find((x) => x.p === player && !x.chosen); if (!l || !l.legal.some((x) => eq(x, a))) throw Error("불법 응답"); l.chosen = a; if (s.resp.list.every((x) => x.chosen)) resolve(s); return; }
-  if (player !== s.turn || !turnLegal(s).some((x) => eq(x, a))) throw Error("불법 행동 " + JSON.stringify(a));
+  if (s.result) throw Error("終了した局");
+  if (s.resp) { const l = s.resp.list.find((x) => x.p === player && !x.chosen); if (!l || !l.legal.some((x) => eq(x, a))) throw Error("非合法な応答"); l.chosen = a; if (s.resp.list.every((x) => x.chosen)) resolve(s); return; }
+  if (player !== s.turn || !turnLegal(s).some((x) => eq(x, a))) throw Error("非合法な行動 " + JSON.stringify(a));
   const p = s.turn, all = s.drawn ? [...s.hands[p]!, s.drawn.tile] : s.hands[p]!;
   switch (a.type) {
     case "tsumo": return wins(s, [{ p, from: null, tile: s.drawn!.tile, c: tsumoCtx(s, p) }]);
@@ -94,11 +94,11 @@ function act(s: S, player: PlayerIndex, a: Action) {
     case "ankan": flip(s); s.hands[p] = all.filter((f) => kindOf(f) !== a.kind); s.melds[p]!.push({ type: "ankan", tiles: sortFaces(all.filter((f) => kindOf(f) === a.kind)), calledTile: null, from: null, seq: null }); s.dora++; return kanDone(s, p);
     case "kakan": { flip(s); s.hands[p] = drop(all, a.tile); s.drawn = null; const ms = s.melds[p]!, i = ms.findIndex((m) => m.type === "pon" && kindOf(m.tiles[0]!) === kindOf(a.tile)); ms[i] = { ...ms[i]!, type: "kakan", tiles: sortFaces([...ms[i]!.tiles, a.tile]), seq: s.seq }; } return openResp(s, p, a.tile, "kakan", s.seq++);
     case "discard": { if (!M.has("lateDora")) flip(s); s.hands[p] = a.tsumogiri ? s.hands[p]! : drop(all, a.tile); if (s.drawn || M.has("callClears")) s.temp[p] = false; const r = s.riichi[p]!; r.ippatsu = false; if (a.riichi) { r.status = "declared"; r.double = first(s, p); } const seq = s.seq++; s.rivers[p]!.push({ tile: a.tile, seq, tsumogiri: a.tsumogiri, riichi: a.riichi, calledBy: null }); s.drawn = null; s.ban = []; s.afterCall = false; openResp(s, p, a.tile, "discard", seq); return; }
-    default: throw Error("차례 행동 아님");
+    default: throw Error("手番の行動ではない");
   }
 }
 function create(setup: RoundSetup): S {
-  if (!eq(sortFaces(setup.wall), sortFaces(FULL_SET)) || setup.scores.reduce((x, y) => x + y, 0) + setup.deposits * 1000 !== 100000) throw Error("잘못된 setup");
+  if (!eq(sortFaces(setup.wall), sortFaces(FULL_SET)) || setup.scores.reduce((x, y) => x + y, 0) + setup.deposits * 1000 !== 100000) throw Error("不正な setup");
   const d = setup.roundNumber - 1; const s: S = { setup: structuredClone(setup), hands: P.map((p) => setup.wall.slice(((p - d + 4) % 4) * 13, ((p - d + 4) % 4) * 13 + 13)), melds: [[], [], [], []], rivers: [[], [], [], []], drawn: null, turn: d as PlayerIndex, draws: 0, kans: 0, dora: 1, pendingDora: 0, seq: 0, riichi: P.map(() => ({ status: "none", double: false, ippatsu: false })), temp: [false, false, false, false], rfuri: [false, false, false, false], called: false, ban: [], afterCall: false, decisions: [0, 0, 0, 0], kanBy: [], pao: P.map(() => ({ daisangen: null, daisuushi: null })), resp: null, sticks: [0, 0, 0, 0], result: null };
   draw(s, d as PlayerIndex); return s;
 }

@@ -19,14 +19,14 @@ const KINDS: ReadonlyMap<TileFace, TileKind> = new Map([
   ["0s", 22],
 ]);
 
-/** 정렬된 패 한 벌 */
+/** 整列した牌一式 */
 export const FULL_SET: readonly TileFace[] = FACES.flatMap((face) =>
   face[0] === "5" && face[1] !== "z" ? [`0${face[1]}`, face, face, face] : [face, face, face, face],
 );
 
 export function kindOf(face: TileFace): TileKind {
   const kind = KINDS.get(face);
-  if (kind === undefined) throw new Error(`알 수 없는 패: ${face}`);
+  if (kind === undefined) throw new Error(`不明な牌: ${face}`);
   return kind;
 }
 
@@ -67,7 +67,7 @@ export function removeTiles(tiles: readonly TileFace[], removed: readonly TileFa
   const rest = [...tiles];
   for (const tile of removed) {
     const index = rest.indexOf(tile);
-    if (index < 0) throw new Error(`손에 없는 패: ${tile}`);
+    if (index < 0) throw new Error(`手にない牌: ${tile}`);
     rest.splice(index, 1);
   }
   return rest;
@@ -83,14 +83,14 @@ export function countKinds(tiles: readonly TileFace[]): number[] {
   return counts;
 }
 
-/** 후로는 깡이어도 3장으로 센다 */
+/** 副露はカンでも3枚と数える */
 export function handSize(hand: Hand): number {
   return hand.concealed.length + hand.melds.length * 3;
 }
 
 export function assertHandSize(hand: Hand, ...sizes: number[]): void {
   if (!sizes.includes(handSize(hand))) {
-    throw new Error(`손패는 ${sizes.join("장 또는 ")}장이어야 한다: ${handSize(hand)}장`);
+    throw new Error(`手牌は${sizes.join("枚または")}枚でなければならない: ${handSize(hand)}枚`);
   }
 }
 

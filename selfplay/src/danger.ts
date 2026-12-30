@@ -11,10 +11,10 @@ import { sampleIdOf } from "./samples.ts";
 export type OpponentDanger = {
   player: PlayerIndex;
   tenpai: boolean;
-  /** 지금 버리면 론할 수 있는 패와, 본장과 공탁을 뺀 손의 점수. 없는 패는 론할 수 없다 */
+  /** 今切ればロンできる牌と、本場と供託を除いた手の点数。ない牌はロンできない */
   rons: Record<TileFace, number>;
 };
-/** opponents는 하가, 대면, 상가 순서 */
+/** opponentsは下家、対面、上家の順 */
 export type DangerRow = { id: string; opponents: OpponentDanger[] };
 
 type WaitOutcome = { tile: TileFace; points: number | null; blockedBy: "furiten" | "noYaku" | null };
@@ -24,7 +24,7 @@ function facesOf(kind: TileKind): TileFace[] {
   return !isHonor(kind) && face[0] === "5" ? [face, `0${face[1]}`] : [face];
 }
 
-/** 깡을 하고 버리는 패는 새 도라가 열린 뒤에 나가므로, 그 도라까지 넣어 점수를 센다 */
+/** カンして切る牌は新ドラがめくれた後に出るので、そのドラも入れて点数を数える */
 function withDiscardDora(state: RoundState): RoundState {
   return { ...state, doraCount: state.kanCount + 1 };
 }
@@ -41,7 +41,7 @@ function waitOutcomes(state: RoundState, opponent: PlayerIndex): WaitOutcome[] {
   });
 }
 
-/** 상대의 실제 손으로 만든 정답이다. 학습 입력에 넣지 않는다 */
+/** 相手の実際の手から作った正解。学習の入力には入れない */
 export function dangersOf({ state, player }: Pick<Decision, "state" | "player">): OpponentDanger[] {
   return [1, 2, 3].map((steps) => {
     const opponent = playerAfter(player, steps);
@@ -62,7 +62,7 @@ export function* dangerRowsOf({ id, rounds }: Pick<MatchRecord, "id" | "rounds">
   }
 }
 
-/** 실제로 버린 패의 정답을, 코어가 그 타패에 열어 준 론과 기보에 남은 론에 맞춰 본다 */
+/** 実際に切った牌の正解を、コアがその打牌に開いたロンと牌譜に残るロンに照合する */
 export function checkDanger(round: RoundRecord, counts: Counts): void {
   const add = (key: string, amount = 1) => { counts[key] = (counts[key] ?? 0) + amount; };
   const { outcome } = resultOf(round);
@@ -71,23 +71,23 @@ export function checkDanger(round: RoundRecord, counts: Counts): void {
     const expected = new Map(dangersOf({ state, player }).flatMap(({ player: opponent, rons }) => (
       action.tile in rons ? [[opponent, rons[action.tile]!]] : []
     )));
-    const fail = (reason: string) => { throw new Error(`${reason}: 이벤트 ${eventIndex}, ${player}번의 ${action.tile}`); };
+    const fail = (reason: string) => { throw new Error(`${reason}: イベント ${eventIndex}、${player}番の${action.tile}`); };
 
     const offered = core.pendingDecisions(core.applyAction(state, player, action).state)
       .filter(({ player: opponent, legal }) => opponent !== player && legal.some(({ type }) => type === "ron"))
       .map((decision) => decision.player);
-    if (offered.sort().join() !== [...expected.keys()].sort().join()) fail("코어가 허락한 론과 다르다");
+    if (offered.sort().join() !== [...expected.keys()].sort().join()) fail("コアが許したロンと違う");
 
     const isUnanswered = ({ type }: RoundRecord["events"][number]) => type !== "responded";
     const rest = round.events.slice(eventIndex + 1);
     const answers = rest.slice(0, rest.findIndex(isUnanswered));
     const declared = answers.flatMap((event) => (event.type === "responded" && event.action.type === "ron" ? [event.player] : []));
-    if (!declared.every((opponent) => expected.has(opponent))) fail("정답에 없는 론이 기보에 있다");
+    if (!declared.every((opponent) => expected.has(opponent))) fail("正解にないロンが牌譜にある");
     if (declared.length === 1 || declared.length === 2) {
       const wins = outcome.type === "win" ? outcome.wins : [];
-      if (wins.map(({ winner }) => winner).sort().join() !== [...declared].sort().join()) fail("화료한 사람이 다르다");
+      if (wins.map(({ winner }) => winner).sort().join() !== [...declared].sort().join()) fail("和了した人が違う");
       for (const { winner, value } of wins) {
-        if ((value.points as { ron: number }).ron !== expected.get(winner)) fail("론 점수가 다르다");
+        if ((value.points as { ron: number }).ron !== expected.get(winner)) fail("ロンの点数が違う");
       }
       add("matchedRons", wins.length);
     }

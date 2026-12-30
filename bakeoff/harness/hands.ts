@@ -4,7 +4,7 @@ import { faceOf, FULL_SET, sortFaces } from "./tiles.ts";
 
 type Group = { type: "chi" | "triplet"; kind: TileKind };
 
-/** 남은 실물에서만 꺼내 5장째 패나 두 번째 적5가 생기지 않게 한다. */
+/** 残りの実物からのみ取り、5枚目の牌や二つ目の赤5が生じないようにする。 */
 class TilePool {
   #faces: TileFace[];
   #random: Random;
@@ -76,7 +76,7 @@ function randomContext(random: Random, hand: Hand): WinContext {
     seatWind: random.pick([0, 1, 2, 3] as const),
     roundWind: random.pick([0, 1] as const),
     riichi,
-    // 매뉴얼에서 복합하지 않는 조합은 진행 쪽이 만들지 않아야 하므로 입력에 넣지 않는다.
+    // マニュアルで複合しない組み合わせは進行側が作らないはずなので入力に入れない。
     ippatsu: riichi !== "none" && !isRinshan && random.next() < 0.2,
     rinshan: isRinshan,
     chankan: isChankan,
@@ -131,7 +131,7 @@ function specialWin(random: Random): { hand: Hand; tile: TileFace } | null {
   return tiles && splitWinTile(random, tiles, []);
 }
 
-/** 대부분 화료형이고, 일부는 한 장을 바꿔 미완성이나 역 없음도 섞는다. */
+/** 大半は和了形で、一部は一枚変えて未完成や役なしも混ぜる。 */
 export function randomWinCase(random: Random): WinCase {
   for (;;) {
     const made = random.next() < 0.06 ? specialWin(random) : standardWin(random);
@@ -158,7 +158,7 @@ export function randomHand(random: Random, size: 13 | 14): Hand {
   }
   const count = size - meldCount * 3;
   if (random.next() < 0.5) return { concealed: sortFaces(pool.takeAny(count)), melds };
-  // 균등하게 뽑은 손은 대부분 3샹텐 이상이라, 한두 색에 몰아 분해가 여러 갈래인 손을 만든다.
+  // 一様に引いた手はほぼ3シャンテン以上なので、一、二色に寄せて分解が何通りもある手を作る。
   const kinds = random.pick(KIND_POOLS);
   const concealed: TileFace[] = [];
   for (let attempt = 0; concealed.length < count && attempt < 200; attempt++) {

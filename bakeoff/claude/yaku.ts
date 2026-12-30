@@ -7,8 +7,8 @@ export type WinShape = {
   reading: Reading;
   isMenzen: boolean;
   hasMelds: boolean;
-  kinds: TileKind[]; // 화료패와 후로를 포함한 모든 패
-  concealedCounts: number[]; // 화료패를 포함하고 후로를 뺀 장수
+  kinds: TileKind[]; // 和了牌と副露を含む全牌
+  concealedCounts: number[]; // 和了牌を含み副露を除いた枚数
   winKind: TileKind;
 };
 

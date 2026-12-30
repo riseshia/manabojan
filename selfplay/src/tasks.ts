@@ -24,7 +24,7 @@ export type TaskResult = { counts: Counts; table?: Table; rejected?: string[] };
 
 async function generate({ seeds, player: name, out }: Extract<Task, { kind: "generate" }>): Promise<TaskResult> {
   const player = PLAYERS[name];
-  if (!player) throw new Error(`없는 플레이어: ${name}. 있는 이름: ${Object.keys(PLAYERS).join(", ")}`);
+  if (!player) throw new Error(`存在しないプレイヤー: ${name}。ある名前: ${Object.keys(PLAYERS).join(", ")}`);
   const cpuBefore = process.threadCpuUsage();
   const startedAt = performance.now();
   const matches: MatchRecord[] = [];

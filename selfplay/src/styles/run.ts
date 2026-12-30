@@ -16,14 +16,14 @@ import { CANDIDATES, type Deviation, type Leaning, type Tally, idOf, lean, seat,
 export type StyleMatch = MatchRecord & { tallies: Tally[]; deviations: Deviation[] };
 export type Offer = { style: string; width: number; decisions: number; changed: number; cost: number };
 
-/** 기준 엔진의 국면에서 두 성향 가운데 하나라도 엔진과 다르게 고른 결정 수와, 그중 둘이 똑같이 고른 수 */
+/** 基準エンジンの局面で、二つのスタイルのどちらかでもエンジンと違う選択をした決定数と、うち二つが同じ選択をした数 */
 export type Overlap = { a: string; b: string; either: number; same: number };
 
 const KINDS = ["play", "tune", "overlap", "scenes"] as const;
 type Task = { kind: (typeof KINDS)[number]; block: number; from: number; out: string; styles: string[]; isSolo: boolean };
 
 const WIDTHS = [0.05, 0.1, 0.2, 0.3, 0.5, 0.8, 1.2, 2, 3];
-/** 성향을 둥글게 늘어놓고 이만큼 떨어진 셋을 한 탁자에 앉힌다. 일곱이면 한 묶음에서 모든 짝이 한 번씩 만난다 */
+/** スタイルを円に並べ、これだけ離れた三つを一卓に座らせる。七つなら一ブロックで全ペアが一度ずつ当たる */
 const TABLE_OFFSETS = [0, 1, 3];
 const [MIN_WORKERS, MAX_WORKERS, LOAD_LIMIT] = [8, 14, 18];
 
@@ -35,8 +35,8 @@ const leaningsOf = (styles: string[]) => styles.flatMap((name): [string, Leaning
 });
 
 /**
- * 한 묶음의 탁자들. 섞어 앉히면 탁자마다 한 자리가 기준 엔진이고 성향마다 세 번 앉는다.
- * 혼자 앉히면(solo) 나머지 셋이 기준 엔진이고, 모든 성향이 같은 패산과 같은 자리에서 둔다.
+ * 一ブロック分の卓。混ぜて座らせると卓ごとに一席が基準エンジンで、各スタイルは三回座る。
+ * 一人で座らせる(solo)と残り三人が基準エンジンで、全スタイルが同じ牌山と同じ席で打つ。
  */
 function tablesOf({ block, from, styles, isSolo }: Task): { seed: number; names: string[] }[] {
   if (isSolo) {
@@ -69,7 +69,7 @@ function remembered(options: Option[]): Option[] {
   });
 }
 
-/** 기준 엔진 넷의 국면에서, 폭마다 성향이 다르게 고르는 비율과 그 값을 센다 */
+/** 基準エンジン四人の局面で、幅ごとにスタイルが違う選択をする割合とその値を数える */
 async function tune({ block, from, styles }: Task): Promise<Offer[]> {
   const leanings = leaningsOf(styles);
   const offers = leanings.flatMap(([style]) => WIDTHS.map((width): Offer => ({ style, width, decisions: 0, changed: 0, cost: 0 })));
@@ -123,24 +123,24 @@ if (isMainThread) {
   });
   const kind = KINDS.find((name) => name === command);
   const { out } = values;
-  if (!kind || !out) throw new Error("사용법: play|tune|overlap --from <첫 시드> --blocks <묶음 수> [--start <첫 묶음>] [--styles call,dama@1] [--solo] --out <폴더>, scenes [--styles …] --out <play를 돌린 폴더>");
+  if (!kind || !out) throw new Error("使い方: play|tune|overlap --from <最初のシード> --blocks <ブロック数> [--start <最初のブロック>] [--styles call,dama@1] [--solo] --out <フォルダ>、scenes [--styles …] --out <playを実行したフォルダ>");
   const styles = values.styles.split(",");
   styles.forEach(styleOf);
-  if (kind === "play" && !values.solo && styles.length < 4) throw new Error("섞어 앉히려면 성향이 넷 이상이어야 한다. 적으면 --solo로 돌린다");
+  if (kind === "play" && !values.solo && styles.length < 4) throw new Error("混ぜて座らせるにはスタイルが4つ以上必要。少なければ--soloで実行する");
   const blocks = kind === "scenes" ? styles.length : Number(values.blocks);
   mkdirSync(join(out, kind), { recursive: true });
-  // 설정이 다른 묶음이 한 폴더에 섞이면 나중에 가릴 수 없다.
+  // 設定の違うブロックが一つのフォルダに混ざると後で区別できない。
   const settings = JSON.stringify({ engine: ENGINE_DIR, from: values.from, styles, isSolo: values.solo });
   const settingsFile = join(out, `${kind}.settings.json`);
-  if (existsSync(settingsFile) && readFileSync(settingsFile, "utf8") !== settings) throw new Error(`다른 설정으로 돌린 결과가 있다: ${settingsFile}`);
+  if (existsSync(settingsFile) && readFileSync(settingsFile, "utf8") !== settings) throw new Error(`違う設定で実行した結果がある: ${settingsFile}`);
   writeFileSync(settingsFile, settings);
   setPriority(10);
   const queue = Array.from({ length: blocks }, (_, i): Task => ({ kind, block: Number(values.start) + i, from: Number(values.from), out, styles, isSolo: values.solo }))
     .filter((task) => !existsSync(fileOf(task)));
-  console.error(`엔진 ${ENGINE_DIR}, 남은 묶음 ${queue.length}`);
+  console.error(`エンジン ${ENGINE_DIR}、残りブロック ${queue.length}`);
   let running = 0;
   const startedAt = performance.now();
-  /** 다른 작업의 부하에 이 작업을 더해 한도를 넘지 않을 만큼만 늘린다 */
+  /** 他の作業の負荷にこの作業を足して上限を超えない分だけ増やす */
   const allowed = () => Math.max(MIN_WORKERS, Math.min(MAX_WORKERS, Math.floor(LOAD_LIMIT - (loadavg()[0]! - running))));
   function fill(): void {
     while (queue.length > 0 && running < allowed()) launch(queue.shift()!);
@@ -152,7 +152,7 @@ if (isMainThread) {
     worker.once("message", async () => {
       await worker.terminate();
       running--;
-      console.error(`묶음 ${task.block} 끝. 남음 ${queue.length}, 도는 중 ${running}, 부하 ${loadavg()[0]!.toFixed(0)}, ${((performance.now() - startedAt) / 60000).toFixed(1)}분`);
+      console.error(`ブロック ${task.block} 完了。残り ${queue.length}、実行中 ${running}、負荷 ${loadavg()[0]!.toFixed(0)}、${((performance.now() - startedAt) / 60000).toFixed(1)}分`);
       fill();
     });
     worker.postMessage(task);
@@ -161,7 +161,7 @@ if (isMainThread) {
 } else {
   parentPort!.on("message", async (task: Task) => {
     const rows = await RUNS[task.kind](task);
-    // 중간에 끊긴 파일을 끝난 묶음으로 잘못 보지 않게, 다 쓴 뒤에 이름을 바꾼다.
+    // 途中で切れたファイルを完了ブロックと誤認しないよう、書き終えてから改名する。
     const file = fileOf(task);
     writeFileSync(`${file}.part`, gzipSync(rows.map((row) => `${JSON.stringify(row)}\n`).join("")));
     renameSync(`${file}.part`, file);

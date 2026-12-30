@@ -5,7 +5,7 @@ import { createRandom } from "../random.ts";
 import type { Snapshot, Step } from "../round.ts";
 import { chooseAction, describeSteps, firstPending, isFinished, MAX_STEPS, randomSetup, snapshotOf } from "../round.ts";
 
-/** 점수, 역, 부가 모두 같으면 부 내역은 어느 해석이든 맞다. */
+/** 点数、役、符がすべて同じなら、符の内訳はどちらの解釈でも正しい。 */
 function withoutTiedFuItems(ours: Snapshot, theirs: Snapshot): [Snapshot, Snapshot, boolean] {
   if (ours.result?.outcome.type !== "win" || theirs.result?.outcome.type !== "win") return [ours, theirs, false];
   const strip = (snapshot: Snapshot): Snapshot => {
@@ -22,10 +22,10 @@ function withoutTiedFuItems(ours: Snapshot, theirs: Snapshot): [Snapshot, Snapsh
 export const pairwise: Check = {
   id: "pairwise",
   contractItems: "10",
-  title: "두 구현의 비교",
+  title: "二つの実装の比較",
   total: { full: 10000, quick: 200 },
   shardSize: { full: 50, quick: 10 },
-  minimumCoverage: { "비교 지점": { full: 500000, quick: 10000 } },
+  minimumCoverage: { "比較点": { full: 500000, quick: 10000 } },
   run([left, right], { seed, count }) {
     const recorder = new Recorder();
     for (let index = seed; index < seed + count; index++) {
@@ -39,18 +39,18 @@ export const pairwise: Check = {
         let rightState = right!.createRound(setup).state;
         for (;;) {
           const [a, b, isTied] = withoutTiedFuItems(snapshotOf(left!, leftState), snapshotOf(right!, rightState));
-          if (isTied) recorder.cover("부 내역만 다른 동점 해석");
-          recorder.cover("비교 지점");
+          if (isTied) recorder.cover("符内訳だけ違う同点の解釈");
+          recorder.cover("比較点");
           const differences = isSame(a, b) ? [] : allDifferences(a, b);
           const kinds = new Map(differences.map((difference) => [difference.path.replace(/\d+/g, "#"), difference]));
           for (const [kind, { path, left: ours, right: theirs }] of kinds) {
             if (reported.has(kind)) continue;
             reported.add(kind);
-            recorder.fail(`불일치: ${kind}`, `${path}: ${canonical(ours)} ≠ ${canonical(theirs)}`, reproduction());
+            recorder.fail(`不一致: ${kind}`, `${path}: ${canonical(ours)} ≠ ${canonical(theirs)}`, reproduction());
           }
-          // 할 수 있는 행동이 다르면 같은 행동으로 이어갈 수 없다. 그 밖의 차이는 뒤의 차이를 가리지 않게 계속 본다.
+          // できる行動が違えば同じ行動では続けられない。それ以外の差は後の差を隠さないよう見続ける。
           if (!isSame(a.pending, b.pending) || isFinished(left!, leftState) || isFinished(right!, rightState)) break;
-          if (steps.length >= MAX_STEPS) throw new Error(`${MAX_STEPS}번의 행동 뒤에도 끝나지 않음`);
+          if (steps.length >= MAX_STEPS) throw new Error(`${MAX_STEPS}回の行動後も終わらない`);
           const decision = firstPending(left!, leftState);
           const action = chooseAction(left!, leftState, decision, random, index % 2 === 0 ? "uniform" : "winFirst");
           steps.push({ player: decision.player, action });

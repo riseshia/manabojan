@@ -1,4 +1,4 @@
-// 사용법: node src/styles/page.ts <run의 폴더> <결과를 쓸 폴더>. play, scenes, overlap 결과를 읽어 HTML 한 장을 만든다
+// 使い方: node src/styles/page.ts <runのフォルダ> <結果を書くフォルダ>。play、scenes、overlapの結果を読み、HTMLを1ページ作る
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -192,7 +192,7 @@ function scenesHtml(style: string): string {
   const sorted = [...own].sort((a, b) => change(b) - change(a));
   const best = change(sorted[0]!) > 0 ? sorted[0]! : null;
   const worst = change(sorted.at(-1)!) < 0 ? sorted.at(-1)! : null;
-  // 결과로 고르지 않은 장면도 하나 보여 준다. scenes는 이미 무작위 순서다.
+  // 結果で選ばなかった場面も一つ見せる。scenesはすでに無作為順。
   const plain = own.find((scene) => scene !== best && scene !== worst && change(scene) === 0) ?? own.find((scene) => scene !== best && scene !== worst);
   const [better, worse] = [own.filter((scene) => change(scene) > 0).length, own.filter((scene) => change(scene) < 0).length];
   return `<p>다르게 고른 장면 ${own.length}개를 무작위로 뽑아, 그 한 수만 엔진대로 바꿔 같은 패산으로 다시 두었다. 이득 ${better}개, 손해 ${worse}개, 같음 ${own.length - better - worse}개. 아래는 그중 셋이다.</p>

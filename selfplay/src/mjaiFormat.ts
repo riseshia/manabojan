@@ -31,5 +31,5 @@ export function fromPai(pai: string): TileFace {
   if (honor >= 0) return `${honor + 1}z`;
   if (/^5[mps]r$/.test(pai)) return `0${pai[1]}`;
   if (/^[1-9][mps]$/.test(pai)) return pai;
-  throw new Error(`읽을 수 없는 패: ${pai}`);
+  throw new Error(`読めない牌: ${pai}`);
 }

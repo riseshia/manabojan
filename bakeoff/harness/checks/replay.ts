@@ -8,10 +8,10 @@ import { describeSteps, playRandomRound, randomSetup, snapshotOf } from "../roun
 export const replay: Check = {
   id: "replay",
   contractItems: "3",
-  title: "이벤트만으로 복원",
+  title: "イベントだけで復元",
   total: { full: 1000, quick: 20 },
   shardSize: { full: 10, quick: 2 },
-  minimumCoverage: { "복원 지점": { full: 50000, quick: 1000 } },
+  minimumCoverage: { "復元点": { full: 50000, quick: 1000 } },
   run([core], { seed, count }) {
     const recorder = new Recorder();
     for (let index = seed; index < seed + count; index++) {
@@ -25,8 +25,8 @@ export const replay: Check = {
             const restored = core!.replay(JSON.parse(JSON.stringify(events)) as unknown[]);
             const original = snapshotOf(core!, state);
             const copy = snapshotOf(core!, restored);
-            recorder.cover("복원 지점");
-            if (!isSame(original, copy)) recorder.fail("복원 불일치", describeDifference(original, copy), reproduction());
+            recorder.cover("復元点");
+            if (!isSame(original, copy)) recorder.fail("復元の不一致", describeDifference(original, copy), reproduction());
           },
         });
       } catch (error) {

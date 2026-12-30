@@ -90,7 +90,7 @@ function valueOf(shape: WinShape, dora: WinValue["dora"], ctx: WinContext): WinV
   return { ok: true, yaku: yaku.sort(byYakuOrder), dora, han, yakuman: 0, fu, fuItems, limit, points };
 }
 
-/** 역만은 han이 0이라, 점수가 같은 카조에 역만에 밀리지 않도록 판보다 먼저 비교한다. */
+/** 役満はhanが0なので、同点の数え役満に負けないよう翻より先に比べる。 */
 function isBetter(a: WinValue, b: WinValue): boolean {
   const difference =
     totalPoints(a.points) - totalPoints(b.points) || a.yakuman - b.yakuman || a.han - b.han || a.fu - b.fu;

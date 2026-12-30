@@ -4,8 +4,8 @@ import { countKinds, isYaochu } from "../../../bakeoff/claude/tiles.ts";
 import type { Hand, ShantenResult, UkeireResult } from "../../../bakeoff/contract/types.ts";
 
 /**
- * 엔진이 가장 오래 쓰는 샹텐과 유효패만, 한 색의 계산을 기억해 두는 방법으로 바꾼 코어. 값은 코어와 같다(styles.test.ts).
- * 표의 [머리 수 × 5 + 몸통 수]는 그때 만들 수 있는 타츠의 최대 개수이고, 만들 수 없으면 -1이다.
+ * エンジンが最も長く使うシャンテンと有効牌だけを、一色の計算を記憶する方式に替えたコア。値はコアと同じ(styles.test.ts)。
+ * 表の[雀頭の数 × 5 + 面子の数]はそのとき作れる塔子の最大数で、作れなければ-1。
  */
 type Table = Int8Array;
 
@@ -39,7 +39,7 @@ function compute(counts: number[], isHonor: boolean): Table {
   return table;
 }
 
-/** 내용이 같은 표에 같은 번호를 준다. 서로 다른 표는 얼마 되지 않아 합친 결과까지 기억해 둘 수 있다 */
+/** 内容が同じ表には同じ番号を付ける。異なる表はわずかなので、合わせた結果まで記憶できる */
 const tables: Table[] = [];
 const ids = new Map<string, number>();
 const merged: number[][] = [];

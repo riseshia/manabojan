@@ -30,14 +30,14 @@ function choiceOf(event: CoreEvent): { player: PlayerIndex; action: Action } | n
   }
 }
 
-/** 결정한 순간의 상태와 그때 고른 행동 */
+/** 決定した瞬間の状態と、そのとき選んだ行動 */
 export function* decisionsOf({ events }: Pick<RoundRecord, "events">): Generator<Decision> {
   let state: RoundState | null = null;
   let asked: RoundState | null = null;
   for (const [eventIndex, event] of events.entries()) {
     const choice = choiceOf(event);
     if (choice) yield { eventIndex, ...choice, state: asked! };
-    // 명깡·가깡의 도라는 타패를 고른 뒤, 타패 이벤트 앞에서 열린다. 고를 때는 아직 보이지 않았다.
+    // 明槓・加槓のドラは打牌を選んだ後、打牌イベントの前にめくれる。選ぶ時点ではまだ見えていない。
     const isRevealedByDiscard = event.type === "doraRevealed" && state?.phase.type === "turn";
     state = stateAfter(state, event);
     if (!isRevealedByDiscard) asked = state;
@@ -46,6 +46,6 @@ export function* decisionsOf({ events }: Pick<RoundRecord, "events">): Generator
 
 export function resultOf({ events }: Pick<RoundRecord, "events">): RoundResult {
   const last = events.at(-1);
-  if (last?.type !== "roundEnded") throw new Error("끝나지 않은 국이다");
+  if (last?.type !== "roundEnded") throw new Error("終了していない局");
   return last.result;
 }

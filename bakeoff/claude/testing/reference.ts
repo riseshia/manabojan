@@ -26,7 +26,7 @@ type Majiang = {
   };
 };
 
-// 타입 선언이 없는 패키지라 쓰는 부분만 여기서 적는다.
+// 型宣言のないパッケージなので、使う部分だけここに書く。
 const Majiang = createRequire(import.meta.url)("@kobalab/majiang-core") as Majiang;
 
 const YAKU_NAMES: Record<YakuId, string> = {
@@ -61,7 +61,7 @@ function meldText({ type, tiles, calledTile }: Meld): string {
 
 function toShoupai(hand: Hand, drawn?: TileFace): Shoupai {
   const melds = hand.melds.map((meld) => `,${meldText(meld)}`).join("");
-  // 손패가 14장이면 마지막 패가 쯔모패로 읽힌다.
+  // 手牌が14枚なら最後の牌がツモ牌と読まれる。
   return Majiang.Shoupai.fromString(suitText(hand.concealed) + (drawn ? suitText([drawn]) : "") + melds);
 }
 
@@ -86,7 +86,7 @@ function kindsOfGroup({ kind, type }: GroupPlan): TileKind[] {
   return new Array<TileKind>(type === "quad" ? 4 : 3).fill(kind);
 }
 
-/** 역만과 비싼 역이 충분히 나오도록 쓸 수 있는 패를 자주 좁힌다 */
+/** 役満や高い役が十分出るよう、使える牌をしばしば絞る */
 function randomTheme(random: Random): TileKind[] {
   const all = Array.from({ length: 34 }, (_, kind) => kind);
   const suit = randomInt(random, 3);
@@ -244,7 +244,7 @@ export function compareWin(hand: Hand, tile: TileFace, ctx: WinContext): Compari
   return { isSame, yaku: ours.yaku.map(({ id }) => id), detail };
 }
 
-/** 내역만으로 판, 부, 지불액을 다시 계산해 맞춘다. 제품 코드의 점수 함수는 쓰지 않는다. */
+/** 内訳だけから翻、符、支払額を再計算して照合する。製品コードの点数関数は使わない。 */
 export function isConsistent(value: WinValue, ctx: WinContext): boolean {
   const han = value.yaku.reduce((sum, yaku) => sum + yaku.han, 0) + value.dora.dora + value.dora.red + value.dora.ura;
   const rawFu = value.fuItems.reduce((sum, { fu }) => sum + fu, 0);
@@ -271,7 +271,7 @@ export function isConsistent(value: WinValue, ctx: WinContext): boolean {
   return value.limit === limit && JSON.stringify(value.points) === JSON.stringify(points);
 }
 
-/** 완성에 가까운 손도 나오도록 화료 손에서 몇 장을 바꾼다 */
+/** 完成に近い手も出るよう、和了の手から数枚を入れ替える */
 export function randomHand(random: Random): Hand {
   if (random() < 0.4) {
     const suits = pick(random, [["m"], ["m", "z"], ["m", "p", "s", "z"], ["m", "p", "s", "z"]]);

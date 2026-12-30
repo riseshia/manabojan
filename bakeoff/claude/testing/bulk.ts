@@ -1,4 +1,4 @@
-// 오래 걸리는 대량 검사의 한 조각. 예: node testing/bulk.ts play 0 2000
+// 時間のかかる大量検査の一片。例: node testing/bulk.ts play 0 2000
 import { core } from "../index.ts";
 import {
   type Mode, checkConservation, checkHiddenHands, checkPurity, checkReplay, checkResponseOrder, checkUnseenWall,
@@ -13,7 +13,7 @@ function add(counts: Counts, key: string, amount = 1): void {
   counts[key] = (counts[key] ?? 0) + amount;
 }
 
-/** 화료로 끝나는 국도 충분히 섞이게 한다 */
+/** 和了で終わる局も十分に混ざるようにする */
 function mixedMode(seed: number): Mode {
   return seed % 3 === 0 ? "cpu" : randomMode(seed);
 }
@@ -79,13 +79,13 @@ function play(seed: number, mode: Mode, counts: Counts): void {
 
 export function runBulk(name: string, start: number, count: number): Counts {
   const check = CHECKS[name];
-  if (!check) throw new Error(`없는 검사: ${name}`);
+  if (!check) throw new Error(`存在しない検査: ${name}`);
   const counts: Counts = {};
   for (let seed = start; seed < start + count; seed++) {
     try {
       check(seed, counts);
     } catch (error) {
-      throw new Error(`${name} 시드 ${seed}`, { cause: error });
+      throw new Error(`${name} シード ${seed}`, { cause: error });
     }
   }
   return counts;

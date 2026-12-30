@@ -30,13 +30,13 @@ export type ResponsePhase = {
   tile: TileFace;
   kind: "discard" | "kakan";
   seq: number;
-  /** 답한 순서가 상태에 남지 않도록 PlayerIndex 자리에 넣는다 */
+  /** 答えた順番が状態に残らないようPlayerIndexの位置に入れる */
   responses: PerPlayer<ResponseAction | null>;
 };
 export type Phase =
   | { type: "turn"; player: PlayerIndex; forbiddenKinds: TileKind[] }
   | ResponsePhase
-  | { type: "transition" } // 이벤트와 이벤트 사이에만 나타난다
+  | { type: "transition" } // イベントとイベントの間にのみ現れる
   | { type: "ended"; result: RoundResult };
 
 export type RoundState = {
@@ -63,13 +63,13 @@ export function playerAfter(player: PlayerIndex, steps: number): PlayerIndex {
 
 function validateSetup(setup: RoundSetup): void {
   const { wall, scores, deposits, honba, roundNumber, roundWind } = setup;
-  if (sortTiles(wall).join() !== FULL_SET.join()) throw new Error("패산은 정해진 구성의 136장이어야 한다");
-  if (![1, 2, 3, 4].includes(roundNumber) || ![0, 1].includes(roundWind)) throw new Error("없는 국이다");
+  if (sortTiles(wall).join() !== FULL_SET.join()) throw new Error("牌山は定められた構成の136枚でなければならない");
+  if (![1, 2, 3, 4].includes(roundNumber) || ![0, 1].includes(roundWind)) throw new Error("存在しない局");
   if (![honba, deposits].every((count) => Number.isInteger(count) && count >= 0)) {
-    throw new Error("본장과 공탁은 0 이상의 정수여야 한다");
+    throw new Error("本場と供託は0以上の整数でなければならない");
   }
   if (scores.length !== 4 || scores.reduce((sum, score) => sum + score, deposits * RIICHI_STICK) !== TOTAL_POINTS) {
-    throw new Error(`점수와 공탁의 합은 ${TOTAL_POINTS}이어야 한다`);
+    throw new Error(`点数と供託の合計は${TOTAL_POINTS}でなければならない`);
   }
 }
 
@@ -110,7 +110,7 @@ export function nextWallTile({ setup, drawCount }: RoundState): TileFace {
   return setup.wall[LIVE_WALL_START + drawCount]!;
 }
 
-/** 방금 성립한 깡의 영상패 */
+/** 直前に成立したカンの嶺上牌 */
 export function rinshanTile({ setup, kanCount }: RoundState): TileFace {
   return setup.wall[RINSHAN_START + kanCount - 1]!;
 }
@@ -144,7 +144,7 @@ export function isKan(meld: Meld): boolean {
   return meld.type === "minkan" || meld.type === "kakan" || meld.type === "ankan";
 }
 
-/** 네 깡을 두 명 이상이 나눠 했으면 다음 타패를 론하지 않는 한 유국이다 */
+/** 四つのカンを二人以上で分けた場合、次の打牌がロンされなければ流局 */
 export function isFourKansByMany(state: RoundState): boolean {
   return state.kanCount === MAX_KANS && state.players.filter(({ melds }) => melds.some(isKan)).length >= 2;
 }
@@ -152,7 +152,7 @@ export function isFourKansByMany(state: RoundState): boolean {
 export function furitenOf(state: RoundState, player: PlayerIndex): PlayerView["furiten"] {
   const { river, missedWin } = state.players[player];
   const hand = handOf(state, player);
-  // 울고 나서 타패하기 전의 14장에는 정해진 대기가 없다.
+  // 鳴いて打牌する前の14枚には決まった待ちがない。
   const waitKinds = handSize(hand) === 13 ? waits(hand) : [];
   return { discard: river.some(({ tile }) => waitKinds.includes(kindOf(tile))), ...missedWin };
 }

@@ -17,7 +17,7 @@ function expect(isValid: boolean, message: string): asserts isValid {
   if (!isValid) throw new Error(message);
 }
 
-/** 기보에 나온 패를 뽑힌 자리에 놓고, 나온 적 없는 자리는 남은 패로 채운다 */
+/** 牌譜に出た牌を引かれた位置に置き、出なかった位置は残り牌で埋める */
 function rebuildWall(kyoku: MjaiEvent[]): TileFace[] {
   const wall = new Array<TileFace | null>(136).fill(null);
   let [live, rinshan, dora] = [52, 122, 126];
@@ -25,7 +25,7 @@ function rebuildWall(kyoku: MjaiEvent[]): TileFace[] {
   for (const event of kyoku) {
     if (event.type === "start_kyoku") {
       event.tehais.forEach((hand, player) => {
-        expect(hand.length === 13, "배패가 13장이 아니다");
+        expect(hand.length === 13, "配牌が13枚でない");
         hand.forEach((pai, i) => { wall[((player - event.oya + 4) % 4) * 13 + i] = fromPai(pai); });
       });
       wall[dora++] = fromPai(event.dora_marker);
@@ -46,10 +46,10 @@ function rebuildWall(kyoku: MjaiEvent[]): TileFace[] {
 
 function setupOf(kyoku: MjaiEvent[]): RoundSetup {
   const [start] = kyoku;
-  expect(start?.type === "start_kyoku", "국이 start_kyoku로 시작하지 않는다");
+  expect(start?.type === "start_kyoku", "局がstart_kyokuで始まらない");
   const roundWind = ["E", "S"].indexOf(start.bakaze);
-  expect(roundWind >= 0, `지원하지 않는 장풍: ${start.bakaze}`);
-  expect(start.oya === start.kyoku - 1, "0번 자리가 동1국의 친이 아니다");
+  expect(roundWind >= 0, `未対応の場風: ${start.bakaze}`);
+  expect(start.oya === start.kyoku - 1, "0番の席が東1局の親でない");
   return {
     wall: rebuildWall(kyoku), roundWind: roundWind as RoundSetup["roundWind"], roundNumber: start.kyoku as RoundSetup["roundNumber"],
     honba: start.honba, deposits: start.kyotaku, scores: start.scores as RoundSetup["scores"],
@@ -59,28 +59,28 @@ function setupOf(kyoku: MjaiEvent[]): RoundSetup {
 function isDrawOf(state: RoundState, { deltas }: Ryukyoku): boolean {
   const result = core.resultOf(state);
   if (!result || result.outcome.type === "win") return false;
-  // mjai의 deltas는 앞서 낸 리치봉을 넣지 않는다.
+  // mjaiのdeltasは先に出したリーチ棒を含まない。
   const paid = result.deltas.map((delta, player) => delta + (state.players[player]!.riichi.status === "accepted" ? RIICHI_STICK : 0));
   return !deltas || isDeepStrictEqual(paid, deltas);
 }
 
-/** 룰이 다른 곳의 기보를 조용히 받아들이지 않도록, 코어가 계산한 결과와 적힌 결과를 맞춰 본다 */
+/** ルールの違う所の牌譜を黙って受け入れないよう、コアが計算した結果と記録された結果を照合する */
 function checkEnding(kyoku: MjaiEvent[], state: RoundState): void {
   const result = core.resultOf(state);
-  expect(result !== null, "국이 끝나지 않았다");
+  expect(result !== null, "局が終わっていない");
   const indicators = kyoku.flatMap((event) => ("dora_marker" in event ? [fromPai(event.dora_marker)] : []));
-  expect(isDeepStrictEqual(core.viewFor(state, 0).doraIndicators, indicators), "도라 표시패가 다르다");
+  expect(isDeepStrictEqual(core.viewFor(state, 0).doraIndicators, indicators), "ドラ表示牌が違う");
   const draw = kyoku.find((event) => event.type === "ryukyoku");
-  if (draw) return expect(isDrawOf(state, draw), "유국 정산이 다르다");
+  if (draw) return expect(isDrawOf(state, draw), "流局精算が違う");
 
   const horas = kyoku.filter((event) => event.type === "hora");
   const wins = result.outcome.type === "win" ? result.outcome.wins : [];
-  expect(wins.length === horas.length && wins.length > 0, "화료 수가 다르다");
+  expect(wins.length === horas.length && wins.length > 0, "和了数が違う");
   for (const { actor, deltas, ura_markers } of horas) {
     const win = wins.find(({ winner }) => winner === actor);
-    expect(win !== undefined, "화료자가 다르다");
-    expect(!deltas || isDeepStrictEqual(win.payments, deltas), "화료 점수가 다르다");
-    expect(!ura_markers || isDeepStrictEqual(win.uraIndicators, ura_markers.map(fromPai)), "뒷도라 표시패가 다르다");
+    expect(win !== undefined, "和了者が違う");
+    expect(!deltas || isDeepStrictEqual(win.payments, deltas), "和了点が違う");
+    expect(!ura_markers || isDeepStrictEqual(win.uraIndicators, ura_markers.map(fromPai)), "裏ドラ表示牌が違う");
   }
 }
 
@@ -112,7 +112,7 @@ function replayKyoku(kyoku: MjaiEvent[]): RoundRecord {
     if (next?.type === "daiminkan") return new Map([[next.actor, { type: "minkan" }]]);
     if (next?.type === "ryukyoku") {
       const canRon = core.pendingDecisions(state).filter(({ legal }) => legal.some(({ type }) => type === "ron"));
-      // mjai에는 삼가화라는 표시가 없다. 셋이 론할 수 있고, 모두 넘겼을 때의 유국과 맞지 않으면 삼가화다.
+      // mjaiには三家和の表示がない。三人がロンでき、全員見送った流局と合わなければ三家和。
       if (canRon.length === 3 && !isDrawOf(passAll(), next)) {
         return new Map(canRon.map(({ player }) => [player, { type: "ron" }]));
       }
@@ -123,12 +123,12 @@ function replayKyoku(kyoku: MjaiEvent[]): RoundRecord {
   function respondAfter(index: number): void {
     const claims = claimsAfter(index);
     const claimed = Math.max(0, ...[...claims.values()].map(({ type }) => PRIORITY[type]!));
-    // 응답할 사람이 없으면 코어는 이미 다음 사람의 쯔모까지 가 있다.
+    // 応答する人がいなければ、コアはすでに次の人のツモまで進んでいる。
     const pending = core.pendingDecisions(state).filter(({ legal }) => legal.some(({ type }) => type === "pass"));
-    expect([...claims.keys()].every((player) => pending.some((decision) => decision.player === player)), "할 수 없는 응답이 있다");
+    expect([...claims.keys()].every((player) => pending.some((decision) => decision.player === player)), "できない応答がある");
     for (const { player, legal } of pending) {
       const claim = claims.get(player);
-      // 더 센 행동에 밀린 응답은 mjai에 적히지 않는다. 넘겼는지 밀렸는지 알 수 없다.
+      // より強い行動に負けた応答はmjaiに書かれない。見送ったのか負けたのかは分からない。
       const isKnownPass = legal.every(({ type }) => type === "pass" || PRIORITY[type]! > claimed);
       if (!claim && !isKnownPass) unobserved.push(events.length);
       act(player, claim ?? { type: "pass" });
@@ -140,7 +140,7 @@ function replayKyoku(kyoku: MjaiEvent[]): RoundRecord {
     switch (event.type) {
       case "tsumo": {
         const drawn = core.viewFor(state, event.actor).drawn;
-        expect(drawn?.tile === fromPai(event.pai), "쯔모한 사람이나 패가 진행과 다르다");
+        expect(drawn?.tile === fromPai(event.pai), "ツモした人か牌が進行と違う");
         break;
       }
       case "reach":
@@ -176,22 +176,22 @@ function splitKyokus(events: MjaiEvent[]): MjaiEvent[][] {
   return starts.map((start, i) => events.slice(start, starts[i + 1]));
 }
 
-/** 받아들일 수 없는 기보면 이유를 담은 예외를 던진다 */
+/** 受け入れられない牌譜なら理由を持つ例外を投げる */
 export function matchFromMjai(events: MjaiEvent[], id: string): MatchRecord {
-  expect(events.at(-1)?.type === "end_game", "대국이 끝까지 적혀 있지 않다");
+  expect(events.at(-1)?.type === "end_game", "対局が最後まで記録されていない");
   const rounds = splitKyokus(events).map(replayKyoku);
   const results = rounds.map(resultOf);
   rounds.slice(1).forEach((round, i) => {
     const [first] = round.events;
     const { scores, deposits, nextHonba } = results[i]!;
-    expect(first?.type === "roundStarted", "국이 시작되지 않았다");
+    expect(first?.type === "roundStarted", "局が開始されていない");
     const { setup } = first;
     expect(
-      isDeepStrictEqual([setup.scores, setup.deposits, setup.honba], [scores, deposits, nextHonba]), "앞 국의 결과와 다음 국의 시작이 이어지지 않는다",
+      isDeepStrictEqual([setup.scores, setup.deposits, setup.honba], [scores, deposits, nextHonba]), "前局の結果と次局の開始がつながらない",
     );
   });
   const last = results.at(-1);
-  expect(last !== undefined, "국이 없다");
+  expect(last !== undefined, "局がない");
   const [first, ...others] = standingsOf(last.scores);
   const start = events.find((event) => event.type === "start_game");
   return {

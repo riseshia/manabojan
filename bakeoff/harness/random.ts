@@ -5,7 +5,7 @@ export type Random = {
   shuffle<T>(items: readonly T[]): T[];
 };
 
-/** mulberry32. 시드만 있으면 실패를 다시 만들 수 있어야 해서 Math.random을 쓰지 않는다. */
+/** mulberry32。シードだけで失敗を再現できる必要があるのでMath.randomは使わない。 */
 export function createRandom(seed: number): Random {
   let state = seed >>> 0;
   const next = () => {
@@ -19,7 +19,7 @@ export function createRandom(seed: number): Random {
     next,
     int,
     pick: (items) => {
-      if (items.length === 0) throw new Error("빈 목록에서 고를 수 없음");
+      if (items.length === 0) throw new Error("空の一覧からは選べない");
       return items[int(items.length)]!;
     },
     shuffle: (items) => {

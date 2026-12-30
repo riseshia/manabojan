@@ -22,7 +22,7 @@ function chooseAction(random: Random, mode: Mode, state: RoundState, { player, l
   return mode === "winFirst" && win ? win : pick(random, sorted);
 }
 
-/** 국을 끝까지 두며 모든 결정 지점을 넘겨준다. 마지막 스냅샷은 끝난 국이다. */
+/** 局を最後まで打ち、すべての決定点を渡す。最後のスナップショットは終了した局。 */
 export function* playRound(seed: number, mode: Mode, given?: RoundSetup): Generator<Snapshot> {
   const random = createRandom(seed);
   const setup = given ?? randomSetup(random);
@@ -38,7 +38,7 @@ export function* playRound(seed: number, mode: Mode, given?: RoundSetup): Genera
     state = next.state;
     steps.push({ player: decision.player, action });
     events.push(...next.events);
-    assert(steps.length < 1000, "국이 끝나지 않는다");
+    assert(steps.length < 1000, "局が終わらない");
     yield { state, steps: [...steps], events: [...events] };
   }
 }
@@ -49,18 +49,18 @@ function viewsOf(state: RoundState): PlayerView[] {
 
 export function checkConservation({ state }: Snapshot): void {
   const { wall } = state.setup;
-  assert(same(sortTiles(core.auditTiles(state)), sortTiles(wall)), "패가 보존되지 않는다");
+  assert(same(sortTiles(core.auditTiles(state)), sortTiles(wall)), "牌が保存されていない");
   const result = core.resultOf(state);
-  assert((result === null) === core.pendingDecisions(state).length > 0, "결정도 결과도 없거나 둘 다 있다");
+  assert((result === null) === core.pendingDecisions(state).length > 0, "決定も結果もないか、両方ある");
   if (!result) return;
-  assert(result.scores.reduce((a, b) => a + b) + result.deposits * 1000 === 100000, "점수가 보존되지 않는다");
-  assert(result.scores.every((score, i) => score === state.setup.scores[i]! + result.deltas[i]!), "증감이 어긋난다");
+  assert(result.scores.reduce((a, b) => a + b) + result.deposits * 1000 === 100000, "点数が保存されていない");
+  assert(result.scores.every((score, i) => score === state.setup.scores[i]! + result.deltas[i]!), "増減が合わない");
 }
 
 export function checkReplay({ state, events }: Snapshot): void {
   const replayed = core.replay(JSON.parse(JSON.stringify(events)) as CoreEvent[]);
-  assert(same(replayed, state), "복원한 상태가 다르다");
-  assert(same(viewsOf(replayed), viewsOf(state)), "복원한 시야가 다르다");
+  assert(same(replayed, state), "復元した状態が違う");
+  assert(same(viewsOf(replayed), viewsOf(state)), "復元した視点が違う");
 }
 
 function deepFreeze<T>(value: T): T {
@@ -76,11 +76,11 @@ export function checkPurity({ state }: Snapshot): void {
   const before = JSON.stringify(state);
   for (const { player, legal } of core.pendingDecisions(state)) {
     const view = deepFreeze(core.viewFor(state, player));
-    assert(same(core.simpleCpu(view), core.simpleCpu(view)), "CPU가 결정적이지 않다");
+    assert(same(core.simpleCpu(view), core.simpleCpu(view)), "CPUが決定的でない");
     const keys = legal.map((action) => JSON.stringify(action));
-    assert(new Set(keys).size === keys.length, "같은 행동이 두 번 들어 있다");
+    assert(new Set(keys).size === keys.length, "同じ行動が二度含まれる");
     for (const action of legal) {
-      assert(same(core.applyAction(state, player, action), core.applyAction(state, player, action)), "호출마다 다르다");
+      assert(same(core.applyAction(state, player, action), core.applyAction(state, player, action)), "呼び出しごとに違う");
     }
   }
   for (const player of PLAYERS) {
@@ -94,10 +94,10 @@ export function checkPurity({ state }: Snapshot): void {
       } catch {
         isThrown = true;
       }
-      assert(isThrown, "불법 행동을 받아들였다");
+      assert(isThrown, "非合法な行動を受け入れた");
     }
   }
-  assert(JSON.stringify(state) === before, "입력이 바뀌었다");
+  assert(JSON.stringify(state) === before, "入力が変わった");
 }
 
 function permutations<T>(items: readonly T[]): T[][] {
@@ -105,7 +105,7 @@ function permutations<T>(items: readonly T[]): T[][] {
   return items.flatMap((item, i) => permutations(items.filter((_, j) => j !== i)).map((rest) => [item, ...rest]));
 }
 
-/** 확인한 응답 묶음의 수를 돌려준다 */
+/** 確認した応答の組の数を返す */
 export function checkResponseOrder(random: Random, { state }: Snapshot): number {
   const decisions = core.pendingDecisions(state);
   if (decisions.length < 2) return 0;
@@ -113,7 +113,7 @@ export function checkResponseOrder(random: Random, { state }: Snapshot): number 
   const outcomes = permutations(chosen).map((steps) =>
     JSON.stringify(steps.reduce((current, { player, action }) => core.applyAction(current, player, action).state, state)),
   );
-  assert(new Set(outcomes).size === 1, "응답 순서에 따라 결과가 다르다");
+  assert(new Set(outcomes).size === 1, "応答順で結果が違う");
   return 1;
 }
 
@@ -130,17 +130,17 @@ function shufflePositions(random: Random, wall: TileFace[], positions: number[])
   return result;
 }
 
-/** 아직 나오지 않은 패를 섞어도 네 명의 시야가 같아야 한다 */
+/** まだ出ていない牌を混ぜても四人の視点は同じでなければならない */
 export function checkUnseenWall(random: Random, { state, steps }: Snapshot): void {
   const wall = shufflePositions(random, state.setup.wall, unseenPositions(state));
   const replayed = steps.reduce(
     (current, { player, action }) => core.applyAction(current, player, action).state,
     core.createRound({ ...state.setup, wall }).state,
   );
-  assert(same(viewsOf(replayed), viewsOf(state)), "아직 나오지 않은 패가 시야에 새어 나온다");
+  assert(same(viewsOf(replayed), viewsOf(state)), "まだ出ていない牌が視点に漏れている");
 }
 
-/** 상대가 아직 손에 쥔 패의 패산 위치 */
+/** 相手がまだ手に持つ牌の牌山上の位置 */
 function hiddenHandPositions({ state, events }: Snapshot, viewer: PlayerIndex): number[] {
   const { wall, roundNumber } = state.setup;
   const held = PLAYERS.map((player) => {
@@ -204,11 +204,11 @@ function passUntil(state: RoundState, isReached: (state: RoundState) => boolean)
   return current;
 }
 
-/** 상대의 숨은 손패까지 바꿔도 보는 사람의 시야가 같아야 한다. 진행이 달라진 시도는 false */
+/** 相手の伏せた手牌まで変えても、見る人の視点は同じでなければならない。進行が変わった試行はfalse */
 export function checkHiddenHands(random: Random, snapshot: Snapshot, viewer: PlayerIndex): boolean {
   const { state } = snapshot;
   const positions = [...hiddenHandPositions(snapshot, viewer), ...unseenPositions(state)];
-  // 전부 섞으면 공개 행동이 거의 불법이 되므로 몇 장만 바꾼다.
+  // 全部混ぜると公開行動がほぼ非合法になるので数枚だけ変える。
   const moved = shuffle(random, positions).slice(0, 2 + Math.floor(random() * 10));
   const wall = shufflePositions(random, state.setup.wall, moved);
   let current: RoundState | null = core.createRound({ ...state.setup, wall }).state;
@@ -222,6 +222,6 @@ export function checkHiddenHands(random: Random, snapshot: Snapshot, viewer: Pla
   const expected = core.viewFor(state, viewer);
   current = passUntil(current, (candidate) => core.viewFor(candidate, viewer).decisionId === expected.decisionId);
   if (!current) return false;
-  assert(same(core.viewFor(current, viewer), expected), `상대의 손패가 시야에 새어 나온다: ${viewer}`);
+  assert(same(core.viewFor(current, viewer), expected), `相手の手牌が視点に漏れている: ${viewer}`);
   return true;
 }

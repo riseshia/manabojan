@@ -6,7 +6,7 @@ import { ExpectationError } from "../scene.ts";
 export const ruleCases: Check = {
   id: "ruleCases",
   contractItems: "9",
-  title: "룰 사례",
+  title: "ルール事例",
   total: { full: RULE_CASES.length, quick: RULE_CASES.length },
   shardSize: { full: 5, quick: 5 },
   minimumCoverage: {},
@@ -19,7 +19,7 @@ export const ruleCases: Check = {
         const name = unverifiedRule ? `${title} [† ${unverifiedRule}]` : title;
         recorder.fail(name, error instanceof ExpectationError ? error.message : errorMessage(error), { title });
       }
-      if (unverifiedRule) recorder.cover("† 항목에 기대는 사례");
+      if (unverifiedRule) recorder.cover("†項目に頼る事例");
       recorder.report.checked++;
     }
     return recorder.report;

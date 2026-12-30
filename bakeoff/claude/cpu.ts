@@ -24,7 +24,7 @@ function chooseDiscard(view: PlayerView, discards: Discard[]): Discard {
   const visible = visibleCounts(view);
 
   let best: { discard: Discard; result: UkeireResult } | null = null;
-  // 값이 같으면 자패와 뒤쪽 패부터 버린다.
+  // 値が同じなら字牌と後ろの牌から切る。
   for (const discard of [...discards].sort((a, b) => kindOf(b.tile) - kindOf(a.tile))) {
     const rest = handWithout(discard.tile);
     if (shanten(rest).min > target) continue;
@@ -38,7 +38,7 @@ function isYakuhai(kind: number, { me, dealer, roundWind }: PlayerView): boolean
   return isDragon(kind) || kind === 27 + roundWind || kind === 27 + ((me - dealer + 4) % 4);
 }
 
-/** 역패가 확보되는 울기 가운데 샹텐이 줄어드는 것만 한다 */
+/** 役牌が確保できる鳴きのうち、シャンテンが下がるものだけする */
 function chooseCall(view: PlayerView): Action {
   const { hand, respondingTo, legalActions } = view;
   const called = respondingTo!.tile;

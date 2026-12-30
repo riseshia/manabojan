@@ -13,13 +13,13 @@ async function wildMatch(seed: number) {
   return playMatch(seed, [player, player, player, player], ["a", "b", "c", "d"]);
 }
 
-test("패 이름을 mjai 표기로 바꾼다", () => {
+test("牌の名前をmjai表記に変換する", () => {
   assert.deepEqual(["1m", "0m", "5p", "0s", "1z", "4z", "5z", "6z", "7z"].map(toPai), ["1m", "5mr", "5p", "5sr", "E", "N", "P", "F", "C"]);
   assert.deepEqual(["9s", "5pr", "W", "C"].map(fromPai), ["9s", "0p", "3z", "7z"]);
   assert.throws(() => fromPai("?"));
 });
 
-test("깡 도라가 타패 뒤에 적혀 있고 점수 증감이 없는 기보도 같은 표본이 된다", async () => {
+test("カンドラが打牌の後に記録され、点数増減がない牌譜も同じサンプルになる", async () => {
   let moved = 0;
   for (let seed = 1; seed <= 30; seed++) {
     const match = await wildMatch(seed);
@@ -37,7 +37,7 @@ test("깡 도라가 타패 뒤에 적혀 있고 점수 증감이 없는 기보�
   assert.ok(moved > 0);
 });
 
-test("다른 응답에 밀린 사람의 패스는 표본에서 뺀다", async () => {
+test("他の応答に負けた人のパスはサンプルから除く", async () => {
   let overridden = 0;
   for (let seed = 1; seed <= 20; seed++) {
     const match = await wildMatch(seed);
@@ -51,14 +51,14 @@ test("다른 응답에 밀린 사람의 패스는 표본에서 뺀다", async ()
   assert.ok(overridden > 0);
 });
 
-test("코어의 계산과 맞지 않는 기보는 받아들이지 않는다", async () => {
+test("コアの計算と合わない牌譜は受け入れない", async () => {
   const events = matchToMjai(await wildMatch(1));
   const changed = (type: MjaiEvent["type"], change: object) => {
     const index = events.findIndex((event) => event.type === type);
     assert.ok(index >= 0);
     return events.map((event, i) => (i === index ? ({ ...event, ...change } as MjaiEvent) : event));
   };
-  assert.throws(() => matchFromMjai(changed("hora", { deltas: [1, 2, 3, 4] }), "x"), /화료 점수/);
-  assert.throws(() => matchFromMjai(changed("start_kyoku", { bakaze: "W" }), "x"), /장풍/);
-  assert.throws(() => matchFromMjai(events.slice(0, -1), "x"), /끝까지/);
+  assert.throws(() => matchFromMjai(changed("hora", { deltas: [1, 2, 3, 4] }), "x"), /和了点/);
+  assert.throws(() => matchFromMjai(changed("start_kyoku", { bakaze: "W" }), "x"), /場風/);
+  assert.throws(() => matchFromMjai(events.slice(0, -1), "x"), /最後まで/);
 });

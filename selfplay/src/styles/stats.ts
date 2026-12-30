@@ -7,9 +7,9 @@ import { type RoundRecord, readJsonLines } from "../record.ts";
 import { core } from "./fastCore.ts";
 import type { StyleMatch } from "./run.ts";
 
-/** 비율은 [분자, 분모]로 더해 두고 마지막에 나눈다 */
+/** 比率は[分子, 分母]で足しておき、最後に割る */
 type Sums = Record<string, [count: number, of: number]>;
-type Metric = { value: number; low: number; high: number; count: number; of: number; /** 기준 엔진과의 차이의 99% 구간이 0을 벗어났는가 */ differs: "up" | "down" | null };
+type Metric = { value: number; low: number; high: number; count: number; of: number; /** 基準エンジンとの差の99%区間が0を外れたか */ differs: "up" | "down" | null };
 export type StyleReport = { style: string; matches: number; wins: number; metrics: Record<string, Metric> };
 
 export const YAKU_GROUPS: Record<string, YakuId[]> = {
@@ -18,7 +18,7 @@ export const YAKU_GROUPS: Record<string, YakuId[]> = {
   menzenTsumo: ["menzenTsumo"], ippatsu: ["ippatsu"], iipeikou: ["iipeikou", "ryanpeikou"], flush: ["honitsu", "chinitsu"], toitoi: ["toitoi"], chiitoitsu: ["chiitoitsu"],
   straight: ["sanshokuDoujun", "ittsuu"], outside: ["chanta", "junchan"], sanankou: ["sanankou"],
 };
-/** 드문 역은 한쪽이 0회이기만 해도 오차 범위가 0으로 좁아져 다르다고 나온다. 두 쪽 모두 이만큼은 나올 만할 때만 견준다 */
+/** 稀な役は片方が0回なだけで誤差範囲が0に縮み、違うと出る。両方ともこれくらいは出そうなときのみ比べる */
 const MIN_EXPECTED = 10;
 const HAN_STEPS = [[1, 1], [2, 2], [3, 3], [4, 4], [5, 99]] as const;
 
@@ -32,7 +32,7 @@ export function pointsOf({ value: { points } }: WinRecord): number {
   return points.fromDealer === null ? points.fromNonDealer * 3 : points.fromDealer + points.fromNonDealer * 2;
 }
 
-/** 그 국에서 사람마다 한 일. closedTenpai는 울지 않고 텐파이인 채로 패를 버린 적이 있는가 */
+/** その局で各人がしたこと。closedTenpaiは鳴かずにテンパイのまま打牌したことがあるか */
 function roundFacts({ events }: RoundRecord) {
   const facts = ([0, 1, 2, 3] as const).map(() => ({ riichi: false, called: false, closedTenpai: false, kans: 0 }));
   let state: ReturnType<typeof stateAfter> | null = null;
@@ -68,7 +68,7 @@ export function sumsOf(match: StyleMatch): { style: string; sums: Sums }[] {
   for (const round of match.rounds) {
     const facts = roundFacts(round);
     const last = round.events.at(-1)!;
-    if (last.type !== "roundEnded") throw new Error("끝나지 않은 국이다");
+    if (last.type !== "roundEnded") throw new Error("終了していない局");
     const { outcome } = last.result;
     const wins = outcome.type === "win" ? outcome.wins : [];
     for (const player of [0, 1, 2, 3] as PlayerIndex[]) {
@@ -102,7 +102,7 @@ export function sumsOf(match: StyleMatch): { style: string; sums: Sums }[] {
   return seats;
 }
 
-/** 대국 단위로 다시 뽑아 오차를 잰다. 한 대국의 국들은 서로 얽혀 있다 */
+/** 対局単位で再抽出して誤差を測る。一対局の局は互いに絡んでいる */
 export function report(matches: StyleMatch[], resamples = 2000): { styles: StyleReport[]; pairs: { a: string; b: string; differing: string[] }[] } {
   const names = ["base", ...new Set(matches.flatMap(({ players }) => players))].filter((name, index, all) => all.indexOf(name) === index);
   const perMatch = matches.map((match) => {

@@ -24,7 +24,7 @@ const toMajiangTile = (face: TileFace) => `${face[1]}${face[0]}`;
 function meldNotation(meld: Meld): string {
   const suit = meld.tiles[0]![1]!;
   const digits = (faces: readonly TileFace[]) => faces.map((face) => face[0]).join("");
-  // majiang-core는 깡의 적5를 마지막 자리(가깡에서 더한 패) 앞에 두어야 받아들인다.
+  // majiang-coreはカンの赤5を最後の位置(加槓で足した牌)の前に置かないと受け付けない。
   const tiles = [...meld.tiles];
   switch (meld.type) {
     case "ankan": return `${suit}${digits(tiles)}`;
@@ -78,7 +78,7 @@ export function oracleWin(hand: Hand, tile: TileFace, context: WinContext): Orac
     if (doraKey) dora[doraKey] = Number(fanshu);
     else {
       const id = YAKU_BY_NAME[name];
-      if (!id) throw new Error(`대조표에 없는 역: ${name}`);
+      if (!id) throw new Error(`対照表にない役: ${name}`);
       yaku.push(`${id}:${won.damanguan ? 0 : fanshu}`);
     }
   }
