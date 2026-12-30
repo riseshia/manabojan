@@ -1,7 +1,9 @@
-import { useState } from "react";
-import type { Candidate, SafetyLabel } from "../advisor/index";
-import { type RankedLine, type Sentence, type TermId } from "../explain/index";
+import { Fragment, useState } from "react";
+import type { PlayerIndex } from "@contract";
+import type { Candidate, ReasonCode, SafetyLabel } from "../advisor/index";
+import { type ForecastLine, type RankedLine, type Sentence, type TermId } from "../explain/index";
 import { seatName } from "../explain/names";
+import { ForecastHeads, FullForecast, MainForecast, rateText, Risk, RiskOverview, UNDER_STEP } from "./Forecast";
 import { Inlines, SentenceText, type PointAt } from "./Inlines";
 import type { Study } from "./study";
 import type { StudyState } from "./useStudy";
@@ -14,13 +16,31 @@ const SAFETY_TERMS: Record<SafetyLabel, TermId> = {
   genbutsu: "genbutsu", suji: "suji", kabe: "kabe", katasuji: "katasuji", musuji: "musuji", honor: "jihai",
 };
 
+/** 見出しの理由がすでに伝えている数値は、その横で繰り返さない */
+const UKEIRE_CODES: readonly ReasonCode[] = ["UKEIRE", "UKEIRE_LESS", "UKEIRE_MORE"];
+const SAFETY_CODES: readonly ReasonCode[] = ["GENBUTSU", "SUJI", "KABE", "KATASUJI", "MUSUJI", "HONOR_DANGER"];
+
 /** 推奨を出せない局面では、数値だけを参考として見せ、順位は付けない */
 export const hasRanks = ({ explanation }: Pick<Study, "explanation">) => explanation.recommended.length > 0;
 
+/** リーチを受けて守る局面。アガリ率では候補を比べられないので、切る牌の危険度を見せる */
+export function isDefense({ advice, explanation }: Study): boolean {
+  if (!hasRanks({ explanation }) || !advice.candidates.some(({ danger }) => danger.length > 0)) return false;
+  const top = advice.candidates.find(({ id }) => id === explanation.ranking[0]!.candidateId)!;
+  return top.plan === "fold" || advice.candidates.every(({ forecast }) => rateText(forecast.win) === UNDER_STEP);
+}
+
+/** 同じ順位の打牌を1行にまとめる */
+export function groupByRank(lines: RankedLine[]): RankedLine[][] {
+  return [...new Set(lines.map(({ rank }) => rank))].map((rank) => lines.filter((line) => line.rank === rank));
+}
+
 /** 1〜3位と、それ以外。鳴くかどうかの判断では、行動ごとに最もよいものだけを先に見せる */
-export function splitRanking({ advice, explanation }: Study): { main: RankedLine[]; rest: RankedLine[] } {
+export function splitRanking(study: Study): { main: RankedLine[]; rest: RankedLine[] } {
+  const { advice, explanation } = study;
+  const isGrouped = advice.kind === "turn" && isDefense(study);
   const isMain = (line: RankedLine) => (advice.kind === "call" ? line.isBestOfAction : line.rank <= MAIN_RANKS);
-  const main = explanation.ranking.filter(isMain).slice(0, MAX_MAIN_ROWS);
+  const main = explanation.ranking.filter(isMain).slice(0, isGrouped ? undefined : MAX_MAIN_ROWS);
   const rest = explanation.ranking.filter((line) => !main.includes(line));
   if (!hasRanks({ explanation })) {
     const orderOf = ({ candidateId }: RankedLine) => advice.candidates.findIndex(({ id }) => id === candidateId);
@@ -63,33 +83,41 @@ export function Answer({ state, chosen, onPoint, onFocus, onSettings }: Props) {
 
 function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPoint" | "onFocus"> & { study: Study }) {
   const { advice, explanation } = study;
-  const { recommended, discardVerdict, planVerdict, goal, summary, ranking, cards, notices } = explanation;
+  const { forecast, discardVerdict, planVerdict, goal, summary, ranking, cards, notices } = explanation;
   const [opened, setOpened] = useState<string | null>(null);
   const { main, rest } = splitRanking(study);
   const isMine = ({ candidateId }: RankedLine) => chosen?.ids.includes(candidateId) ?? false;
   const all = [...main, ...rest];
   const mine = all.find(isMine);
   const isCall = advice.kind === "call";
-  const hasThreat = advice.candidates.some(({ danger }) => danger.length === 1);
   const isAgreed = mine?.rank === 1 && hasRanks(study);
+  const isRisk = isDefense(study);
+  const isCompared = mine !== undefined && !isAgreed && hasRanks(study);
   const isNoticeFirst = !hasRanks(study) || advice.standardTop !== null;
   const conditions = ranking.flatMap((line) => cards[line.candidateId]!.conditions.map((condition) => ({ line, condition })));
 
-  const rowOf = (line: RankedLine, badge: string | null) => (
-    <Row
-      key={line.candidateId}
-      line={line}
-      badge={badge}
-      hasThreat={hasThreat}
-      study={study}
-      isMine={isMine(line)}
-      isOpen={opened === line.candidateId}
-      onToggle={() => setOpened(opened === line.candidateId ? null : line.candidateId)}
-      onPoint={onPoint}
-      onFocus={onFocus}
-    />
-  );
-  const badgeOf = ({ rank }: RankedLine) => (hasRanks(study) ? `推奨${rank}位` : "参考");
+  const rowOf = (lines: RankedLine[], badge: string | null) => {
+    const [line] = lines;
+    const id = line!.candidateId;
+    return (
+      <Row
+        key={id}
+        lines={lines}
+        badge={badge}
+        study={study}
+        isMine={lines.some(isMine)}
+        isRisk={isRisk}
+        base={line === main[0] || (isCompared && line !== mine) ? null : forecast}
+        isOpen={opened === id}
+        onToggle={() => setOpened(opened === id ? null : id)}
+        onPoint={onPoint}
+        onFocus={onFocus}
+      />
+    );
+  };
+  const rowsOf = (lines: RankedLine[]) => (isRisk && !isCall ? groupByRank(lines) : lines.map((line) => [line]));
+  const columns = isRisk ? "columns is-risk" : "columns";
+  const badgeOf = ({ rank }: RankedLine) => (hasRanks(study) ? `${rank}位` : "参考");
   const noticeList = notices.length > 0 && (
     <div className="notices">
       {notices.map((notice, i) => <p key={i} className="ui-sub"><SentenceText sentence={notice} /></p>)}
@@ -98,37 +126,37 @@ function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPo
 
   return (
     <>
-      <dl className="versus">
-        {recommended.length === 1 && (
-          <div>
-            <dt className="ui-sub">{isCall ? "推奨" : "推奨打牌"}</dt>
-            <dd>{recommended.map((title, i) => <span key={i}><Inlines inlines={title} /></span>)}</dd>
-          </div>
-        )}
-        {chosen && (
-          <div>
-            <dt className="ui-sub">あなたの選択</dt>
-            <dd>
-              {mine && advice.kind === "turn" ? <Inlines inlines={mine.title} /> : chosen.label}
-              {isAgreed && <span className="ui-badge is-pick">一致</span>}
-              {mine && !isAgreed && !isCall && hasRanks(study) && <span className="ui-badge">{mine.rank}位</span>}
-            </dd>
-          </div>
-        )}
-      </dl>
-      <p className="verdict"><span><Inlines inlines={discardVerdict} /></span>{planVerdict && <span><Inlines inlines={planVerdict} /></span>}</p>
+      <p className="verdict"><span><Inlines inlines={discardVerdict} /></span>{planVerdict && <span><Inlines inlines={planVerdict} /></span>}{advice.isProvisional && hasRanks(study) && <span>順位は暫定</span>}</p>
       {isNoticeFirst && noticeList}
       <section>
-        <div className={hasThreat ? "columns has-threat ui-sub" : "columns ui-sub"}>
-          <span>{advice.isProvisional && hasRanks(study) && <>順位は暫定<small className="basis">推定</small></>}</span>
-          <span>受け入れ</span>
-          {hasThreat && <span>安全度</span>}
-        </div>
+        {isRisk && !chosen && <RiskOverview lines={forecast} />}
+        {forecast.length > 0 && (
+          <div className={`${columns} ui-sub`}>
+            <span>
+              <small className="basis">推定</small> CPU相手の目安
+            </span>
+            <ForecastHeads isRisk={isRisk} />
+          </div>
+        )}
+        {(chosen || (forecast.length > 0 && !isRisk)) && (
+          <div className={`${columns} now`}>
+            {chosen ? (
+              <span>
+                <span className="ui-badge is-pick">選択</span>
+                <strong>{mine && !isCall ? <Inlines inlines={mine.title} /> : chosen.label}</strong>
+                {mine && hasRanks(study) && !isCall && <span className="ui-sub"> {mine.rank}位</span>}
+              </span>
+            ) : <span>いまの局面</span>}
+            {isRisk && mine && <Risk candidates={[candidateOf(advice, mine)]} />}
+            {!isRisk && (mine || !chosen) && <MainForecast lines={mine ? cards[mine.candidateId]!.forecast : forecast} base={isCompared ? forecast : null} />}
+          </div>
+        )}
         <ol className="ranking">
-          {main.map((line) => rowOf(line, badgeOf(line)))}
-          {mine && !main.includes(mine) && rowOf(mine, isCall ? null : badgeOf(mine))}
+          {rowsOf(main).map((lines) => rowOf(lines, badgeOf(lines[0]!)))}
+          {mine && !main.includes(mine) && rowOf([mine], isCall ? null : badgeOf(mine))}
         </ol>
       </section>
+      {!isNoticeFirst && noticeList}
       <p className="ui-sub"><SentenceText sentence={goal} hasLabel /></p>
       <details>
         <summary>くわしい理由</summary>
@@ -145,66 +173,128 @@ function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPo
       {rest.length > 0 && (
         <details>
           <summary>{isCall ? "鳴いたあとのほかの切り方" : hasRanks(study) ? "ほかの順位" : "ほかの候補"}</summary>
-          <ol className="ranking">{rest.filter((line) => line !== mine).map((line) => rowOf(line, isCall ? null : badgeOf(line)))}</ol>
+          <ol className="ranking">{rowsOf(rest.filter((line) => line !== mine)).map((lines) => rowOf(lines, isCall ? null : badgeOf(lines[0]!)))}</ol>
         </details>
       )}
-      {!isNoticeFirst && noticeList}
       {advice.unrated.length > 0 && <p className="ui-sub">カンと{term("九種九牌", "キュウシュキュウハイ")}は、まだ順位に入っていません。</p>}
     </>
   );
 }
 
+const candidateOf = (advice: Study["advice"], line: RankedLine) => advice.candidates.find(({ id }) => id === line.candidateId)!;
+
 type RowProps = Pick<Props, "onPoint" | "onFocus"> & {
-  line: RankedLine;
+  /** 2つ以上なら、同じ順位の打牌をまとめた行 */
+  lines: RankedLine[];
   badge: string | null;
-  hasThreat: boolean;
   study: Study;
   isMine: boolean;
+  isRisk: boolean;
+  base: ForecastLine[] | null;
   isOpen: boolean;
   onToggle: () => void;
 };
-function Row({ line, badge, hasThreat, study: { advice, explanation, hints }, isMine, isOpen, onToggle, onPoint, onFocus }: RowProps) {
-  const candidate = advice.candidates.find(({ id }) => id === line.candidateId)!;
-  const card = explanation.cards[line.candidateId]!;
-  const [first] = candidate.steps;
-  const isTop = badge !== null && line.rank === 1 && hasRanks({ explanation });
+function Row({ lines, badge, study, isMine, isRisk, base, isOpen, onToggle, onPoint, onFocus }: RowProps) {
+  const { advice, explanation } = study;
+  const [line] = lines;
+  const candidates = lines.map((each) => candidateOf(advice, each));
+  const isGroup = lines.length > 1;
+  const isTop = badge !== null && line!.rank === 1 && hasRanks({ explanation });
+  const focusOn = ({ candidateId }: RankedLine) => ({
+    onPointerEnter: () => onFocus(candidateId),
+    onPointerLeave: () => onFocus(null),
+  });
   return (
-    <li
-      className={isMine ? "ui-inset is-mine" : "ui-inset"}
-      onPointerEnter={() => onFocus(line.candidateId)}
-      onPointerLeave={() => onFocus(null)}
-    >
-      <button className={hasThreat ? "row has-threat" : "row"} aria-expanded={isOpen} onClick={onToggle}>
+    <li className={isMine ? "ui-inset is-mine" : "ui-inset"} {...(isGroup ? {} : focusOn(line!))}>
+      <button className={isRisk ? "row columns is-risk" : "row columns"} aria-expanded={isOpen} onClick={onToggle}>
         <span className="rowHead">
           {badge && <span className={`ui-badge ${isTop ? "is-advice" : ""}`}>{badge}</span>}
-          <strong>{first.type === "discard" && <TileFaceImage face={first.tile} />}<Inlines inlines={line.title} /></strong>
+          {isGroup ? <GroupTitle candidates={candidates} /> : <Title line={line!} candidate={candidates[0]!} />}
         </span>
-        {candidate.plan !== "win" && (
-          <span className="ui-sub">{candidate.shanten === 0 && "待ち"}<b className="ui-digits">{candidate.ukeire.total}</b>枚</span>
-        )}
-        {candidate.danger.length > 0 && (
-          <span className={candidate.danger.length > 1 ? "safeties ui-sub" : "ui-sub"}>
-            {candidate.danger.map(({ player, label, combinations }) => (
-              <span key={player} className="safety">
-                {candidate.danger.length > 1 && <Inlines inlines={[seatName(player, advice.dealer)]} />}
-                <Inlines inlines={[{ t: "term", id: SAFETY_TERMS[label] }]} />
-                {label !== "genbutsu" && <span><b className="ui-digits">{combinations}</b>通り</span>}
-              </span>
-            ))}
-          </span>
-        )}
+        {isRisk ? <Risk candidates={candidates} /> : <MainForecast lines={explanation.cards[line!.candidateId]!.forecast} base={base} />}
       </button>
-      <p className={hints[line.candidateId]!.noYaku ? "headline noYaku" : "headline"}>
-        <SentenceText sentence={line.headline} onPoint={onPoint} hasLabel />
-      </p>
-      {isOpen && (
-        <div className="card">
-          <CardLines title="メリット" sentences={card.merits} onPoint={onPoint} />
-          <CardLines title="デメリット" sentences={card.demerits} onPoint={onPoint} />
-          <CardLines title="安全度" sentences={card.safety} onPoint={onPoint} />
+      {isGroup
+        ? <p className="headline"><SafetySummary candidates={candidates} dealer={advice.dealer} /><small className="basis">計算値</small></p>
+        : <Headline line={line!} study={study} isRisk={isRisk} onPoint={onPoint} />}
+      {isOpen && lines.map((each, i) => (
+        <div key={each.candidateId} className="card" {...(isGroup ? focusOn(each) : {})}>
+          {isGroup && (
+            <>
+              <Title line={each} candidate={candidates[i]!} />
+              <Headline line={each} study={study} isRisk={isRisk} onPoint={onPoint} />
+            </>
+          )}
+          <Card card={explanation.cards[each.candidateId]!} base={base} onPoint={onPoint} />
         </div>
-      )}
+      ))}
     </li>
+  );
+}
+
+function Title({ line, candidate: { steps: [first] } }: { line: RankedLine; candidate: Candidate }) {
+  return <strong>{first.type === "discard" && <TileFaceImage face={first.tile} />}<Inlines inlines={line.title} /></strong>;
+}
+
+function GroupTitle({ candidates }: { candidates: Candidate[] }) {
+  const faces = candidates.flatMap(({ steps: [first] }) => (first.type === "discard" ? [first] : []));
+  return (
+    <strong>
+      {faces.map(({ tile, riichi }, i) => (
+        <Fragment key={i}>{i > 0 && "・"}<Inlines inlines={[{ t: "tile", face: tile }]} />{riichi && "リーチ"}<wbr /></Fragment>
+      ))}
+    </strong>
+  );
+}
+
+type HeadlineProps = Pick<Props, "onPoint"> & { line: RankedLine; study: Study; isRisk: boolean };
+function Headline({ line, study: { advice, hints }, isRisk, onPoint }: HeadlineProps) {
+  const candidate = candidateOf(advice, line);
+  const { headline } = line;
+  const isAbout = (codes: readonly ReasonCode[]) => headline.code !== null && codes.includes(headline.code);
+  return (
+    <p className="headline">
+      <span className={hints[line.candidateId]!.noYaku ? "noYaku" : undefined}><SentenceText sentence={headline} onPoint={onPoint} hasLabel /></span>
+      {!isRisk && candidate.plan !== "win" && !isAbout(UKEIRE_CODES) && (
+        <span className="ui-sub">{candidate.shanten === 0 ? "待ち" : "受け入れ"}{candidate.ukeire.total}枚</span>
+      )}
+      {(candidate.danger.length > 1 || !isAbout(SAFETY_CODES)) && <SafetySummary candidates={[candidate]} dealer={advice.dealer} />}
+    </p>
+  );
+}
+
+/** リーチした人ごとの安全度。同じ順位でも根拠は違うことがあるので、種類ごとに並べる */
+function SafetySummary({ candidates, dealer }: { candidates: Candidate[]; dealer: PlayerIndex }) {
+  const [first] = candidates;
+  return first!.danger.map(({ player }) => {
+    const dangers = candidates.flatMap(({ danger }) => danger.filter((each) => each.player === player));
+    return (
+      <span key={player} className="ui-sub">
+        {first!.danger.length > 1 && <><Inlines inlines={[seatName(player, dealer)]} />に</>}
+        {[...new Set(dangers.map(({ label }) => label))].map((label, i) => {
+          const counts = dangers.filter((each) => each.label === label).map(({ combinations }) => combinations);
+          const [min, max] = [Math.min(...counts), Math.max(...counts)];
+          return (
+            <Fragment key={label}>
+              {i > 0 && "、"}
+              <Inlines inlines={[{ t: "term", id: SAFETY_TERMS[label] }]} />
+              {label !== "genbutsu" && `${min === max ? min : `${min}〜${max}`}通り`}
+            </Fragment>
+          );
+        })}
+      </span>
+    );
+  });
+}
+
+type CardProps = Pick<Props, "onPoint"> & { card: Study["explanation"]["cards"][string]; base: ForecastLine[] | null };
+function Card({ card, base, onPoint }: CardProps) {
+  return (
+    <>
+      <CardLines title="メリット" sentences={card.merits} onPoint={onPoint} />
+      <CardLines title="デメリット" sentences={card.demerits} onPoint={onPoint} />
+      <FullForecast lines={card.forecast} base={base} />
+      <CardLines title="安全度" sentences={card.safety} onPoint={onPoint} />
+    </>
   );
 }
 

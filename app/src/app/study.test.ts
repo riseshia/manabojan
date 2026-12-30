@@ -1,8 +1,9 @@
 import { expect, test } from "vitest";
 import { EXAMPLES } from "../advisor/testing/examples";
 import { NORMAL_STYLE } from "../advisor/index";
-import { plainText, type Sentence } from "../explain/index";
-import { splitRanking } from "./Answer";
+import { plainText, type ForecastLine, type Sentence } from "../explain/index";
+import { groupByRank, isDefense, splitRanking } from "./Answer";
+import { changeOf, rateText } from "./Forecast";
 import { absentTiles, evidenceKeys, stepMarks } from "./marks";
 import { sceneOf } from "./scene";
 import { candidatesFor, studyOf } from "./study";
@@ -65,4 +66,34 @@ test("a call marks the tiles it uses and the discard as different tiles", () => 
   const marks = stepMarks(candidate, scene);
   expect(marks.map(({ kind }) => kind)).toEqual(["use", "use", "discard"]);
   expect(new Set(marks.map(({ key }) => key)).size).toBe(3);
+});
+
+test("forecast changes compare the rounded values that are shown", () => {
+  const lineOf = (win: string, points: number): ForecastLine[] => [
+    { id: "win", label: [], value: [{ t: "text", s: win }] },
+    { id: "points", label: [], value: [{ t: "text", s: "約" }, { t: "num", value: points, unit: "点" }] },
+  ];
+  const [win, points] = lineOf("約25%", 5000);
+  expect(changeOf(win!, lineOf("約35%", 4000))).toEqual({ from: "35%", to: "25%" });
+  expect(changeOf(points!, lineOf("約35%", 4000))).toEqual({ from: "4000", to: "5000点" });
+  expect(changeOf(win!, lineOf("約25%", 4000))).toBe("same");
+  expect(changeOf(win!, null)).toBeNull();
+});
+
+test.each(examples)("$name: hints carry no forecast, which would reveal the recommendation", ({ study }) => {
+  for (const hint of Object.values(study.hints)) expect(hint).not.toHaveProperty("forecast");
+});
+
+test("the risk of the discard replaces the win rate only when defending against a riichi", () => {
+  expect(examples.filter(({ study }) => isDefense(study)).map(({ name }) => name)).toEqual(["three", "four"]);
+});
+
+test("tied discards share one row and every one of the top three ranks is kept", () => {
+  const { study } = examples.find(({ name }) => name === "three")!;
+  const groups = groupByRank(splitRanking(study).main);
+  expect(groups.map((lines) => lines.map(({ title }) => plainText(title)))).toEqual([["4筒切り"], ["南切り", "白切り", "中切り"], ["1萬切り"]]);
+});
+
+test("a small chance is never shown as zero", () => {
+  expect([0, 0.02, 0.056, 0.13].map(rateText)).toEqual(["5%未満", "5%未満", "約5%", "約15%"]);
 });
