@@ -75,6 +75,9 @@ export const OTHERS_END_BY_TURN = [
 /** 지금 리치자가 있을 때. 순에 따라 거의 달라지지 않는다. 첨자는 리치자 수 */
 export const RIICHI_ENDS = [0, 0.142, 0.223, 0.3] as const;
 
+/** 리치하려면 패산이 이만큼 남아 있어야 한다 */
+export const MIN_WALL_FOR_RIICHI = 4;
+
 /** 황패까지 갔을 때 텐파이를 지키고 있을 비율. 남의 리치에 접는 일이 많다 */
 export const TENPAI_HOLD = 0.5;
 /** 역 없이 운 손의 텐파이료는 패산이 이만큼 남았을 때부터 센다. 그 전에는 나중에 울어도 되기 때문이다 */

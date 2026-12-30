@@ -1,5 +1,5 @@
 import type { YakuId } from "@contract";
-import type { Advice, Forecast } from "../advisor/types";
+import type { Advice, Candidate, Forecast } from "../advisor/types";
 import { join, line, num, term } from "./inline";
 import { yakuName } from "./names";
 import type { ForecastLine, Inline } from "./types";
@@ -17,9 +17,9 @@ function rate(chance: number): Inline[] {
 }
 
 /** 화면에 낼 예측값. 상황이 평가 범위를 벗어나면 비어 있다 */
-export function forecastLines(forecast: Forecast, advice: Advice): ForecastLine[] {
+export function forecastLines({ forecast, danger }: Pick<Candidate, "forecast" | "danger">, advice: Advice): ForecastLine[] {
   if (advice.discardConfidence === "outOfScope") return [];
-  const { win, dealIn, points, han, yaku, top } = forecast;
+  const { win, dealIn, dealInNow, points, han, yaku, top } = forecast;
   const seat = (advice.me - advice.dealer + 4) % 4;
   const isWon = win === 1;
   const about = isWon ? "" : "約";
@@ -27,13 +27,13 @@ export function forecastLines(forecast: Forecast, advice: Advice): ForecastLine[
     { id: "win", label: line`アガリ率`, value: rate(win) },
     { id: "dealIn", label: line`この局の${term("houjuu")}率`, value: rate(dealIn) },
   ];
+  // 리치한 사람에게 이번 타패로 쏘일 확률. 버리지 않거나 리치가 없으면 따로 보지 않는다.
+  if (danger.length > 0) lines.push({ id: "dealInNow", label: line`この牌の${term("houjuu")}率`, value: rate(dealInNow) });
   // 화료할 일이 거의 없으면 화료했을 때의 값은 뜻이 없다.
-  if (points !== null && han !== null && win * 100 >= RATE_STEP / 2) {
+  if (points !== null && win * 100 >= RATE_STEP / 2) {
     const shownPoints = isWon ? points : Math.max(1000, Math.round(points / POINT_STEP) * POINT_STEP);
-    lines.push(
-      { id: "points", label: line`平均${term("daten")}`, value: line`${about}${num(shownPoints, "点")}` },
-      { id: "han", label: line`平均の翻数`, value: line`${about}${num(Math.max(1, Math.round(han)), "翻")}` },
-    );
+    lines.push({ id: "points", label: line`平均${term("daten")}`, value: line`${about}${num(shownPoints, "点")}` });
+    if (han !== null) lines.push({ id: "han", label: line`平均の翻数`, value: line`${about}${num(Math.max(1, Math.round(han)), "翻")}` });
     const shown = groupYaku(yaku).filter(({ chance }) => chance * 100 >= RATE_STEP / 2).slice(0, SHOWN_YAKU);
     if (shown.length > 0) {
       const names = shown.map(({ id, chance }) => line`${yakuName(id, seat, advice.roundWind)} ${rate(chance)}`);

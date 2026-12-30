@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { type Truth, gradePosition, measureTruth } from "./attack";
 import { measureDanger } from "./danger";
+import { measureConsistency } from "./consistency";
 import { measureForecast, measurePlace } from "./forecast";
 import { measureHazard } from "./hazard";
 import { measureRound } from "./match";
@@ -13,6 +14,7 @@ export function run(mode: string, seeds: number[], options: Record<string, strin
     if (mode === "truth") return measureTruth(seed, Number(options.samples ?? 400));
     if (mode === "match") return measureRound(seed, (options.players ?? "engine,simple,cpu").split(","));
     if (mode === "shape") return measureShape(seed);
+    if (mode === "consistency") return measureConsistency(seed);
     if (mode === "forecast") return measureForecast(seed);
     if (mode === "place") return measurePlace(seed);
     if (mode === "danger") return measureDanger(seed);

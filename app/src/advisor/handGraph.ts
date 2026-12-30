@@ -67,10 +67,21 @@ export function winContext(sight: Sight, change: Partial<WinContext>): WinContex
   };
 }
 
+/** 5에만 있는 적5의 표기 */
+function redFaceOf(kind: TileKind): TileFace | null {
+  const face = faceOf(kind);
+  return face[0] === "5" && face[1] !== "z" ? `0${face[1]}` : null;
+}
+
 /** 한 번의 분석에서만 쓰고 버리는 그래프. 같은 손은 한 번만 계산한다 */
 export function createHandGraph(sight: Sight, canRiichi: boolean): HandGraph {
   const { unseen, view } = sight;
   const held = countKinds([...heldTiles(view), ...view.hand.melds.flatMap((meld) => meld.tiles)]);
+  /** 이미 보이는 적5는 대기로 남아 있지 않다 */
+  const seenFaces = new Set([
+    ...sight.visibleFaces, ...heldTiles(view), ...view.hand.melds.flatMap((meld) => meld.tiles),
+    ...(view.respondingTo ? [view.respondingTo.tile] : []),
+  ]);
   const nodes = new Map<string, HandNode>();
   const shantens = new Map<string, number>();
   const ukeires = new Map<string, ReturnType<typeof core.ukeire>>();
@@ -110,14 +121,22 @@ export function createHandGraph(sight: Sight, canRiichi: boolean): HandGraph {
     const available = availableOf(hand);
     const isClosed = isMenzen(hand);
     const riichi = isClosed && canRiichi ? "riichi" : "none";
-    return core.waits(hand).map((kind) => {
-      const evaluate = (method: "ron" | "tsumo") =>
-        leafValue(core.evaluateWin(hand, faceOf(kind), winContext(sight, { method, riichi })));
-      const ron = evaluate("ron");
-      const tsumo = evaluate("tsumo");
-      const toDama = riichi === "none" ? (value: LeafValue | null) => value : withoutRiichi;
-      return { kind, count: available[kind]!, ron, tsumo, damaRon: toDama(ron), damaTsumo: toDama(tsumo) };
+    return core.waits(hand).flatMap((kind): LeafWait[] => {
+      const count = available[kind]!;
+      const red = redFaceOf(kind);
+      const isRedLeft = red !== null && count > 0 && !seenFaces.has(red);
+      if (!isRedLeft) return [waitOf(hand, faceOf(kind), count, riichi)];
+      return [waitOf(hand, faceOf(kind), count - 1, riichi), waitOf(hand, red, 1, riichi)];
     });
+  }
+
+  function waitOf(hand: Hand, tile: TileFace, count: number, riichi: "riichi" | "none"): LeafWait {
+    const evaluate = (method: "ron" | "tsumo") =>
+      leafValue(core.evaluateWin(hand, tile, winContext(sight, { method, riichi })));
+    const ron = evaluate("ron");
+    const tsumo = evaluate("tsumo");
+    const toDama = riichi === "none" ? (value: LeafValue | null) => value : withoutRiichi;
+    return { kind: kindOf(tile), count, ron, tsumo, damaRon: toDama(ron), damaTsumo: toDama(tsumo) };
   }
 
   function callsFor(hand: Hand, kind: TileKind): ("pon" | "chi")[] {

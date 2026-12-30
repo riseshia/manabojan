@@ -4,8 +4,8 @@ import { Inlines } from "./Inlines";
 import { term } from "./Tile";
 
 const MAIN_IDS: readonly ForecastLine["id"][] = ["win", "points"];
-/** この局の放銃率は平均では合うが、候補どうしの細かい高低までは見分けられない */
-const UNCOMPARED_IDS: readonly ForecastLine["id"][] = ["yaku", "dealIn"];
+/** 放銃率は平均では合うが、候補どうしの細かい高低までは見分けられない */
+const UNCOMPARED_IDS: readonly ForecastLine["id"][] = ["yaku", "dealIn", "dealInNow"];
 
 const RATE_STEP = 5;
 export const UNDER_STEP = `${RATE_STEP}%未満`;

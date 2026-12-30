@@ -99,6 +99,6 @@ test("⑥ 목표와 역전 조건", () => {
 
 test("⑨ 역이 없는 치는 아가리할 수 없다고 먼저 알린다", () => {
   const call = card("nine", "23筒でチー → 北切り");
-  expect(texts(call.demerits)[0]).toBe("役がなく、アガれない");
-  expect(texts(explain(examples.nine).ranking.map(({ headline }) => headline))).toContain("役がなく、アガれない");
+  expect(texts(call.demerits)[0]).toBe("今の形では役がなく、アガれない");
+  expect(texts(explain(examples.nine).ranking.map(({ headline }) => headline))).toContain("今の形では役がなく、アガれない");
 });

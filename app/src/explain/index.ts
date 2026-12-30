@@ -68,7 +68,7 @@ export function explain(advice: Advice): Explanation {
       safety: candidate.reasons.filter(({ code }) => SAFETY_CODES.includes(code)).map((reason) => sentence(reason, candidate, "body")),
       conditions: advice.flips.filter(({ candidateId }) => candidateId === candidate.id)
         .map(({ condition }) => estimated(conditionPhrase(condition, advice))),
-      forecast: forecastLines(candidate.forecast, advice),
+      forecast: forecastLines(candidate, advice),
     };
   }
 
@@ -111,7 +111,7 @@ export function explain(advice: Advice): Explanation {
       const danger = candidate.reasons.find(({ side, code }) => side === "con" && SAFETY_CODES.includes(code));
       if (danger && candidate.forecast.dealInNow >= RISKY_DEAL_IN) {
         say(danger, "ただし、");
-        const { win, points } = Object.fromEntries(forecastLines(candidate.forecast, advice).map(({ id, value }) => [id, value]));
+        const { win, points } = Object.fromEntries(forecastLines(candidate, advice).map(({ id, value }) => [id, value]));
         if (win && points) {
           sentences.push(estimated(line`${lead}それでも、アガリ率は${win}、平均${term("daten")}は${points}と見込めるので、危険に見合うと見ています。`));
         }
@@ -130,7 +130,7 @@ export function explain(advice: Advice): Explanation {
     discardVerdict: line`${advice.kind === "call" ? "行動" : "打牌"}：${CONFIDENCE_LABELS[advice.discardConfidence]}`,
     planVerdict: hasThreat ? line`${term("oshihiki")}：${planLabel(advice, candidateOf.get(tops[0]!.candidateId)!)}` : null,
     goal: { inlines: goalPhrase(advice.goal, advice), code: null, level: "summary", label: "計算値", evidence: [] },
-    forecast: forecastLines(advice.forecast, advice),
+    forecast: forecastLines(candidateOf.get(advice.ranking[0]!.candidateId)!, advice),
     summary: summary(),
     ranking: advice.ranking.map(rankedLine),
     cards,

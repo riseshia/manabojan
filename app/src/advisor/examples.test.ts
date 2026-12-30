@@ -106,7 +106,7 @@ test("⑤ 돌아가기: 현물 6삭으로 이샹텐을 유지한다", () => {
   expect(rankOf(advice, "6s")).toBe(1);
   expect(detour).toMatchObject({ plan: "detour", shanten: 1, danger: [{ label: "genbutsu" }] });
   expect(ukeire(detour)).toEqual(["6m 9m 5s 8s", 15]);
-  expect(detour.value).toMatchObject({ min: 3900, max: 7700, riichi: true });
+  expect(detour.value).toMatchObject({ min: 3900, max: 8000, riichi: true });
   const wide = find(advice, "2s");
   expect(wide).toMatchObject({ ukeire: { total: 18 }, danger: [{ label: "musuji", combinations: 24 }] });
   expect(wide.ukeire.tiles).toHaveLength(6);
@@ -165,7 +165,8 @@ test("⑧ 우는 쪽: 백 퐁은 역이 확정되고 이샹텐이 된다", () =>
   expect(best.callable.map(({ kind, keepsYaku }) => [faceOf(kind), keepsYaku]))
     .toEqual(["5p", "6p", "8p", "4s", "8s"].map((face) => [face, true]));
   expect(ukeire(find(advice, "5z5z>6p"))).toEqual(["5p 8p 4s", 12]);
-  expect(find(advice, "5z5z>6p").value).toMatchObject({ min: 3900, max: 3900 });
+  // 남은 적5통으로 화료하면 한 판이 더 붙는다.
+  expect(find(advice, "5z5z>6p").value).toMatchObject({ min: 3900, max: 7700 });
   const pass = find(advice, "pass");
   expect(ukeire(pass)).toEqual(["5p 6p 8p 4s 8s 5z", 17]);
   expect(pass).toMatchObject({ shanten: 2, value: { max: 8000, riichi: true } });

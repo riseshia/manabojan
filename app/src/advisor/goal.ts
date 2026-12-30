@@ -1,7 +1,8 @@
 import type { PlayerView } from "@contract";
 import { isFinalRound, placeOf, pointSteps, settleWin, totalPoints, type Points } from "./scoring";
 import { PLAYERS } from "./tiles";
-import type { Candidate, Goal, Place, PlaceRequirement, PlaceRoute } from "./types";
+import type { Draft } from "./candidates";
+import type { Goal, Place, PlaceRequirement, PlaceRoute } from "./types";
 
 /** 그 등수로 대국을 끝내는 가장 싼 화료 */
 function cheapest(view: PlayerView, place: Place, method: PlaceRoute["method"], from: PlaceRoute["from"]): PlaceRoute {
@@ -22,7 +23,7 @@ export function requirementsFor(view: PlayerView, place: Place): PlaceRoute[] {
 }
 
 /** 지금 손에서 닿는 점수로 노릴 수 있는 가장 높은 등수 */
-export function goalOf(view: PlayerView, candidates: Candidate[]): Goal {
+export function goalOf(view: PlayerView, drafts: Pick<Draft, "reach">[]): Goal {
   const { scores, me } = view;
   const currentPlace = placeOf(scores, me);
   if (!isFinalRound(view)) {
@@ -35,12 +36,14 @@ export function goalOf(view: PlayerView, candidates: Candidate[]): Goal {
       toFourth: scores[me] - worstOther,
     };
   }
-  const reach = Math.max(0, ...candidates.map(({ value }) => value.max));
+  const reach = {
+    ron: Math.max(0, ...drafts.map(({ reach: { ron } }) => ron)),
+    tsumo: Math.max(0, ...drafts.map(({ reach: { tsumo } }) => tsumo)),
+  };
   const requirements: PlaceRequirement[] = [];
   for (let place = 1; place <= Math.max(1, currentPlace - 1); place++) {
     const routes = requirementsFor(view, place as Place);
-    // 쯔모 한 판이 더 붙으면 론 타점보다 조금 높다. 여유 없이 론 타점으로만 비교한다.
-    const isRealistic = routes.some(({ points }) => points !== null && points <= reach);
+    const isRealistic = routes.some(({ method, points }) => points !== null && points <= reach[method]);
     requirements.push({ place: place as Place, routes, isRealistic });
   }
   const realistic = requirements.find(({ isRealistic }) => isRealistic);

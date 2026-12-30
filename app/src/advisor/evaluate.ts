@@ -1,7 +1,8 @@
+import { core } from "@core";
 import type { Hand, PlayerIndex, PlayerView, TileFace, TileKind, WinValue, YakuId } from "@contract";
 import {
   BIG_LOSS_AVERSION, BIG_LOSS_POINTS, CALL_BACK_COST, CALL_CHANCE, DETOUR_HIT, DRAW_TENPAI_WALL, FOLD_CALL_COST, FOLD_SHANTEN_COST,
-  FUTURE_DEAL_IN, HAN_TO_COME, KEEP_VALUE, OTHERS_END_BY_TURN, RIICHI_ENDS, RIICHI_EXTRA_HAN, RIICHI_LOSS, RON_CHANCE, STEP_BACK_COST, TENPAI_HOLD, TYPICAL_UKEIRE, TYPICAL_WIN, WAIT_AVAILABILITY,
+  FUTURE_DEAL_IN, HAN_TO_COME, KEEP_VALUE, MIN_WALL_FOR_RIICHI, OTHERS_END_BY_TURN, RIICHI_ENDS, RIICHI_EXTRA_HAN, RIICHI_LOSS, RON_CHANCE, STEP_BACK_COST, TENPAI_HOLD, TYPICAL_UKEIRE, TYPICAL_WIN, WAIT_AVAILABILITY,
   WIDENING, WIDTH_CARRY, type Wobble,
 } from "./constants";
 import { dealInRate } from "./danger";
@@ -83,20 +84,33 @@ function widthsAhead({ shanten, ukeire }: HandNode): number[] {
  * 그래서 화면에 내는 확률이 순위와 어긋나지 않는다.
  */
 type Curve = { gain: number[]; stats: Stats[] };
-/** [화료, 방총, 화료 점수, 판수, 1등 확률의 변화, 역마다의 확률…]. 순위만 구할 때는 화료뿐이다 */
+/** [화료, 방총, 화료 점수, 역만이 아닌 화료의 판수, 1등 확률의 변화, 역만, 역마다의 확률…]. 순위만 구할 때는 화료뿐이다 */
 type Stats = number[];
 /** 접었을 때의 값. 손을 살리는 길이 이보다 나빠지면 접는다. null이면 접지 않는다 */
 type Floor = { value: number; stats: Stats } | null;
-const STAT = { win: 0, dealIn: 1, points: 2, han: 3, top: 4, yaku: 5 } as const;
+const STAT = { win: 0, dealIn: 1, points: 2, han: 3, top: 4, yakuman: 5, yaku: 6 } as const;
 
 function addScaled(into: Stats, from: Stats, scale: number): void {
   for (let i = 0; i < into.length; i++) into[i]! += from[i]! * scale;
 }
 
 /** 앞으로 뽑을 수 있는 횟수. 울면 바로 버리므로 다음 쯔모는 한 바퀴 뒤다 */
-function drawsLeft({ wallCount, respondingTo, me }: PlayerView, isPass: boolean): number {
+export function drawsLeft({ wallCount, respondingTo, me }: PlayerView, isPass: boolean): number {
   const distance = isPass && respondingTo ? (me - respondingTo.from + 4) % 4 : 4;
   return wallCount < distance ? 0 : Math.floor((wallCount - distance) / 4) + 1;
+}
+
+/** 앞으로 텐파이한 순간에 리치할 수 있는가. 가장 빨리 텐파이해도 패산이 모자라면 할 수 없다 */
+export function canStillRiichi(view: PlayerView, shanten: number, isPass: boolean): boolean {
+  if (view.scores[view.me] < RIICHI_COST || view.players[view.me].riichi.status !== "none") return false;
+  // 마지막 쯔모 뒤에 남는 장수에서 거슬러 센다.
+  const drawsAfterTenpai = drawsLeft(view, isPass) - Math.max(1, shanten);
+  return drawsAfterTenpai >= 0 && drawsAfterTenpai * 4 + wallAfterLastDraw(view, isPass) >= MIN_WALL_FOR_RIICHI;
+}
+
+function wallAfterLastDraw({ wallCount, respondingTo, me }: PlayerView, isPass: boolean): number {
+  const distance = isPass && respondingTo ? (me - respondingTo.from + 4) % 4 : 4;
+  return (wallCount - distance) % 4;
 }
 
 export function currentTurn({ players, me }: PlayerView): number {
@@ -110,6 +124,18 @@ export function createEvaluator(sight: Sight) {
   const myRiver = new Set(view.players[me].river.map(({ tile }) => kindOf(tile)));
   const isLocked = view.players[me].riichi.status !== "none";
 
+  const outlines = new Map<HandNode, LeafValue | null>();
+  function outlineOf(node: HandNode): LeafValue | null {
+    const known = outlines.get(node);
+    if (known !== undefined) return known;
+    const value = outlineValue(node.hand, view);
+    outlines.set(node, value);
+    return value;
+  }
+
+  /** 리치 중에 론을 넘기면 그 국이 끝날 때까지 론할 수 없다 */
+  const isMissingRon = isLocked && view.legalActions.some(({ type }) => type === "ron");
+
   function evaluate(input: EvaluationInput, scenario: Scenario, isDetailed = false): Evaluation {
     const { style, standing, wobble } = scenario;
     const now = currentValue(standing, style);
@@ -122,7 +148,7 @@ export function createEvaluator(sight: Sight) {
       const settled = settleWin(standing, me, from, value.points);
       const attack = settledValue(settled, me, style) - now;
       const forecast: Forecast = {
-        win: 1, dealIn: 0, dealInNow: 0, points: totalPoints(value.points), han: value.han,
+        win: 1, dealIn: 0, dealInNow: 0, points: totalPoints(value.points), han: value.yakuman > 0 ? null : value.han,
         yaku: value.yaku.map(({ id }) => ({ id, chance: 1 })), top: settledTopChance(settled, me),
       };
       return { id: input.id, total: attack, attack, risk: 0, keep: 0, plan: "win", isBackward: false, dealInNow: 0, forecast, policies: null };
@@ -130,10 +156,14 @@ export function createEvaluator(sight: Sight) {
 
     const yakuIds: YakuId[] = [];
     const yakuSlots = new Map<YakuId, number>();
+    const addYaku = (value: LeafValue | null) => {
+      for (const id of value?.yaku ?? []) if (!yakuSlots.has(id)) yakuSlots.set(id, STAT.yaku + yakuIds.push(id) - 1);
+    };
     if (isDetailed) {
       for (const { waits } of leavesOf(input.node)) for (const { ron, tsumo } of waits) for (const value of [ron, tsumo]) {
-        for (const id of value?.yaku ?? []) if (!yakuSlots.has(id)) yakuSlots.set(id, STAT.yaku + yakuIds.push(id) - 1);
+        addYaku(value);
       }
+      if (input.node.shanten > 0) addYaku(outlineOf(input.node));
     }
     const statCount = isDetailed ? STAT.yaku + yakuIds.length : 1;
     const noStats = (): Stats => new Array<number>(statCount).fill(0);
@@ -157,7 +187,9 @@ export function createEvaluator(sight: Sight) {
       const mix = (of: (han: number) => number) =>
         isRiichi ? atHan(value.han, of) * (1 - RIICHI_EXTRA_HAN) + atHan(value.han + 1, of) * RIICHI_EXTRA_HAN : atHan(value.han, of);
       stats[STAT.points] = mix((han) => totalPoints(pay(han)));
-      stats[STAT.han] = value.han + (isRiichi ? RIICHI_EXTRA_HAN : 0);
+      // 역만은 판으로 세지 않는다.
+      if (value.yakuman > 0) stats[STAT.yakuman] = 1;
+      else stats[STAT.han] = value.han + (isRiichi ? RIICHI_EXTRA_HAN : 0);
       stats[STAT.top] = mix(topAt) - topNow;
       for (const id of value.yaku) stats[yakuSlots.get(id)!] = 1;
       return stats;
@@ -257,7 +289,7 @@ export function createEvaluator(sight: Sight) {
 
     /** riichiLater를 주면 다마로 두다가 나중에 리치하는 선택도 넣는다 */
     function leafCurve(node: HandNode, isRiichi: boolean, dealIn: number, floor: Floor, hit = 1, riichiLater?: Curve): Curve {
-      const isFuriten = isRonBlocked(node.waits) || (isLocked && view.furiten.riichi);
+      const isFuriten = isRonBlocked(node.waits) || view.furiten.riichi || isMissingRon;
       let rate = 0;
       let gain = 0;
       const won = noStats();
@@ -292,7 +324,7 @@ export function createEvaluator(sight: Sight) {
     }
 
     function outlineCurve(node: HandNode, dealIn: number, hit: number, floor: Floor): Curve {
-      const value = outlineValue(node.hand, view);
+      const value = outlineOf(node);
       const canRiichi = node.isMenzen;
       const widths = widthsAhead(node);
       const generic = (kind: TileKind, count: number): LeafWait => ({
@@ -454,13 +486,14 @@ export function createEvaluator(sight: Sight) {
       const topLossNow = input.danger.reduce((sum, danger) => sum + dealInRate(danger, turn) * topLossTo(danger.player), 0) /
         Math.max(1e-9, input.danger.reduce((sum, danger) => sum + dealInRate(danger, turn), 0));
       const win = future[STAT.win]!;
+      const normal = win - future[STAT.yakuman]!;
       const perWin = (stat: number) => (win > 0 ? future[stat]! / win : null);
       return {
         win: kept * win,
         dealIn: dealInNow + kept * future[STAT.dealIn]!,
         dealInNow,
         points: perWin(STAT.points),
-        han: perWin(STAT.han),
+        han: normal > 0 && normal >= future[STAT.yakuman]! ? future[STAT.han]! / normal : null,
         yaku: yakuIds.map((id, index) => ({ id, chance: perWin(STAT.yaku + index) ?? 0 }))
           .filter(({ chance }) => chance > 0).sort((a, b) => b.chance - a.chance),
         top: topNow + dealInNow * topLossNow + kept * future[STAT.top]!,
@@ -521,10 +554,26 @@ function withNoten({ scores, me }: Standing, change: number): Standing["scores"]
   return next;
 }
 
+/** 국사무쌍으로만 가장 가까운 손. 몸통이나 고립패를 따지는 말이 통하지 않는다 */
+export function isKokushiHand(hand: Hand): boolean {
+  if (hand.melds.length > 0) return false;
+  const { kokushi, standard, chiitoi } = core.shanten(hand);
+  return kokushi !== null && kokushi < standard && (chiitoi === null || kokushi < chiitoi);
+}
+
+/** 닿을 수 있는 화료가 모두 역만인가 */
+export function isYakumanHand(node: HandNode, view: PlayerView): boolean {
+  if (!node.draws && node.shanten > 0) return (outlineValue(node.hand, view)?.yakuman ?? 0) > 0;
+  const values = [...leavesOf(node)].flatMap(({ waits }) => waits).filter(({ count }) => count > 0)
+    .flatMap(({ ron, tsumo }) => [ron, tsumo]).filter((value) => value !== null);
+  return values.length > 0 && values.every(({ yakuman }) => yakuman > 0);
+}
+
 const HONOR_YAKU_PAIR = 0.5;
 
 /** 전개하지 않는 손의 타점 어림: 리치, 도라, 확정되거나 가까운 역 */
 export function outlineValue(hand: Hand, view: PlayerView): LeafValue | null {
+  if (isKokushiHand(hand)) return { han: 0, fu: 0, yakuman: 1, points: 0, yaku: ["kokushi"] };
   const tiles = tilesOf(hand);
   const counts = countKinds(tiles);
   const isClosed = hand.melds.every((meld) => meld.type === "ankan");

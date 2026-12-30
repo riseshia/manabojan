@@ -188,6 +188,12 @@ export function phraseOf(reason: Reason, { advice, candidate, isHint = false }: 
     case "RIICHI_LOCKS":
       return { line: line`リーチ後はオリられない`, body: line`リーチ後は、${term("tacha")}からリーチが入ってもオリられません。` };
     case "FURITEN":
+      if (reason.by === "missed") {
+        return { line: line`見逃すと、この局はもうロンできない`, body: line`リーチ後にロンを見逃すと、この局はもうロンできません。ツモならアガれます。` };
+      }
+      if (reason.by === "untilDraw") {
+        return { line: line`次にツモるまでロンできない`, body: line`ロンを見逃すと、次に自分がツモるまでロンできません。` };
+      }
       return {
         line: line`フリテンで、ロンできない`,
         body: line`${kindList(reason.kinds)}待ちですが、フリテンなのでロンできません。ツモならアガれます。`,
@@ -293,20 +299,38 @@ export function phraseOf(reason: Reason, { advice, candidate, isHint = false }: 
       const yaku = join(reason.yaku.map((id) => yakuName(id, mySeat, advice.roundWind)), "・");
       return { line: line`${yaku}で${term("yaku")}が確定する`, body: line`${yaku}で${term("yaku")}が確定します。` };
     }
-    case "CALL_NO_YAKU": {
-      const isTenpai = candidate.shanten === 0;
+    case "YAKU_KEPT": {
+      const yaku = join(reason.yaku.map((id) => yakuName(id, mySeat, advice.roundWind)), "・");
       return {
-        line: line`${term("yaku")}がなく、アガれない`,
-        body: line`鳴けば${shantenName(candidate.shanten)}ですが、${term("yaku")}がありません。${isTenpai ? "" : "このまま進めても、"}${term("haitei")}などの偶然${term("yaku")}を除けば、ロンでもツモでもアガれません。`,
+        line: line`すでに${yaku}があり、${term("yaku")}は残る`,
+        body: line`すでに${yaku}があるので、${tile(reason.tile)}を${reason.type === "pon" ? "ポン" : "チー"}しても${term("yaku")}は残ります。`,
+      };
+    }
+    // 손을 바꾸면 역이 붙을 수도 있으므로, 살펴본 범위를 넘어 화료할 수 없다고 단정하지 않는다.
+    case "CALL_NO_YAKU": {
+      const name = shantenName(candidate.shanten);
+      if (candidate.shanten === 0) {
+        return {
+          line: line`今の形では${term("yaku")}がなく、アガれない`,
+          body: line`鳴けば${name}ですが、今の形では${term("yaku")}がありません。${term("haitei")}などの偶然${term("yaku")}を除けば、ロンでもツモでもアガれません。`,
+        };
+      }
+      return {
+        line: line`${term("yaku")}の見込みが立っていない`,
+        body: line`鳴けば${name}ですが、${term("yaku")}の見込みが立っていません。最短で進めると、テンパイしてもアガれないおそれがあります。`,
       };
     }
     case "DRAW_TENPAI":
       return { line: line`流局時のテンパイ料は狙える`, body: line`アガれなくても、流局時のテンパイ料は狙えます。` };
     case "CALL_YAKU_UNSURE":
+      if (reason.isTsumoOnly) {
+        return { line: line`${term("yaku")}が付くのはツモだけで、ロンできない`, body: line`鳴くと、${term("yaku")}が付くのはツモのときだけです。ロンではアガれません。` };
+      }
       return { line: line`${term("yaku")}がまだ確定しない`, body: line`鳴いた時点では、まだ${term("yaku")}が確定しません。` };
     case "MENZEN_LOST":
       return { line: line`${term("menzen")}ではなくなり、リーチできない`, body: line`鳴くと${term("menzen")}ではなくなり、リーチはできません。` };
     case "MENZEN_KEPT":
+      if (!reason.canRiichi) return { line: line`${term("menzen")}のままで、守りやすい`, body: line`鳴かなければ手牌が減らないので、守備力が残ります。` };
       return { line: line`${term("menzen")}のままで、リーチできる`, body: line`鳴かなければ${term("menzen")}のままなので、リーチができ、守備力も残ります。` };
     case "CALLED_TILE_LEFT":
       return reason.count === 0

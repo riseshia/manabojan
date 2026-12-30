@@ -34,7 +34,7 @@ export type RankedLine = {
 
 /** 예측값 한 줄: アガリ率 約25%. 전부 推定이다 */
 export type ForecastLine = {
-  id: "win" | "dealIn" | "points" | "han" | "yaku" | "top";
+  id: "win" | "dealIn" | "dealInNow" | "points" | "han" | "yaku" | "top";
   label: Inline[];
   value: Inline[];
 };

@@ -99,8 +99,9 @@ export type Forecast = {
   dealIn: number;
   /** 이번에 버리는 한 장으로 방총할 확률 0~1 */
   dealInNow: number;
-  /** 화료했을 때의 평균 점수(본장과 공탁 제외)와 판수. 화료할 길이 없으면 null */
+  /** 화료했을 때의 평균 점수(본장과 공탁 제외). 화료할 길이 없으면 null */
   points: number | null;
+  /** 역만을 뺀 화료의 평균. 역만이 절반을 넘으면 판으로 셀 수 없으므로 null */
   han: number | null;
   /** 화료했을 때 그 역이 붙을 확률. 높은 순. 손이 멀어 역을 따지지 못했으면 빈 배열 */
   yaku: { id: YakuId; chance: number }[];
@@ -163,7 +164,7 @@ export type ReasonBody =
   | { code: "DAMA_NO_YAKU"; kinds: TileKind[]; isAll: boolean }
   | { code: "DAMA_CAN_FOLD" }
   | { code: "RIICHI_LOCKS" }
-  | { code: "FURITEN"; kinds: TileKind[] }
+  | { code: "FURITEN"; kinds: TileKind[]; /** missed = 리치 중 론을 넘김, untilDraw = 넘긴 뒤 다음 쯔모까지 */ by: "river" | "missed" | "untilDraw" }
   // 버리는 패가 손에 하는 일
   | { code: "DORA_LOST"; tile: TileFace; han: number }
   | { code: "SHAPE_BROKEN"; shape: "pair" | "triplet" | "run" | "ryanmen" | "kanchan" | "penchan"; tiles: TileFace[] }
@@ -195,11 +196,13 @@ export type ReasonBody =
   | { code: "REVERSAL_EASIER"; rival: PlayerIndex; ron: [from: number, to: number]; direct: [from: number, to: number] }
   // 울기
   | { code: "YAKU_CONFIRMED"; yaku: YakuId[] }
+  /** 울기 전부터 있던 역이 그대로 남는다 */
+  | { code: "YAKU_KEPT"; yaku: YakuId[]; type: "pon" | "chi"; tile: TileFace }
   | { code: "CALL_NO_YAKU" }
   | { code: "DRAW_TENPAI" }
-  | { code: "CALL_YAKU_UNSURE" }
+  | { code: "CALL_YAKU_UNSURE"; /** 산안커처럼 쯔모일 때만 역이 붙는다 */ isTsumoOnly: boolean }
   | { code: "MENZEN_LOST" }
-  | { code: "MENZEN_KEPT" }
+  | { code: "MENZEN_KEPT"; canRiichi: boolean }
   | { code: "CALLED_TILE_LEFT"; kind: TileKind; count: number }
   // 화료
   | { code: "WIN_NOW"; points: number };

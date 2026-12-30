@@ -1,10 +1,9 @@
 import { core } from "@core";
 import type { Action, PlayerIndex, PlayerView } from "@contract";
 import { createDrafts } from "../candidates";
-import { BASE_WOBBLE, type Wobble } from "../constants";
+import { BASE_WOBBLE, MIN_WALL_FOR_RIICHI, type Wobble } from "../constants";
 import { createEvaluator } from "../evaluate";
 import { createHandGraph } from "../handGraph";
-import { MIN_WALL_FOR_RIICHI } from "../index";
 import { sightOf } from "../sight";
 import { evaluateAll } from "../ranking";
 import { NORMAL_STYLE, type Plan } from "../types";

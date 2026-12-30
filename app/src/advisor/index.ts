@@ -1,6 +1,6 @@
 import type { PlayerView } from "@contract";
 import { createDrafts } from "./candidates";
-import { SOURCE } from "./constants";
+import { MIN_WALL_FOR_RIICHI, SOURCE } from "./constants";
 import { createEvaluator } from "./evaluate";
 import { goalOf } from "./goal";
 import { createHandGraph } from "./handGraph";
@@ -8,8 +8,6 @@ import { flipsOf, judge, limitsOf, topUnder } from "./ranking";
 import { explainReasons } from "./reasons";
 import { sightOf } from "./sight";
 import { type Advice, NORMAL_STYLE, type Style } from "./types";
-
-export const MIN_WALL_FOR_RIICHI = 4;
 
 /** 내가 결정할 차례가 아니면 null */
 export function advise(view: PlayerView, style: Style = NORMAL_STYLE): Advice | null {
@@ -24,7 +22,7 @@ export function advise(view: PlayerView, style: Style = NORMAL_STYLE): Advice | 
   const judgement = judge(evaluator, drafts, view, style, isOutOfScope);
   const topId = judgement.evaluations[0]!.id;
   const standardTop = topUnder(evaluator, drafts, view, NORMAL_STYLE);
-  const goal = goalOf(view, drafts.map(({ candidate }) => candidate));
+  const goal = goalOf(view, drafts);
   const { candidates, ranking } = explainReasons({ sight, graph, drafts, judgement });
   return {
     decisionId: view.decisionId,

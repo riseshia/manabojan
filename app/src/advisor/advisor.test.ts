@@ -7,7 +7,7 @@ import { roundViews } from "./testing/rounds";
 import type { Advice } from "./types";
 
 // 국면을 수백 번 평가하므로 기본 5초로는 바쁜 기계에서 모자란다.
-vi.setConfig({ testTimeout: 30_000 });
+vi.setConfig({ testTimeout: 120_000 });
 
 const LEVELS: Level[] = ["low", "mid", "high"];
 const sampled = [1, 2, 3, 4, 5, 6].flatMap((seed) => roundViews(seed).filter((_, index) => index % 9 === seed % 9));

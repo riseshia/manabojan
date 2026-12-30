@@ -84,7 +84,10 @@ export function measureForecast(seed: number): ForecastRecord | null {
     if (forced) {
       const next = forced;
       forced = null;
-      return next;
+      // 남의 론이나 퐁이 앞서 내 울기가 무효가 되면, 이어질 타패도 없다.
+      const isLegal = view.legalActions.some((action) =>
+        action.type === next.type && (action.type !== "discard" || next.type !== "discard" || action.tile === next.tile));
+      return isLegal && view.respondingTo === null ? next : recommend(view).action;
     }
     if (probe) return recommend(view).action;
     if (!isMine(view, player) || passed++ < probeAt) return null;

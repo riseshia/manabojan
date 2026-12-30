@@ -2,6 +2,7 @@ import { CURRENT_ROUND_WEIGHT } from "../constants";
 import { placeChances } from "../scoring";
 import type { AttackRecord } from "./attack";
 import type { DangerRecord } from "./danger";
+import type { ConsistencyRecord } from "./consistency";
 import type { ForecastRecord, PlaceRecord } from "./forecast";
 import type { HazardRecord } from "./hazard";
 import type { RoundRecord } from "./match";
@@ -16,6 +17,7 @@ const withError = (values: number[]) => `${mean(values).toFixed(1)}±${standardE
 
 export function report(mode: string, records: unknown[], options: Record<string, string>): void {
   if (mode === "attack") reportAttack(records as AttackRecord[], Number(options.show ?? 10));
+  if (mode === "consistency") reportConsistency(records as ConsistencyRecord[][]);
   if (mode === "forecast") reportForecast(records as ForecastRecord[]);
   if (mode === "place") reportPlace(records as PlaceRecord[]);
   if (mode === "danger") reportDanger(records as DangerRecord[]);
@@ -189,5 +191,15 @@ function reportPlace(records: PlaceRecord[]): void {
     const group = all.filter((each) => each.roundsLeft === roundsLeft);
     reportBuckets(`남은 국 ${roundsLeft}`, group.flatMap(({ scores, order: [first] }) => ([0, 1, 2, 3] as const).map((player) =>
       ({ predicted: placeChances(scores, player, roundsLeft + CURRENT_ROUND_WEIGHT)[0]!, actual: player === first ? 1 : 0 }))));
+  }
+}
+
+function reportConsistency(records: ConsistencyRecord[][]): void {
+  const all = records.flat();
+  console.log(`국면 ${all.length}개, 후보 ${all.reduce((sum, { seen }) => sum + seen, 0)}개`);
+  for (const flaw of new Set(all.flatMap(({ found }) => Object.keys(found)))) {
+    const hits = all.filter(({ found }) => found[flaw]);
+    const candidates = hits.reduce((sum, { found }) => sum + found[flaw]!, 0);
+    console.log(`${flaw}: 국면 ${hits.length}, 후보 ${candidates} (${hits.slice(0, 5).map(({ at }) => at).join(" ")})`);
   }
 }

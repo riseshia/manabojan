@@ -2,7 +2,7 @@ import { core } from "@core";
 import type { Action, Hand, Meld, NoWin, PlayerIndex, TileFace, TileKind, WaitValue, WinValue, YakuId } from "@contract";
 import { dangerOf, safeTurnsOf } from "./danger";
 import type { EvaluationInput } from "./evaluate";
-import { currentTurn, outlineValue } from "./evaluate";
+import { canStillRiichi, currentTurn, drawsLeft, outlineValue } from "./evaluate";
 import { type HandGraph, type HandNode, leavesOf, winContext } from "./handGraph";
 import { afterRiichi, placeOf, pointsFor, settleWin, totalPoints } from "./scoring";
 import { type Sight, heldTiles } from "./sight";
@@ -13,7 +13,12 @@ type CallAction = Extract<Action, { type: "pon" | "chi" }>;
 /** 평가가 끝나면 채운다 */
 const PENDING_FORECAST: Forecast = { win: 0, dealIn: 0, dealInNow: 0, points: null, han: null, yaku: [], top: 0 };
 /** 방침, 예측, 이유를 채우기 전의 후보 */
-export type Draft = { candidate: Candidate; input: EvaluationInput };
+export type Draft = {
+  candidate: Candidate;
+  input: EvaluationInput;
+  /** 이 손으로 닿을 수 있는 가장 비싼 론과 쯔모. 목표를 노릴 만한지 볼 때 쓴다 */
+  reach: { ron: number; tsumo: number };
+};
 
 export function candidateId(steps: Candidate["steps"]): string {
   return steps
@@ -26,12 +31,12 @@ export function candidateId(steps: Candidate["steps"]): string {
     .join(">");
 }
 
-function winPointsRange(node: HandNode, isRiichi: boolean, isDealer: boolean): Omit<ValueRange, "basis"> {
+function winPointsRange(node: HandNode, isRiichi: boolean, isDealer: boolean, method: "ron" | "tsumo" = "ron"): Omit<ValueRange, "basis"> {
   const waits = [...leavesOf(node)].flatMap((leaf) => leaf.waits).filter(({ count }) => count > 0);
-  const values = waits.map((wait) => (isRiichi ? wait.ron : wait.damaRon));
+  const values = waits.map((wait) => method === "ron" ? (isRiichi ? wait.ron : wait.damaRon) : isRiichi ? wait.tsumo : wait.damaTsumo);
   const winning = values.filter((value) => value !== null);
   if (winning.length === 0) return { min: 0, max: 0, yaku: [], riichi: isRiichi, noYaku: "all" };
-  const points = winning.map(({ han, fu, yakuman }) => totalPoints(pointsFor(han, fu, isDealer, "ron", yakuman)));
+  const points = winning.map(({ han, fu, yakuman }) => totalPoints(pointsFor(han, fu, isDealer, method, yakuman)));
   const common = winning.map(({ yaku }) => yaku).reduce((a, b) => a.filter((id) => b.includes(id)));
   return {
     min: Math.min(...points),
@@ -54,20 +59,22 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
     return known;
   };
 
-  function valueRange(node: HandNode, isRiichi: boolean): ValueRange {
+  function valueRange(node: HandNode, isRiichi: boolean, method: "ron" | "tsumo" = "ron"): ValueRange {
     if (node.draws || node.shanten <= 0) {
-      return { ...winPointsRange(node, isRiichi, isDealer), basis: "completions" };
+      return { ...winPointsRange(node, isRiichi, isDealer, method), basis: "completions" };
     }
     const value = outlineValue(node.hand, view);
     if (!value) return { min: 0, max: 0, yaku: [], riichi: false, noYaku: "all", basis: "outline" };
-    const at = (han: number) => totalPoints(pointsFor(han, value.fu, isDealer, "ron"));
+    // 멘젠이면 쯔모로도 한 판이 붙는다.
+    const extra = method === "tsumo" && node.isMenzen ? 1 : 0;
+    const at = (han: number) => totalPoints(pointsFor(han + extra, value.fu, isDealer, method, value.yakuman));
     return {
-      min: at(Math.floor(value.han)), max: at(Math.ceil(value.han)), yaku: [], riichi: node.isMenzen, noYaku: "none",
+      min: at(Math.floor(value.han)), max: at(Math.ceil(value.han)), yaku: [], riichi: isRiichi, noYaku: "none",
       basis: "outline",
     };
   }
 
-  function outcomesOf(waits: WaitValue[], danger: DangerByOpponent[], isRiichi: boolean): ScoreOutcome[] {
+  function outcomesOf(waits: WaitValue[], danger: DangerByOpponent[], isRiichi: boolean, isFuriten: boolean): ScoreOutcome[] {
     const standing = isRiichi && !isLocked ? afterRiichi(view) : view;
     const outcomes: ScoreOutcome[] = [];
     const add = (event: ScoreOutcome["event"], player: PlayerIndex | null, winner: PlayerIndex, points: WinValue["points"]) => {
@@ -75,7 +82,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
       const { scores, endsGame } = settleWin(event === "dealIn" ? view : standing, winner, event === "dealIn" ? me : player, points);
       outcomes.push({ event, player, points: totalPoints(points), score: scores[me], place: placeOf(scores, me), endsGame });
     };
-    for (const points of extremes(waits.map(({ ron }) => ron))) {
+    for (const points of isFuriten ? [] : extremes(waits.map(({ ron }) => ron))) {
       for (const from of PLAYERS) if (from !== me) add("ron", from, me, points);
     }
     for (const points of extremes(waits.map(({ tsumo }) => tsumo))) add("tsumo", null, me, points);
@@ -105,9 +112,18 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
       : [];
     const discardedKinds = new Set(view.players[me].river.map(({ tile }) => kindOf(tile)));
     if (discard) discardedKinds.add(kindOf(discard.tile));
+    const canRiichi = node.isMenzen && canStillRiichi(view, node.shanten, discard === null);
     const value = isTenpai
       ? tenpaiRange(waits, riichiContext)
-      : valueRange(node, node.isMenzen && view.scores[me] >= 1000);
+      : valueRange(node, canRiichi);
+    const isMissingRon = isLocked && legalActions.some(({ type }) => type === "ron");
+    const isFuriten = isTenpai &&
+      (core.waits(hand).some((kind) => discardedKinds.has(kind)) || view.furiten.riichi || isMissingRon);
+    const isReachable = node.shanten <= drawsLeft(view, discard === null);
+    const tsumo = isTenpai
+      ? Math.max(0, ...extremes(waits.map((wait) => wait.tsumo)).map(totalPoints))
+      : valueRange(node, canRiichi, "tsumo").max;
+    const reach = isReachable ? { ron: isFuriten ? 0 : value.max, tsumo } : { ron: 0, tsumo: 0 };
     const id = candidateId(steps);
     const candidate: Candidate = {
       id,
@@ -117,16 +133,16 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
       callable: respondingTo ? callables(node, hand) : [],
       value,
       waits,
-      isFuriten: isTenpai && (core.waits(hand).some((kind) => discardedKinds.has(kind)) || view.furiten.riichi),
+      isFuriten,
       danger,
       safeTurns,
-      outcomes: outcomesOf(waits, danger, isRiichi),
+      outcomes: outcomesOf(waits, danger, isRiichi, isFuriten),
       plan: "build",
       forecast: PENDING_FORECAST,
       reasons: [],
       hintReasons: [],
     };
-    return { candidate, input: { id, node, widenings: node.shanten > 0 ? graph.wideningsOf(hand) : [], isOutlined: false, stepsBack: 0, discard: discard?.tile ?? null, isRiichi, danger, safeTurns, win: null } };
+    return { candidate, reach, input: { id, node, widenings: node.shanten > 0 ? graph.wideningsOf(hand) : [], isOutlined: false, stepsBack: 0, discard: discard?.tile ?? null, isRiichi, danger, safeTurns, win: null } };
   }
 
   function isDoubleRiichi(isDeclaring: boolean): boolean {
@@ -202,6 +218,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
     const node = graph.nodeOf(view.hand);
     return {
       candidate,
+      reach: { ron: isTsumo ? 0 : points, tsumo: isTsumo ? points : 0 },
       input: { id, node, widenings: [], isOutlined: false, stepsBack: 0, discard: null, isRiichi: false, danger: [], safeTurns: null, win: { value: evaluated, from } },
     };
   }
@@ -243,8 +260,8 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
     }
   });
   const nearest = Math.min(...drafts.map(({ candidate }) => candidate.shanten));
-  return drafts.map(({ candidate, input }) => ({
-    candidate, input: { ...input, isOutlined: nearest >= 2, stepsBack: candidate.shanten - nearest },
+  return drafts.map(({ candidate, input, reach }) => ({
+    candidate, reach, input: { ...input, isOutlined: nearest >= 2, stepsBack: candidate.shanten - nearest },
   }));
 }
 
