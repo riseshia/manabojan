@@ -66,8 +66,7 @@ export const ja = {
   discard: (face: TileFace, isRiichi: boolean) => `${tileOf(face)}切り${isRiichi ? "リーチ" : ""}`,
   furiten: "フリテン",
   askDiscard: "どの[牌 ハイ]を切りますか",
-  askUse: (kind: ActionKind) => `どの[牌 ハイ]で${actions[kind]}しますか`,
-  tilesName: (faces: TileFace[]) => faces.map(tileOf).join("と"),
+  useName: (kind: ActionKind, faces: TileFace[]) => `${faces.map(tileOf).join("と")}で${actions[kind]}`,
   tile: "牌",
 
   controls: {
@@ -119,11 +118,8 @@ export const ja = {
   peek: {
     title: "メリットとデメリット",
     more: (count: number) => `ほか${count}件は解説で見られます`,
-    byUse: "鳴き方によって異なります",
     byDiscard: "切る牌によって異なります",
-    chooseUse: (label: string) => `${label}を押すと、鳴き方を選べます。鳴き方ごとの違いは、そのボタンの長押しで見られます。`,
     counts: (isWait: boolean) => `切る[牌 ハイ]と、${isWait ? "待ち" : "受け入れ"}の枚数`,
-    withUse: (label: string) => `で${label}`,
     noYaku: "[役 ヤク]なし",
     noMerits: "目立ったメリットはありません",
     noDemerits: "目立ったデメリットはありません",

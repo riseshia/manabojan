@@ -74,8 +74,7 @@ export const ko: Text = {
   discard: (face, isRiichi) => `${tileOf(face)} ${isRiichi ? "버리고 리치" : "버리기"}`,
   furiten: word("furiten"),
   askDiscard: "어느 패를 버릴까요?",
-  askUse: (kind) => `어느 패로 ${actions[kind]}할까요?`,
-  tilesName: (faces) => faces.map(tileOf).join(", "),
+  useName: (kind, faces) => `${actions[kind]}: ${faces.map(tileOf).join(", ")}`,
   tile: "패",
 
   controls: {
@@ -127,11 +126,8 @@ export const ko: Text = {
   peek: {
     title: "장점과 단점",
     more: (count) => `나머지 ${count}개는 답지에서 볼 수 있어요`,
-    byUse: "어느 패로 우는지에 따라 달라요",
     byDiscard: "버리는 패에 따라 달라요",
-    chooseUse: (label) => say`${label}[을] 누르면 어느 패로 울지 고를 수 있어요. 그때 나오는 버튼을 길게 누르면 장단점이 보여요.`,
     counts: (isWait) => `버릴 패와 ${isWait ? "대기" : word("ukeire")} 장수`,
-    withUse: (label) => `로 ${label}`,
     noYaku: `${word("yaku")} 없음`,
     noMerits: "눈에 띄는 장점은 없어요",
     noDemerits: "눈에 띄는 단점은 없어요",

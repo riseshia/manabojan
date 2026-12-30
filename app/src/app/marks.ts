@@ -1,7 +1,8 @@
-import type { PlayerIndex, PlayerView, TileFace, TileKind } from "@contract";
+import type { Action, PlayerIndex, PlayerView, TileFace, TileKind } from "@contract";
 import type { Candidate, TileRef } from "../advisor/index";
 import type { TableMark, TableScene } from "../table/types";
 import { SIDES } from "./scene";
+import { faceOf } from "./Tile";
 
 export type AbsentTile = { player: PlayerIndex; kind: TileKind };
 
@@ -50,13 +51,27 @@ export function absentTiles(evidence: TileRef[]): AbsentTile[] {
   return absent.filter(({ player, kind }, i) => absent.findIndex((a) => a.player === player && a.kind === kind) === i);
 }
 
+function usedTiles(action: Action): TileFace[] {
+  switch (action.type) {
+    case "pon":
+    case "chi":
+      return action.use;
+    case "ankan":
+      return Array<TileFace>(4).fill(faceOf(action.kind));
+    case "kakan":
+      return [action.tile];
+    default:
+      return [];
+  }
+}
+
 /** 鳴きに使う牌と、そのあとに切る牌 */
 export function stepMarks(
   { steps: [first, discard] }: Pick<Candidate, "steps">, scene: TableScene, labels: Record<"use" | "discard", string>,
 ): TableMark[] {
-  if (first.type !== "pon" && first.type !== "chi") return [];
-  const keys = handKeys(scene, discard ? [...first.use, discard.tile] : first.use, null);
-  return keys.map((key, i) => (i < first.use.length ? { key, kind: "use", label: labels.use } : { key, kind: "discard", label: labels.discard }));
+  const use = usedTiles(first);
+  const keys = handKeys(scene, use.length > 0 && discard ? [...use, discard.tile] : use, null);
+  return keys.map((key, i) => (i < use.length ? { key, kind: "use", label: labels.use } : { key, kind: "discard", label: labels.discard }));
 }
 
 /** 鳴くかロンするかを決めている相手の牌 */

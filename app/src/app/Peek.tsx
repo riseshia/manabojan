@@ -10,14 +10,14 @@ import type { Study } from "./study";
 import type { StudyState } from "./useStudy";
 import { TileFaceImage } from "./Tile";
 
-/** usesは切る牌まで一度に並べてよい鳴き方の数。isShortなら、最もテンパイに近い切り方だけを並べる */
-type Limit = { lines: number; safety: number; uses: number; isShort: boolean };
-const WIDE_LIMIT: Limit = { lines: 3, safety: Infinity, uses: Infinity, isShort: false };
+/** isShortなら、最もテンパイに近い切り方だけを並べる */
+type Limit = { lines: number; safety: number; isShort: boolean };
+const WIDE_LIMIT: Limit = { lines: 3, safety: Infinity, isShort: false };
 /** 指で押している間は巻き戻せないので、スマホでは画面に収まるまで順に減らす */
 const COMPACT_LIMITS: Limit[] = [
-  { lines: 2, safety: 1, uses: 1, isShort: false },
-  { lines: 1, safety: 1, uses: 1, isShort: true },
-  { lines: 1, safety: 0, uses: 1, isShort: true },
+  { lines: 2, safety: 1, isShort: false },
+  { lines: 1, safety: 1, isShort: true },
+  { lines: 1, safety: 0, isShort: true },
 ];
 
 /** どの候補にも同じ文で現れるものだけ残す */
@@ -93,35 +93,15 @@ function Several({ study, candidates, kind, limit }: { study: Study; candidates:
   const label = text.actions[kind];
   const hints = candidates.map(({ id }) => study.hints[id]!);
   const pick = (key: "merits" | "demerits") => shared(hints.map((hint) => hint[key]));
-  const uses = new Map<string, Candidate[]>();
-  for (const candidate of candidates) {
-    const [first] = candidate.steps;
-    const key = first.type === "pon" || first.type === "chi" ? first.use.join() : "";
-    uses.set(key, [...(uses.get(key) ?? []), candidate]);
-  }
   const isEveryNoYaku = hasNoYaku(study, candidates);
-  const empty = uses.size > 1 ? say.byUse : say.byDiscard;
   return (
     <>
       <h3>{rich(label)}</h3>
       {isEveryNoYaku && <NoYaku sentence={hints[0]!.noYaku!} />}
-      <Lines title={text.merits} sentences={pick("merits")} empty={empty} max={limit.lines} />
-      <Lines title={text.demerits} sentences={pick("demerits")} empty={empty} max={limit.lines} />
-      {uses.size > limit.uses ? (
-        <p className="ui-sub">{say.chooseUse(label)}</p>
-      ) : (
-        <>
-          <h4 className="ui-sub">{rich(say.counts(candidates.every(({ shanten }) => shanten === 0)))}</h4>
-          {[...uses].map(([use, group]) => (
-            <section key={use}>
-              {uses.size > 1 && (
-                <p>{use.split(",").map((face, i) => <TileFaceImage key={i} face={face} />)}{say.withUse(label)}</p>
-              )}
-              <Discards study={study} candidates={group} isShort={uses.size > 1 || limit.isShort} isWarned={isEveryNoYaku} />
-            </section>
-          ))}
-        </>
-      )}
+      <Lines title={text.merits} sentences={pick("merits")} empty={say.byDiscard} max={limit.lines} />
+      <Lines title={text.demerits} sentences={pick("demerits")} empty={say.byDiscard} max={limit.lines} />
+      <h4 className="ui-sub">{rich(say.counts(candidates.every(({ shanten }) => shanten === 0)))}</h4>
+      <Discards study={study} candidates={candidates} isShort={limit.isShort} isWarned={isEveryNoYaku} />
     </>
   );
 }

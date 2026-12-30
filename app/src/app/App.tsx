@@ -58,7 +58,7 @@ export function App({ isRubyOn, settings, onExit }: Props) {
   const { controls: say } = text;
   const [game, setGame] = useState(() => newGame());
   const [picked, select] = useState<string | null>(null);
-  const [pickedMode, setPickedMode] = useState<ActionKind | null>(null);
+  const [isPickingRiichi, setPickingRiichi] = useState(false);
   const [settledGame, setSettledGame] = useState<typeof game | null>(null);
   const [isTableShown, setTableShown] = useState(false);
   const [rounds, setRounds] = useState(NEW_MATCH);
@@ -84,7 +84,7 @@ export function App({ isRubyOn, settings, onExit }: Props) {
   const past = replayed?.round.decisions[replayed.index];
   const view = past?.view ?? game.view;
   const scene = useMemo(() => (past ? sceneOf(past.view, undefined, {}, { keys: REPLAY_KEYS }) : game.scene), [past, game]);
-  const mode = past ? (isRiichi(past.action) ? "riichi" : null) : pickedMode;
+  const isChoosingRiichi = past ? isRiichi(past.action) : isPickingRiichi;
   const canStudy = past !== undefined || (!result && view.decisionId !== null);
   const isOpen = canStudy && openedView === view;
   const studyState = useStudy(canStudy ? view : null, style);
@@ -95,16 +95,16 @@ export function App({ isRubyOn, settings, onExit }: Props) {
   const selected = past ? discardedKey(past.action) : picked;
   const discards = new Map<string, Action>();
   for (const action of view.legalActions) {
-    if (action.type !== "discard" || (mode !== null && mode !== "riichi") || action.riichi !== (mode === "riichi")) continue;
+    if (action.type !== "discard" || action.riichi !== isChoosingRiichi) continue;
     for (const tile of tiles) {
       if (tile.face === action.tile && action.tsumogiri === (tile === drawn)) discards.set(tile.key, action);
     }
   }
   const keys = tiles.map((tile) => tile.key).filter((key) => discards.has(key));
 
-  function changeMode(next: ActionKind | null) {
+  function chooseRiichi(isPicking: boolean) {
     select(null);
-    setPickedMode(next);
+    setPickingRiichi(isPicking);
     setHover(null);
   }
   function hold(target: Hover | null) {
@@ -119,7 +119,7 @@ export function App({ isRubyOn, settings, onExit }: Props) {
   function submit(action: Action) {
     // A forced discard after riichi leaves nothing to look back on.
     if (view.legalActions.length > 1) setRounds([...rounds.slice(0, -1), { ...round, decisions: [...round.decisions, { view, action }] }]);
-    changeMode(null);
+    chooseRiichi(false);
     openAnswer(null);
     setGame(game.play(action, selected ?? undefined));
   }
@@ -189,7 +189,7 @@ export function App({ isRubyOn, settings, onExit }: Props) {
         setSettledGame(game);
       }
     } else if (e.key === "Escape") {
-      changeMode(null);
+      chooseRiichi(false);
     } else if (keys.length && (e.key === "ArrowLeft" || e.key === "ArrowRight")) {
       e.preventDefault();
       const step = e.key === "ArrowLeft" ? -1 : 1;
@@ -255,7 +255,7 @@ export function App({ isRubyOn, settings, onExit }: Props) {
           if (intent.kind === "hover") setHover(intent.key ? { kind: "tile", key: intent.key } : null);
           else if (intent.kind === "hold") hold(intent.key ? { kind: "tile", key: intent.key } : null);
           else if (past) return;
-          else if (intent.kind === "clear") changeMode(null);
+          else if (intent.kind === "clear") chooseRiichi(false);
           else if (intent.kind === "slide") select(intent.key);
           else choose(intent.key);
         }}
@@ -300,10 +300,10 @@ export function App({ isRubyOn, settings, onExit }: Props) {
         <Actions
           key={view.decisionId}
           legal={view.legalActions}
-          mode={mode}
+          isChoosingRiichi={isChoosingRiichi}
           isFuriten={Object.values(view.furiten).some(Boolean)}
-          onMode={changeMode}
-          onCancel={() => changeMode(null)}
+          onRiichi={() => chooseRiichi(true)}
+          onCancel={() => chooseRiichi(false)}
           onSubmit={submit}
           onHover={(target) => setHover(target && { kind: "actions", view, actions: target.actions, actionKind: target.kind })}
           onHold={(target) => hold(target && { kind: "actions", view, actions: target.actions, actionKind: target.kind })}
@@ -327,7 +327,7 @@ export function App({ isRubyOn, settings, onExit }: Props) {
           <p><kbd className="ui-key">Shift</kbd> {say.peek}<br />{say.peekNote}</p>
           {(past || keys.length > 0) && <p><kbd className="ui-key">←</kbd> <kbd className="ui-key">→</kbd> {past ? say.step : say.pick}</p>}
           {!past && selected && <p><kbd className="ui-key">Enter</kbd> {say.discard}</p>}
-          {(past || selected || mode) && <p><kbd className="ui-key">Esc</kbd> {past ? say.backToResult : say.cancel}</p>}
+          {(past || selected || isChoosingRiichi) && <p><kbd className="ui-key">Esc</kbd> {past ? say.backToResult : say.cancel}</p>}
           <button onPointerDown={(e) => e.preventDefault()} onClick={() => openAnswer(isOpen ? null : view)}>
             <kbd className="ui-key">Space</kbd> {isOpen ? say.closeAnswer : say.openAnswer}
           </button>
@@ -406,6 +406,8 @@ export function App({ isRubyOn, settings, onExit }: Props) {
       if (uses.size !== 1 || !steps) return null;
       return peeked.length === 1 ? steps : ([steps[0]] satisfies [Action]);
     }
+    // 手牌のどれを使うかはボタンに書いてある事実なので、解説を開かなくても示す
+    if (hover?.kind === "actions" && hover.view === view && hover.actions.length === 1) return [hover.actions[0]!] satisfies [Action];
     if (!study || !isOpen || evidence.length > 0) return null;
     const id = focusedId ?? (hasRanks(study) ? study.explanation.ranking[0]?.candidateId : null);
     return study.advice.candidates.find((candidate) => candidate.id === id)?.steps ?? null;

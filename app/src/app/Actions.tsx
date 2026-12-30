@@ -42,8 +42,8 @@ type ActionButtonProps = {
   children: ReactNode;
 };
 
-/** 牌や卓を押そうとした指の下に、ちょうどボタンが出てくることがある。出る前に動き始めた指では押させない */
-const GUARD_MS = 350;
+/** 牌や卓を押そうとした指の下に、ちょうどボタンが出てくることがある。カンのあとに次のカンが同じ場所に出ることもあるので、2度押しの間隔より長く待つ */
+const GUARD_MS = 500;
 
 function ActionButton({ className, name, target, onPress, onHover, onHold, children }: ActionButtonProps) {
   const [shownAt] = useState(() => performance.now());
@@ -56,7 +56,8 @@ function ActionButton({ className, name, target, onPress, onHover, onHold, child
     <button
       className={className}
       aria-label={name}
-      onClick={() => !isClickOfTouch() && onPress()}
+      // 前のボタンへのダブルクリックは、入れ替わって出たボタンにも届く
+      onClick={({ detail }) => detail < 2 && !isClickOfTouch() && onPress()}
       onPointerEnter={(event) => event.pointerType === "mouse" && onHover(target)}
       onPointerLeave={(event) => event.pointerType === "mouse" && onHover(null)}
       {...handlers}
@@ -68,9 +69,9 @@ function ActionButton({ className, name, target, onPress, onHover, onHold, child
 
 type Props = {
   legal: Action[];
-  mode: ActionKind | null;
+  isChoosingRiichi: boolean;
   isFuriten: boolean;
-  onMode: (mode: ActionKind) => void;
+  onRiichi: () => void;
   onCancel: () => void;
   onSubmit: (action: Action) => void;
   onHover: (target: Target | null) => void;
@@ -78,7 +79,7 @@ type Props = {
   onHold: (target: Target | null) => void;
 };
 
-export function Actions({ legal, mode, isFuriten, onMode, onCancel, onSubmit, onHover, onHold }: Props) {
+export function Actions({ legal, isChoosingRiichi, isFuriten, onRiichi, onCancel, onSubmit, onHover, onHold }: Props) {
   const text = useText();
   const groups = new Map<ActionKind, Action[]>();
   for (const action of legal) {
@@ -87,48 +88,43 @@ export function Actions({ legal, mode, isFuriten, onMode, onCancel, onSubmit, on
     groups.set(kind, [...(groups.get(kind) ?? []), action]);
   }
   const riichi = legal.filter(isRiichi);
+  const hasUses = [...groups.values()].some((actions) => actions.length > 1);
+  const count = Number(riichi.length > 0) + legal.filter(({ type }) => type !== "discard").length;
+  // スマホの配置だけに効く。組み合わせのボタンは幅を取るので段に分け、五つからは行動の名前を省く
+  const layout = isChoosingRiichi ? "" : count > 4 ? "is-grid is-dense" : count > 3 || (hasUses && count > 2) ? "is-grid" : "";
   const pass = legal.find(({ type }) => type === "pass");
   const peek = (kind: ActionKind, actions: Action[]) => ({ target: { kind, actions }, onHover, onHold });
 
   return (
-    <div className="actions">
+    <div className={`actions ${layout}`}>
       {isFuriten && <strong className="ui-badge is-alert">{text.furiten}</strong>}
-      {mode ? (
+      {isChoosingRiichi ? (
         <>
-          <span className="actionsLead ui-panel">
-            {rich(mode === "riichi" ? text.askDiscard : text.askUse(mode))}
-          </span>
-          {mode !== "riichi" && groups.get(mode)?.map((action) => {
-            const faces = combination(action);
-            return (
-              <ActionButton
-                key={faces.join()}
-                className="ui-button is-large is-main"
-                name={text.tilesName(faces)}
-                onPress={() => onSubmit(action)}
-                {...peek(mode, [action])}
-              >
-                {faces.map((face, i) => <TileFaceImage key={i} face={face} />)}
-              </ActionButton>
-            );
-          })}
+          <span className="actionsLead ui-panel">{rich(text.askDiscard)}</span>
           <ActionButton className="ui-button is-large" target={null} onPress={onCancel} onHover={onHover} onHold={onHold}>{text.cancel}</ActionButton>
         </>
       ) : (
         <>
           {riichi.length > 0 && (
-            <ActionButton className="ui-button is-large is-main" onPress={() => onMode("riichi")} {...peek("riichi", riichi)}>{text.actions.riichi}</ActionButton>
+            <ActionButton className="ui-button is-large is-main" onPress={onRiichi} {...peek("riichi", riichi)}>{text.actions.riichi}</ActionButton>
           )}
-          {[...groups].map(([kind, actions]) => (
-            <ActionButton
-              key={kind}
-              className="ui-button is-large is-main"
-              onPress={() => (actions.length === 1 ? onSubmit(actions[0]!) : onMode(kind))}
-              {...peek(kind, actions)}
-            >
-              {rich(text.actions[kind])}
-            </ActionButton>
-          ))}
+          {[...groups].flatMap(([kind, actions]) => actions.map((action) => {
+            // 鳴き方が分かれるなら、最初から組み合わせごとに出す。押してから選ばせると、選べることが押すまで分からない
+            const faces = actions.length > 1 ? combination(action) : [];
+            const isUse = faces.length > 0;
+            return (
+              <ActionButton
+                key={kind + faces.join()}
+                className={`ui-button is-large is-main ${isUse ? "is-use" : ""}`}
+                name={isUse ? text.useName(kind, faces) : undefined}
+                onPress={() => onSubmit(action)}
+                {...peek(kind, [action])}
+              >
+                {isUse ? <span className="useLabel">{text.actions[kind]}</span> : rich(text.actions[kind])}
+                {faces.map((face, i) => <TileFaceImage key={i} face={face} />)}
+              </ActionButton>
+            );
+          }))}
           {pass && (
             <ActionButton className="ui-button is-large" onPress={() => onSubmit(pass)} {...peek("pass", [pass])}>{text.actions.pass}</ActionButton>
           )}
