@@ -1,6 +1,7 @@
 import { mkdirSync, statSync } from "node:fs";
 import { basename, join } from "node:path";
 import { type Counts, checkHiddenInfo, checkRoundTrip } from "./checks.ts";
+import { checkDanger, dangerRowsOf } from "./danger.ts";
 import { resultOf } from "./decisions.ts";
 import { matchToMjai } from "./mjaiExport.ts";
 import type { MjaiEvent } from "./mjaiFormat.ts";
@@ -17,6 +18,7 @@ export type Task =
   | { kind: "toMjai"; file: string; out: string }
   | { kind: "fromMjai"; files: string[]; out: string; name: string }
   | { kind: "samples"; file: string; out: string }
+  | { kind: "danger"; file: string; out: string }
   | { kind: "tables"; file: string };
 export type TaskResult = { counts: Counts; table?: Table; rejected?: string[] };
 
@@ -91,6 +93,16 @@ function extract(file: string, out: string): TaskResult {
   };
 }
 
+function danger(file: string, out: string): TaskResult {
+  const matches = readJsonLines<MatchRecord>(file);
+  const counts: Counts = {};
+  for (const match of matches) for (const round of match.rounds) checkDanger(round, counts);
+  const rows = matches.flatMap((match) => [...dangerRowsOf(match)]);
+  const name = basename(file).replace("records-", "");
+  writeJsonLines(out, name, rows);
+  return { counts: { ...counts, rows: rows.length, bytes: statSync(join(out, name)).size } };
+}
+
 function tabulate(file: string): TaskResult {
   const labels = new Map(readJsonLines<Pick<Sample, "id" | "label">>(file.replace("/inputs/", "/labels/")).map(({ id, label }) => [id, label]));
   const samples = readJsonLines<Pick<Sample, "id" | "input">>(file).map(({ id, input }): Sample => ({ id, input, label: labels.get(id)! }));
@@ -104,6 +116,7 @@ export async function runTask(task: Task): Promise<TaskResult> {
     case "toMjai": return toMjai(task.file, task.out);
     case "fromMjai": return fromMjai(task);
     case "samples": return extract(task.file, task.out);
+    case "danger": return danger(task.file, task.out);
     case "tables": return tabulate(task.file);
   }
 }

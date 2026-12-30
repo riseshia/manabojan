@@ -13,6 +13,7 @@ node src/cli.ts check     --in $DATA/records                      # mjai 왕복�
 node src/cli.ts to-mjai   --in $DATA/records --out $DATA/mjai     # 대국마다 파일 하나
 node src/cli.ts from-mjai --in $DATA/mjai --out $DATA/from-mjai   # 외부 mjai 기보도 이 명령으로 읽는다
 node src/cli.ts samples   --in $DATA/records --out $DATA/samples
+node src/cli.ts danger    --in $DATA/records --out $DATA/danger    # 지금 버리면 쏘이는가의 정답과 검산
 node src/cli.ts tables    --in $DATA/samples
 npm test
 npm run typecheck
@@ -30,10 +31,24 @@ npm run typecheck
 | `mjai/*.jsonl.gz` | 대국 하나의 mjai 이벤트 |
 | `samples/inputs/*.jsonl.gz` | `{ id, input }`. `input`은 결정한 사람의 `PlayerView`에서 룰, 결정 번호, CPU 성향을 뺀 것 |
 | `samples/labels/*.jsonl.gz` | `{ id, label }`. 고른 행동과 결과(`src/samples.ts`의 `SampleLabel`). `inputs`와 `id`로 잇는다 |
+| `danger/*.jsonl.gz` | `{ id, opponents }`. 버린 결정마다 한 줄. 상대 셋의 텐파이 여부와 론할 수 있는 패(`src/danger.ts`의 `OpponentDanger`). `inputs`와 `id`로 잇는다 |
 
 - 기보에는 네 명의 손과 패산이 모두 들어 있다. 학습 입력으로는 `inputs`만 쓴다.
 - 한 국의 표본들은 결과가 같고, 한 대국의 표본들은 최종 순위가 같다. 학습용과 검증용은 표본이 아니라 **대국 단위로** 나눈다.
 - 선택지가 하나뿐인 결정(리치 뒤 쯔모기리 등)도 표본에 들어 있다. 필요 없으면 `input.legalActions`의 길이로 거른다.
+
+### 지금 버리면 쏘이는가 (`danger`)
+
+```json
+{"id":"s1:0:2:5","opponents":[{"player":3,"tenpai":true,"rons":{"5m":3900,"0m":7700}},{"player":0,"tenpai":false,"rons":{}},{"player":1,"tenpai":true,"rons":{}}]}
+```
+
+- `opponents`는 하가, 대면, 상가 순서다. `rons`에 없는 패는 버려도 그 사람이 론할 수 없다. 텐파이인데 `rons`가 비면 역이 없거나 후리텐이다.
+- 34종을 모두 판정한 값이라 버린 사람의 손에 없는 패도 들어 있다. 빨간 5(`0m`, `0p`, `0s`)는 론할 수 있는지가 보통 5와 같고 점수만 다르다.
+- 점수는 본장과 공탁을 뺀 손의 점수다. 일발, 하저, 뒷도라, 깡 뒤에 열리는 도라까지 그 순간대로 센다. 책임지불로 나눠 내는 몫은 반영하지 않는다.
+- 론할 수 있는지만 본다. 셋이 모두 론하면 유국이 되어 점수를 내지 않는다.
+- 만들 때마다 실제로 버린 패를 코어가 허락한 론, 기보의 론, 점수와 맞춰 보고 하나라도 다르면 멈춘다. 론할 수 있는데 넘긴 수는 `passedRons`, 대기 패인데 론할 수 없던 수는 `blockedByFuriten`과 `blockedByNoYaku`로 센다.
+- **상대의 실제 손으로 만든 정답이므로 학습 입력에 넣지 않는다.**
 
 ### mjai로 옮길 때 사라지는 것
 

@@ -1,4 +1,4 @@
-import { core } from "../../bakeoff/claude/index.ts";
+import { type RoundState, core } from "../../bakeoff/claude/index.ts";
 import type { Action, PlayerIndex, PlayerView, RoundResult, WinValue, YakuId } from "../../bakeoff/contract/types.ts";
 import { decisionsOf, resultOf } from "./decisions.ts";
 import type { MatchRecord } from "./record.ts";
@@ -58,6 +58,11 @@ function outcomeFor(player: PlayerIndex, { outcome, deltas }: RoundResult, stand
   };
 }
 
+/** 이벤트 위치를 id로 쓰면 남이 응답을 받았는지가 번호로 새어 나가므로, 그 사람이 받은 결정만 센 번호를 쓴다 */
+export function sampleIdOf(matchId: string, roundIndex: number, player: PlayerIndex, state: RoundState): string {
+  return `${matchId}:${roundIndex}:${player}:${state.players[player].decisionCount - 1}`;
+}
+
 export function* samplesOf({ id, rounds, standings }: MatchRecord): Generator<Sample> {
   for (const [index, round] of rounds.entries()) {
     const outcomes = ([0, 1, 2, 3] as const).map((player) => outcomeFor(player, resultOf(round), standings));
@@ -65,8 +70,7 @@ export function* samplesOf({ id, rounds, standings }: MatchRecord): Generator<Sa
     for (const { eventIndex, player, action, state } of decisionsOf(round)) {
       if (unobserved.has(eventIndex)) continue;
       const view = core.viewFor(state, player);
-      // 이벤트 위치를 id로 쓰면 남이 응답을 받았는지가 번호로 새어 나간다.
-      yield { id: `${id}:${index}:${player}:${view.decisionId}`, input: inputOf(view), label: { action, ...outcomes[player]! } };
+      yield { id: sampleIdOf(id, index, player, state), input: inputOf(view), label: { action, ...outcomes[player]! } };
     }
   }
 }

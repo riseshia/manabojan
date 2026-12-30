@@ -44,10 +44,12 @@ function tasksFor(name: string | undefined): Task[] {
       ));
     case "samples":
       return filesIn(required("in")).map((file) => ({ kind: "samples", file, out: required("out") }));
+    case "danger":
+      return filesIn(required("in")).map((file) => ({ kind: "danger", file, out: required("out") }));
     case "tables":
       return filesIn(join(required("in"), "inputs")).map((file) => ({ kind: "tables", file }));
     default:
-      throw new Error("명령: generate, check, to-mjai, from-mjai, samples, tables");
+      throw new Error("명령: generate, check, to-mjai, from-mjai, samples, danger, tables");
   }
 }
 
