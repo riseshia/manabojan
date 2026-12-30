@@ -1,10 +1,11 @@
-import { Fragment, useState } from "react";
+import { Fragment, useState, type PointerEvent } from "react";
 import type { PlayerIndex } from "@contract";
-import type { Candidate, ReasonCode, SafetyLabel } from "../advisor/index";
+import type { Candidate, ReasonCode, SafetyLabel, TileRef } from "../advisor/index";
 import { type ForecastLine, type RankedLine, type Sentence, type TermId } from "../explain/index";
 import { seatName } from "../explain/names";
 import { ForecastHeads, FullForecast, MainForecast, rateText, Risk, RiskOverview, UNDER_STEP } from "./Forecast";
-import { Inlines, SentenceText, type PointAt } from "./Inlines";
+import { Inlines, PointedContext, SentenceText, type PointAt } from "./Inlines";
+import { useIsTouch } from "../ui/device";
 import type { Study } from "./study";
 import type { StudyState } from "./useStudy";
 import { TileFaceImage, term } from "./Tile";
@@ -59,11 +60,13 @@ type Props = {
   state: StudyState;
   chosen: Chosen | null;
   onPoint: PointAt;
+  /** 根拠の牌を光らせている文 */
+  pointed: TileRef[] | null;
   onFocus: (id: Candidate["id"] | null) => void;
   onSettings: () => void;
 };
 
-export function Answer({ state, chosen, onPoint, onFocus, onSettings }: Props) {
+export function Answer({ state, chosen, onPoint, pointed, onFocus, onSettings }: Props) {
   return (
     <aside
       className="answer ui-panel"
@@ -74,7 +77,7 @@ export function Answer({ state, chosen, onPoint, onFocus, onSettings }: Props) {
       <div className="answerBody" onScroll={() => onPoint(null)}>
         {state.kind === "computing" ? <p role="status">計算中</p>
           : state.kind === "failed" ? <p role="alert">解説を計算できませんでした。</p>
-          : <Ready study={state.study} chosen={chosen} onPoint={onPoint} onFocus={onFocus} />}
+          : <PointedContext value={pointed}><Ready study={state.study} chosen={chosen} onPoint={onPoint} onFocus={onFocus} /></PointedContext>}
         <button className="settingsButton ui-button" onClick={onSettings}>打ち方の設定</button>
       </div>
     </aside>
@@ -85,6 +88,7 @@ function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPo
   const { advice, explanation } = study;
   const { forecast, discardVerdict, planVerdict, goal, summary, ranking, cards, notices } = explanation;
   const [opened, setOpened] = useState<string | null>(null);
+  const isTouch = useIsTouch();
   const { main, rest } = splitRanking(study);
   const isMine = ({ candidateId }: RankedLine) => chosen?.ids.includes(candidateId) ?? false;
   const all = [...main, ...rest];
@@ -96,6 +100,12 @@ function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPo
   const isNoticeFirst = !hasRanks(study) || advice.standardTop !== null;
   const conditions = ranking.flatMap((line) => cards[line.candidateId]!.conditions.map((condition) => ({ line, condition })));
 
+  function toggle(id: string) {
+    const next = opened === id ? null : id;
+    setOpened(next);
+    // マウスなら行に重ねただけで牌を示す。指では、開いた行の牌を示す
+    if (isTouch) onFocus(next);
+  }
   const rowOf = (lines: RankedLine[], badge: string | null) => {
     const [line] = lines;
     const id = line!.candidateId;
@@ -109,7 +119,7 @@ function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPo
         isRisk={isRisk}
         base={line === main[0] || (isCompared && line !== mine) ? null : forecast}
         isOpen={opened === id}
-        onToggle={() => setOpened(opened === id ? null : id)}
+        onToggle={() => toggle(id)}
         onPoint={onPoint}
         onFocus={onFocus}
       />
@@ -201,8 +211,8 @@ function Row({ lines, badge, study, isMine, isRisk, base, isOpen, onToggle, onPo
   const isGroup = lines.length > 1;
   const isTop = badge !== null && line!.rank === 1 && hasRanks({ explanation });
   const focusOn = ({ candidateId }: RankedLine) => ({
-    onPointerEnter: () => onFocus(candidateId),
-    onPointerLeave: () => onFocus(null),
+    onPointerEnter: (event: PointerEvent) => event.pointerType === "mouse" && onFocus(candidateId),
+    onPointerLeave: (event: PointerEvent) => event.pointerType === "mouse" && onFocus(null),
   });
   return (
     <li className={isMine ? "ui-inset is-mine" : "ui-inset"} {...(isGroup ? {} : focusOn(line!))}>

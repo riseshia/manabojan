@@ -1,7 +1,10 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tileImageUrl } from "../table3d/tileImages";
+import { markCompact } from "../ui/device";
 import "../ui/theme.css";
 import "./lobby.css";
+
+markCompact();
 
 const gameModule = import("../app/App");
 const Game = lazy(async () => ({ default: (await gameModule).App }));
@@ -15,8 +18,10 @@ function Match() {
   const [isRubyOn, setRubyOn] = useState(true);
 
   useLayoutEffect(() => {
-    const canvas = container.current!.querySelector(".table3d canvas");
+    const root = container.current!;
     return () => {
+      // The table replaces its canvas after a lost context, so look it up now.
+      const canvas = root.querySelector(".table3d canvas");
       // The table stops rendering on unmount but leaves context disposal to GC.
       if (canvas instanceof HTMLCanvasElement) {
         canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context")?.loseContext();
@@ -79,6 +84,15 @@ function Match() {
 export function Lobby() {
   const [isPlaying, setPlaying] = useState(false);
 
+  useEffect(() => {
+    // 指で長押しすると出るメニューは、長押しで見る解説のじゃまになる
+    function block(event: MouseEvent) {
+      if (matchMedia("(pointer: coarse)").matches || (event as PointerEvent).pointerType === "touch") event.preventDefault();
+    }
+    window.addEventListener("contextmenu", block);
+    return () => window.removeEventListener("contextmenu", block);
+  }, []);
+
   function start() {
     history.pushState(null, "");
     setPlaying(true);
@@ -102,8 +116,14 @@ export function Lobby() {
     };
   }, [isPlaying]);
 
-  if (isPlaying) return <Suspense fallback={null}><Match /></Suspense>;
+  return (
+    <>
+      {isPlaying ? <Suspense fallback={null}><Match /></Suspense> : <Title onStart={start} />}
+    </>
+  );
+}
 
+function Title({ onStart }: { onStart: () => void }) {
   return (
     <main className="lobby">
       <div className="lobbyFelt">
@@ -113,7 +133,7 @@ export function Lobby() {
           ))}
         </div>
         <h1>学ぼうじゃん</h1>
-        <button className="lobbyStart ui-button is-main" onClick={start}>対局開始</button>
+        <button className="lobbyStart ui-button is-main" onClick={onStart}>対局開始</button>
       </div>
     </main>
   );

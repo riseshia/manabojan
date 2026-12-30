@@ -4,6 +4,7 @@ import type { TileRef } from "../advisor/index";
 import { afterRound, FIRST_ROUND } from "../match/match";
 import type { TableHandle, TableMark, TableWin } from "../table/types";
 import { Table3D } from "../table3d/Table3D";
+import { useIsCompact, useIsLow, useIsPortrait, useIsTouch } from "../ui/device";
 import { Actions, actionLabel, isRiichi } from "./Actions";
 import { Answer, hasRanks, splitRanking, type Chosen } from "./Answer";
 import { newGame } from "./game";
@@ -30,6 +31,13 @@ const NEW_MATCH: Round[] = [{ start: FIRST_ROUND, decisions: [] }];
 /** 振り返りの卓は、記録したviewだけから組み直す */
 const REPLAY_KEYS = Array.from({ length: 136 }, (_, i) => `replay-${i}`);
 
+/** スマホの解説の窓の幅（px）。卓はこのぶん左へ寄る */
+const COMPACT_ANSWER_WIDTH = 300;
+/** 低い画面で解説の右に並べる、メニューと行動のボタンの幅。study.cssと同じ */
+const LOW_SIDE_WIDTH = 134;
+/** 縦の画面での解説の高さ。画面の高さに対する比。study.cssと同じ */
+const PORTRAIT_ANSWER_HEIGHT = 0.345;
+
 type Hover = { kind: "tile"; key: string } | { kind: "actions"; view: PlayerView; actions: Action[]; label: string };
 
 type Props = {
@@ -53,7 +61,12 @@ export function App({ isRubyOn, settings, onExit }: Props) {
   const [focusedId, setFocusedId] = useState<string | null>(null);
   const [pointed, setPointed] = useState<{ evidence: TileRef[]; at: DOMRect } | null>(null);
   const [style, setStyle] = useStyle();
-  const isShift = useShift();
+  const [isHolding, setHolding] = useState(false);
+  const isPeeking = useShift() || isHolding;
+  const isTouch = useIsTouch();
+  const isCompact = useIsCompact();
+  const isLow = useIsLow();
+  const isPortrait = useIsPortrait();
   const table = useRef<TableHandle>(null);
 
   const { result } = game;
@@ -85,6 +98,10 @@ export function App({ isRubyOn, settings, onExit }: Props) {
     select(null);
     setPickedMode(next);
     setHover(null);
+  }
+  function hold(target: Hover | null) {
+    setHover(target);
+    setHolding(target !== null);
   }
   function openAnswer(target: PlayerView | null) {
     setOpenedView(target);
@@ -185,7 +202,7 @@ export function App({ isRubyOn, settings, onExit }: Props) {
 
   const hoveredKey = hover?.kind === "tile" ? hover.key : null;
   function peekTarget(): { actions: Action[]; label: string } | null {
-    if (!isShift || !canStudy || !hover) return null;
+    if (!isPeeking || !canStudy || !hover) return null;
     if (hover.kind === "actions") return hover.view === view ? hover : null;
     const action = discards.get(hover.key);
     return action ? { actions: [action], label: "" } : null;
@@ -197,6 +214,8 @@ export function App({ isRubyOn, settings, onExit }: Props) {
     ? [...peekedHint.merits, ...peekedHint.demerits, ...peekedHint.safety].flatMap((sentence) => sentence.evidence)
     : !peek && isOpen && pointed ? pointed.evidence : [];
 
+  // 指で長押ししている間は、カードと同じ牌だけを持ち上げる
+  const shownSelected = isHolding && hoveredKey && discards.has(hoveredKey) ? hoveredKey : selected;
   const chosenAction = past ? past.action : selected ? discards.get(selected) : undefined;
   const chosen: Chosen | null = chosenAction && study
     ? { ids: candidatesFor(study, [chosenAction]).map(({ id }) => id), label: actionLabel(chosenAction) }
@@ -214,19 +233,25 @@ export function App({ isRubyOn, settings, onExit }: Props) {
         marks={tableMarks()}
         selectableKeys={past ? [] : keys}
         wins={isSettled ? [] : winsOf()}
+        coveredBottom={isPortrait && isOpen ? PORTRAIT_ANSWER_HEIGHT : 0}
+        coveredRight={isCompact && !isPortrait && isOpen ? COMPACT_ANSWER_WIDTH + (isLow ? LOW_SIDE_WIDTH : 0) : 0}
         onIntent={(intent) => {
           if (intent.kind === "hover") setHover(intent.key ? { kind: "tile", key: intent.key } : null);
-          else if (!past) choose(intent.key);
+          else if (intent.kind === "hold") hold(intent.key ? { kind: "tile", key: intent.key } : null);
+          else if (past) return;
+          else if (intent.kind === "clear") changeMode(null);
+          else if (intent.kind === "slide") select(intent.key);
+          else choose(intent.key);
         }}
       />
-      <div className="study">
+      <div className="study" style={isCompact ? { "--column": `${COMPACT_ANSWER_WIDTH}px` } : undefined}>
         {canStudy && (
           <Overlay
             table={table}
             view={view}
             scene={scene}
             ranks={handRanks()}
-            selected={selected}
+            selected={shownSelected}
             evidence={evidence}
             from={peek ? null : (pointed?.at ?? null)}
           />
@@ -237,23 +262,27 @@ export function App({ isRubyOn, settings, onExit }: Props) {
             state={studyState}
             chosen={chosen}
             onPoint={(refs, at) => setPointed(refs && at ? { evidence: refs, at } : null)}
+            pointed={pointed?.evidence ?? null}
             onFocus={setFocusedId}
             onSettings={() => settings.current!.showModal()}
           />
         )}
         {peek && (
           <Peek
+            key={peeked.map(({ id }) => id).join() || peek.label}
             state={studyState}
             candidates={peeked}
             label={peek.label}
-            isRight={!isOpen && hoveredKey !== null && tiles.findIndex(({ key }) => key === hoveredKey) >= tiles.length / 2}
+            isRight={isPeekOnRight()}
             isAnswerOpen={isOpen}
+            isCompact={isCompact}
           />
         )}
         <StyleSettings dialog={settings} style={style} onChange={setStyle} />
       </div>
       {!result && (
         <Actions
+          key={view.decisionId}
           legal={view.legalActions}
           mode={mode}
           isFuriten={Object.values(view.furiten).some(Boolean)}
@@ -261,6 +290,7 @@ export function App({ isRubyOn, settings, onExit }: Props) {
           onCancel={() => changeMode(null)}
           onSubmit={submit}
           onHover={(target) => setHover(target && { kind: "actions", view, ...target })}
+          onHold={(target) => hold(target && { kind: "actions", view, ...target })}
         />
       )}
       {past && (
@@ -271,7 +301,12 @@ export function App({ isRubyOn, settings, onExit }: Props) {
           <button className="ui-button" onClick={() => replay(null)}>結果に戻る</button>
         </nav>
       )}
-      {canStudy && (
+      {canStudy && isTouch && (
+        <button className="answerToggle ui-button" aria-expanded={isOpen} onClick={() => openAnswer(isOpen ? null : view)}>
+          {isOpen ? "閉じる" : "解説"}
+        </button>
+      )}
+      {canStudy && !isTouch && (
         <div className="keys ui-sub">
           <p><kbd className="ui-key">Shift</kbd> ＋カーソル<br />メリット・デメリット</p>
           {(past || keys.length > 0) && <p><kbd className="ui-key">←</kbd> <kbd className="ui-key">→</kbd> {past ? "前後へ" : "選ぶ"}</p>}
@@ -316,6 +351,13 @@ export function App({ isRubyOn, settings, onExit }: Props) {
     return (action.tsumogiri ? drawn : hand.find(({ face }) => face === action.tile))?.key ?? null;
   }
 
+  function isPeekOnRight() {
+    const isTileOnRight = tiles.findIndex(({ key }) => key === hoveredKey) >= tiles.length / 2;
+    if (!isCompact) return !isOpen && isTileOnRight;
+    // 牌を押している手に隠れないよう反対側に出す。解説を開いていれば、河を隠さず解説に重ねる
+    return isOpen || (hoveredKey !== null && !isTileOnRight);
+  }
+
   function winsOf(): TableWin[] {
     if (result?.outcome.type !== "win") return [];
     return result.outcome.wins.map(({ winner, from }) => ({ side: sideOf(winner, view.me), kind: from === null ? "tsumo" : "ron" }));
@@ -328,11 +370,11 @@ export function App({ isRubyOn, settings, onExit }: Props) {
       const [label, reading] = tileName(view.respondingTo!.tile);
       marks.push({ key: called, kind: "target", label, reading });
     }
-    const face = tiles.find(({ key }) => key === selected)?.face;
-    if (selected && face) {
+    const face = tiles.find(({ key }) => key === shownSelected)?.face;
+    if (shownSelected && face) {
       const [label, reading] = tileName(face);
       // The rank badges take the same place above the hand.
-      marks.push({ key: selected, kind: "selected", ...(isOpen ? {} : { label, reading }) });
+      marks.push({ key: shownSelected, kind: "selected", ...(isOpen ? {} : { label, reading }) });
     }
     const steps = shownSteps();
     if (steps) marks.push(...stepMarks({ steps }, scene));

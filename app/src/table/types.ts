@@ -61,7 +61,13 @@ export type TableWin = { side: Side; kind: "ron" | "tsumo" };
 
 export type TableIntent =
   | { kind: "hover"; key: string | null }
-  | { kind: "select"; key: string };
+  | { kind: "select"; key: string }
+  /** 패를 길게 눌렀다. 누른 채 옆으로 밀면 옆 패의 key, 손을 떼면 null */
+  | { kind: "hold"; key: string | null }
+  /** 손가락을 댄 채 옆으로 밀어 다른 패 위로 옮겼다. 고르기만 하고 버리지 않는다 */
+  | { kind: "slide"; key: string }
+  /** 탁자의 빈 곳을 손가락으로 눌렀다 */
+  | { kind: "clear" };
 
 export type ScreenBox = { left: number; top: number; width: number; height: number };
 
@@ -76,4 +82,8 @@ export type TableProps = {
   onIntent: (intent: TableIntent) => void;
   /** 국이 화료로 끝났을 때만. 더블론이면 여러 명이다 */
   wins?: TableWin[];
+  /** 해설 창이 오른쪽에서 가리는 폭(px). 스마트폰에서는 탁자를 그만큼 왼쪽으로 옮긴다 */
+  coveredRight?: number;
+  /** 세로로 든 스마트폰에서 해설 창이 아래쪽에서 가리는 높이. 화면 높이에 대한 비율 */
+  coveredBottom?: number;
 };

@@ -1,9 +1,11 @@
 import { useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import type { TableHandle, TableIntent, TableMark } from "../../table/types.ts";
+import { markCompact } from "../../ui/device.ts";
 import { Table3D } from "../Table3D.tsx";
 import { DEMO_CASES, discardStep } from "./scenes.ts";
 
+markCompact();
 const initialCase = new URLSearchParams(location.search).get("case") ?? "study";
 
 function Demo() {
@@ -23,7 +25,9 @@ function Demo() {
     [demo, hand, drawn],
   );
   const onIntent = (intent: TableIntent) => {
-    setLog(`${JSON.stringify(intent)} ${JSON.stringify(intent.key && tableRef.current?.boxOf(intent.key))}`);
+    const key = intent.kind === "clear" ? null : intent.key;
+    setLog(`${JSON.stringify(intent)} ${JSON.stringify(key && tableRef.current?.boxOf(key))}`);
+    if (intent.kind === "clear") setSelectedKey(null);
     if (intent.kind !== "select") return;
     if (intent.key !== selectedKey) return setSelectedKey(intent.key);
     setScene(discardStep(scene, intent.key));

@@ -15,6 +15,8 @@ export type Placement = {
   side: Side;
   isTsumogiri: boolean;
   isCalled: boolean;
+  /** 卓に置かず、手前に浮かせて見せる牌 */
+  isFloating: boolean;
 };
 
 export const SIDES: Side[] = ["me", "right", "across", "left"];
@@ -27,7 +29,6 @@ const RIVER_MAX_ROWS = 3;
 const SIDEWAYS_WIDTH = TILE_HEIGHT + 0.03;
 
 // 山の内側は河の3段目より外、外側は手牌より内。右へずらすと四隅が風車のように噛み合う
-const WALL_CENTER = 8.33;
 const WALL_COLUMN = 1.012;
 const WALL_SHIFT = 1.18;
 const DEAD_WALL_GAP = 0.2;
@@ -36,14 +37,43 @@ const HAND_GAP = 0.32;
 const MELD_GAP = 0.22;
 const HAND_LEAN = 0.72;
 
-type RowStyle = { row: number; height: number; scale: number; step: number; handStart: number; meldEnd: number; meldScale: number };
+type RowStyle = { row: number; height: number; scale: number; step: number; handStart: number; meldEnd: number; meldScale: number; lean: number };
 // 自分の手牌だけは卓から浮かせて手前に置く。大きく見せても上家の山や副露に当たらず、画面の下端にも収まる
-const MY_ROW: RowStyle = { row: 10.35, height: 1.55, scale: 1.25, step: 1.274, handStart: -7.65, meldEnd: 10.85, meldScale: 1.1 };
+const MY_ROW: RowStyle = { row: 10.35, height: 1.55, scale: 1.25, step: 1.274, handStart: -7.65, meldEnd: 10.85, meldScale: 1.1, lean: HAND_LEAN };
 const MY_MELD_ROW = 9.95;
 // 浮かせた手牌は、卓に置いた副露より中心から遠くまで広がって見える
 const MY_HAND_SPREAD = 1.05;
 // 副露の面が手前の山に隠れないよう、卓の縁いっぱいまで外へ寄せる
-const OTHER_ROW: RowStyle = { row: 10.32, height: 0, scale: 1, step: 1.015, handStart: -6.6, meldEnd: 9.5, meldScale: 1 };
+const OTHER_ROW: RowStyle = { row: 10.32, height: 0, scale: 1, step: 1.015, handStart: -6.6, meldEnd: 9.5, meldScale: 1, lean: 0 };
+
+export type TableStyle = {
+  wall: { center: number; scale: number };
+  myRow: RowStyle;
+  otherRow: RowStyle;
+  /** 自分の副露も卓に置かず、手牌の右に並べる */
+  isMeldInHand: boolean;
+  areMeldsInCorner: boolean;
+};
+const WIDE_STYLE: TableStyle = { wall: { center: 8.33, scale: 1 }, myRow: MY_ROW, otherRow: OTHER_ROW, isMeldInHand: false, areMeldsInCorner: false };
+const COMPACT_STEP = 1.02;
+/** スマホ用。山と相手の手牌を小さくして内へ寄せ、そのぶん河を大きく写す */
+export const COMPACT_STYLE: TableStyle = {
+  wall: { center: 7.72, scale: 0.56 },
+  // 14枚と、ツモ牌の前のすき間で画面の幅を使い切る
+  myRow: { row: 10.35, height: 1.55, scale: 1, step: COMPACT_STEP, handStart: -(COMPACT_STEP * 14 + HAND_GAP) / 2, meldEnd: 7.3, meldScale: 0.86, lean: HAND_LEAN },
+  otherRow: { row: 8.72, height: 0, scale: 0.72, step: 0.731, handStart: -4.75, meldEnd: 8.6, meldScale: 0.88, lean: 0 },
+  isMeldInHand: true,
+  areMeldsInCorner: false,
+};
+const PORTRAIT_STEP = 1.005;
+/** 縦に持ったスマホ用。左右の家の手牌は画面の外に切れるので、3人の副露を河と河の間の角へ移す */
+export const PORTRAIT_STYLE: TableStyle = {
+  ...COMPACT_STYLE,
+  myRow: { ...COMPACT_STYLE.myRow, step: PORTRAIT_STEP, handStart: -(PORTRAIT_STEP * 14 + HAND_GAP) / 2, lean: 0.98 },
+  areMeldsInCorner: true,
+};
+// 角のうち、3段の河と山の間
+const CORNER = { start: 3.25, end: 7.3, meldScale: 0.84 };
 
 const UPRIGHT = pitch(Math.PI / 2);
 const FACE_DOWN = pitch(Math.PI);
@@ -72,6 +102,7 @@ function place(side: Side, zone: Placement["zone"], tile: SceneTile, at: Vec3, t
     side,
     isTsumogiri: false,
     isCalled: false,
+    isFloating: false,
   };
 }
 
@@ -96,7 +127,36 @@ function layoutRiver(side: Side, river: RiverSceneTile[]): Placement[] {
 
 const meldTileWidth = (tile: MeldSceneTile) => (tile.isStacked ? 0 : tile.sideways ? SIDEWAYS_WIDTH : RIVER_COLUMN);
 
-function layoutMelds(side: Side, melds: SeatScene["melds"], style: RowStyle, handEnd: number): Placement[] {
+type HandPoint = { x: number; up: number; layer: number; scale: number };
+
+/** 浮かせた手牌の傾いた面の上の点。upは面の下端からの長さ、layerは面からの厚み */
+export function handPoint({ x, up, layer, scale }: HandPoint, { row, height, lean }: RowStyle): Vec3 {
+  const [cos, sin] = [Math.cos(lean), Math.sin(lean)];
+  const out = layer * TILE_DEPTH;
+  return [x, height + scale * (up * cos + out * sin), row + scale * (out * cos - up * sin)];
+}
+
+/** 浮かせた手牌と同じ面に、図柄をこちらへ向けて置く */
+function placeInHand(zone: "hand" | "meld", tile: SceneTile, style: RowStyle, turn: number, point: HandPoint): Placement {
+  const facing = multiplyQuat(pitch(Math.PI / 2 - style.lean), yaw(turn));
+  return {
+    key: tile.key,
+    face: tile.face,
+    pose: {
+      position: handPoint(point, style),
+      // 副露の裏向きの牌は、暗槓の両端
+      rotation: zone === "meld" && tile.face === null ? multiplyQuat(facing, FACE_DOWN) : facing,
+      scale: point.scale,
+    },
+    zone,
+    side: "me",
+    isTsumogiri: false,
+    isCalled: false,
+    isFloating: true,
+  };
+}
+
+function layoutMelds(side: Side, melds: SeatScene["melds"], style: RowStyle, handEnd: number, isInHand: boolean): Placement[] {
   const widths = melds.map((meld) => meld.tiles.reduce((sum, tile) => sum + meldTileWidth(tile), 0));
   const total = widths.reduce((sum, width) => sum + width, 0) + MELD_GAP * Math.max(0, melds.length - 1);
   // カンが重なって手牌に届くときだけ縮める
@@ -113,6 +173,10 @@ function layoutMelds(side: Side, melds: SeatScene["melds"], style: RowStyle, han
       lastCenter = center;
       x += width;
       const depth = tile.sideways ? TILE_WIDTH / 2 : TILE_HEIGHT / 2;
+      if (isInHand) {
+        const [up, layer] = tile.isStacked ? [depth + 0.3, 1.5] : [depth, 0.5];
+        return placeInHand("meld", tile, style, tile.sideways ? Math.PI / 2 : 0, { x: center, up, layer, scale });
+      }
       // 上に重ねた加槓の牌は少し奥へずらし、下の牌が赤かどうかを隠さない
       const at: Vec3 = tile.isStacked
         ? [center, TILE_DEPTH * 1.5 * scale, outerEdge - (depth + 0.3) * scale]
@@ -122,42 +186,70 @@ function layoutMelds(side: Side, melds: SeatScene["melds"], style: RowStyle, han
   });
 }
 
-function layoutSeat(side: Side, seat: SeatScene): Placement[] {
-  const style = side === "me" ? MY_ROW : OTHER_ROW;
+/** その席の右手前の角に、副露を1組ずつ段にして並べる */
+function layoutCornerMelds(side: Side, melds: SeatScene["melds"], isRiverLong: boolean): Placement[] {
+  // 18枚を超えた河は、3段目が角まで伸びる
+  const end = isRiverLong ? RIVER_START + (RIVER_MAX_ROWS - 1) * RIVER_ROW : CORNER.end;
+  const widths = melds.map((meld) => meld.tiles.reduce((sum, tile) => sum + meldTileWidth(tile), 0));
+  const scale = Math.min(CORNER.meldScale, (end - CORNER.start) / (melds.length * RIVER_ROW), (CORNER.end - CORNER.start) / Math.max(...widths));
+  return melds.flatMap((meld, index) => {
+    const bottom = end - index * RIVER_ROW * scale;
+    let x = CORNER.end - widths[index]! * scale;
+    let lastCenter = x;
+    return meld.tiles.map((tile) => {
+      const width = meldTileWidth(tile) * scale;
+      const center = tile.isStacked ? lastCenter : x + width / 2;
+      lastCenter = center;
+      x += width;
+      const depth = (tile.sideways ? TILE_WIDTH / 2 : TILE_HEIGHT / 2) + (tile.isStacked ? 0.3 : 0);
+      const at: Vec3 = [center, TILE_DEPTH * (tile.isStacked ? 1.5 : 0.5) * scale, bottom - depth * scale];
+      return place(side, "meld", tile, at, tile.face === null ? FACE_DOWN : null, tile.sideways ? Math.PI / 2 : 0, scale);
+    });
+  });
+}
+
+function layoutSeat(side: Side, seat: SeatScene, { myRow, otherRow, isMeldInHand, areMeldsInCorner }: TableStyle): Placement[] {
+  const style = side === "me" ? myRow : otherRow;
+  const isInHand = side === "me" && isMeldInHand;
   const { row, scale, step } = style;
   const tileAt = (tile: SceneTile, x: number): Placement => {
+    if (isInHand) return placeInHand("hand", tile, style, 0, { x, up: TILE_HEIGHT / 2, layer: 0.5, scale });
     if (side === "me") {
       const y = style.height + scale * ((TILE_HEIGHT / 2) * Math.cos(HAND_LEAN) + (TILE_DEPTH / 2) * Math.sin(HAND_LEAN));
-      return place(side, "hand", tile, [x, y, row], pitch(Math.PI / 2 - HAND_LEAN), 0, scale);
+      return { ...place(side, "hand", tile, [x, y, row], pitch(Math.PI / 2 - HAND_LEAN), 0, scale), isFloating: true };
     }
-    if (tile.face !== null) return place(side, "hand", tile, [x, TILE_DEPTH / 2, row], null);
-    return place(side, "hand", tile, [x, TILE_HEIGHT / 2, row], UPRIGHT);
+    if (tile.face !== null) return place(side, "hand", tile, [x, (TILE_DEPTH / 2) * scale, row], null, 0, scale);
+    return place(side, "hand", tile, [x, (TILE_HEIGHT / 2) * scale, row], UPRIGHT, 0, scale);
   };
   const hand = seat.hand.map((tile, index) => tileAt(tile, style.handStart + (index + 0.5) * step));
   const drawnAt = style.handStart + seat.hand.length * step + HAND_GAP * scale + step / 2;
   if (seat.drawn) hand.push(tileAt(seat.drawn, drawnAt));
   // ツモのたびに副露の大きさが変わらないよう、引いていないときもツモ牌の場所を空けておく
   const handEnd = drawnAt + step / 2;
-  return [...hand, ...layoutMelds(side, seat.melds, style, side === "me" ? handEnd * MY_HAND_SPREAD : handEnd), ...layoutRiver(side, seat.river)];
+  const spread = side === "me" && !isInHand ? MY_HAND_SPREAD : 1;
+  const melds = side !== "me" && areMeldsInCorner
+    ? layoutCornerMelds(side, seat.melds, seat.river.length > 6 * RIVER_MAX_ROWS)
+    : layoutMelds(side, seat.melds, style, handEnd * spread, isInHand);
+  return [...hand, ...melds, ...layoutRiver(side, seat.river)];
 }
 
-function layoutWall(wall: WallSceneTile[]): Placement[] {
+function layoutWall(wall: WallSceneTile[], { center, scale }: TableStyle["wall"]): Placement[] {
   // カンで王牌に入った1枚だけがずれないよう、列の全部が王牌のときだけ離す
   const liveColumns = new Set(wall.filter((tile) => !tile.isDeadWall).map((tile) => `${tile.side}${tile.column}`));
   return wall.map((tile) => {
     const gap = liveColumns.has(`${tile.side}${tile.column}`) ? 0 : DEAD_WALL_GAP;
     const at: Vec3 = [
-      (8 - tile.column) * WALL_COLUMN + WALL_SHIFT - gap,
-      TILE_DEPTH * (tile.layer === "upper" ? 1.5 : 0.5),
-      WALL_CENTER,
+      ((8 - tile.column) * WALL_COLUMN + WALL_SHIFT - gap) * scale,
+      TILE_DEPTH * (tile.layer === "upper" ? 1.5 : 0.5) * scale,
+      center,
     ];
-    if (tile.face === null) return place(tile.side, "wall", tile, at, FACE_DOWN);
-    return place(tile.side, "wall", tile, at, null);
+    if (tile.face === null) return place(tile.side, "wall", tile, at, FACE_DOWN, 0, scale);
+    return place(tile.side, "wall", tile, at, null, 0, scale);
   });
 }
 
-export function layoutTable(scene: TableScene): Placement[] {
-  return [...layoutWall(scene.wall), ...SIDES.flatMap((side) => layoutSeat(side, scene.seats[side]))];
+export function layoutTable(scene: TableScene, style = WIDE_STYLE): Placement[] {
+  return [...layoutWall(scene.wall, style.wall), ...SIDES.flatMap((side) => layoutSeat(side, scene.seats[side], style))];
 }
 
 /** 表示牌は嶺上牌の側から、山の終わりの側へ増えていく */

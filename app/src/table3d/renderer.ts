@@ -18,8 +18,7 @@ export type RenderTile = {
   pose: Pose;
   dim: number;
   /** 1未満なら半透明の抜け殻として描き、影を落とさない */
-  opacity: number;
-  /** 卓から浮かせた自分の手牌。隣の副露に影がかかるので、影を落とさない */
+  /** 卓から浮かせた自分の牌。隣の副露に影がかかるので、影を落とさない */
   isFloating: boolean;
   glow: Glow | null;
 };
@@ -30,7 +29,8 @@ export type Renderer = {
   setTiles: (tiles: RenderTile[], options: { shouldAnimate: boolean }) => void;
   setRiichi: (sides: RiichiSides) => void;
   setPanel: (draw: (c: CanvasRenderingContext2D) => void) => void;
-  setCamera: (camera: Camera, pixelRatio: number) => void;
+  /** 浮かせた牌だけ別のカメラで写すときは、handに渡す。そのとき浮かせた牌は、いつも卓より手前に見える */
+  setCamera: (camera: Camera, hand: Camera, pixelRatio: number, isHandEven: boolean) => void;
   dispose: () => void;
 };
 
@@ -164,11 +164,10 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
   const tileGeometry = roundedBox([TILE_WIDTH / 2, TILE_DEPTH / 2, TILE_HEIGHT / 2], 0.085);
   const tileMesh = createMesh(tileGeometry, MATERIAL.tile);
   const floatingMesh = createMesh(tileGeometry, MATERIAL.tile);
-  const ghostMesh = createMesh(tileGeometry, MATERIAL.tile);
   const contactMesh = createMesh(QUAD, MATERIAL.tile);
   const lightMesh = createMesh(QUAD, MATERIAL.tile);
   const stickMesh = createSolid([1.45, 0.07, 0.13], 0.05, MATERIAL.stick, []);
-  const floorMesh = createSolid([60, 0.1, 60], 0.05, MATERIAL.floor, [at([0, -7, 0])]);
+  const floorMesh = createSolid([130, 0.1, 60], 0.05, MATERIAL.floor, [at([0, -7, 0])]);
   const furniture = [
     createSolid([11.4, 0.5, 11.4], 0.05, MATERIAL.felt, [at([0, -0.5, 0])]),
     createSolid([0.72, 0.85, 12.6], 0.3, MATERIAL.wood, [at([-11.9, -0.12, 0]), at([11.9, -0.12, 0])]),
@@ -232,8 +231,10 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
 
   let motions = new Map<string, Motion>();
   let camera: Camera | null = null;
+  let handCamera: Camera | null = null;
   let glowTarget: GlowTarget | null = null;
   let pixelRatio = 1;
+  let isHandLitEvenly = false;
   let request = 0;
   let isShadowStale = true;
   let lastFrameAt = 0;
@@ -291,8 +292,9 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
     isShadowStale = false;
   }
 
-  function drawLit({ viewProjection, eye }: Camera, meshes: Mesh[]) {
+  function drawLit({ viewProjection, eye }: Camera, meshes: Mesh[], isEven = false) {
     gl.useProgram(lit.program);
+    gl.uniform1i(lit.uniform("uIsEven"), Number(isEven));
     gl.uniformMatrix4fv(lit.uniform("uVP"), false, viewProjection);
     gl.uniformMatrix4fv(lit.uniform("uLightVP"), false, LIGHT_VIEW_PROJECTION);
     gl.uniform3f(lit.uniform("uEye"), ...eye);
@@ -381,6 +383,11 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
     gl.drawArrays(gl.TRIANGLES, 0, 3);
   }
 
+  /** カメラが別だと奥行きを比べられないので、あとから描いた牌を手前とする */
+  function startFloating() {
+    if (handCamera !== camera) gl.clear(gl.DEPTH_BUFFER_BIT);
+  }
+
   /** 牌の立体の輪郭は見る向きで変わるので、画面に写った形を取ってから外へにじませる */
   function prepareGlow(view: Camera): GlowTarget {
     const target = glowTargetFor(view);
@@ -396,7 +403,10 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
     gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.useProgram(glowMask.program);
     gl.uniformMatrix4fv(glowMask.uniform("uVP"), false, view.viewProjection);
-    [...furniture, tileMesh, floatingMesh, ghostMesh].forEach(draw);
+    [...furniture, tileMesh].forEach(draw);
+    startFloating();
+    gl.uniformMatrix4fv(glowMask.uniform("uVP"), false, handCamera!.viewProjection);
+    draw(floatingMesh);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, mask.buffer);
     gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     gl.disable(gl.DEPTH_TEST);
@@ -414,20 +424,18 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
     const all = [...motions.values()].map((motion) => ({ ...motion, model: poseMatrix(motion.current) }));
     const toInstance = ({ tile, model }: (typeof all)[number]): Instance => ({
       model,
-      data: [tile.face === null ? -1 : ALL_FACES.indexOf(tile.face), tile.dim, tile.opacity, 0],
+      data: [tile.face === null ? -1 : ALL_FACES.indexOf(tile.face), tile.dim, 1, 0],
       glow: glowOf(tile),
     });
-    const solid = all.filter(({ tile }) => tile.opacity === 1);
-    setInstances(tileMesh, solid.filter(({ tile }) => !tile.isFloating).map(toInstance));
-    setInstances(floatingMesh, solid.filter(({ tile }) => tile.isFloating).map(toInstance));
-    setInstances(ghostMesh, all.filter(({ tile }) => tile.opacity < 1).map(toInstance));
-    const onTable = solid.filter(({ current }) => current.position[1] < CONTACT_HEIGHT);
+    setInstances(tileMesh, all.filter(({ tile }) => !tile.isFloating).map(toInstance));
+    setInstances(floatingMesh, all.filter(({ tile }) => tile.isFloating).map(toInstance));
+    const isOnTable = ({ tile }: (typeof all)[number]) => handCamera === camera || !tile.isFloating;
+    const onTable = all.filter((each) => each.current.position[1] < CONTACT_HEIGHT && isOnTable(each));
     setInstances(contactMesh, onTable.map(({ current }) => ({ model: contactModel(current, 0.012), data: PLAIN, glow: NO_GLOW })));
     const glowing = all.filter(({ tile }) => tile.glow);
     setInstances(
       lightMesh,
-      // 半透明の牌に敷くと、光が図柄に透けて色が付く
-      glowing.filter(({ tile }) => tile.opacity === 1).map(({ tile, current }) => ({ model: contactModel(current, 0.016), data: glowOf(tile), glow: NO_GLOW })),
+      glowing.filter(isOnTable).map(({ tile, current }) => ({ model: contactModel(current, 0.016), data: glowOf(tile), glow: NO_GLOW })),
     );
 
     gl.disable(gl.BLEND);
@@ -440,7 +448,9 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     drawSprites(view, contactMesh, false);
     drawSprites(view, lightMesh, true);
-    drawLit(view, [tileMesh, floatingMesh, ghostMesh]);
+    drawLit(view, [tileMesh]);
+    startFloating();
+    drawLit(handCamera!, [floatingMesh], isHandLitEvenly);
     if (!glow) return;
     gl.disable(gl.DEPTH_TEST);
     drawScreen(glowOutput, [["uMask", glow.mask.texture], ["uBlur", glow.pong.texture]]);
@@ -455,7 +465,7 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
       motions = new Map(
         tiles.map((tile): [string, Motion] => {
           const old = previous.get(tile.key);
-          if (old && ((old.tile.opacity === 1) !== (tile.opacity === 1) || old.tile.isFloating !== tile.isFloating)) isShadowStale = true;
+          if (old && old.tile.isFloating !== tile.isFloating) isShadowStale = true;
           if (old && isSamePose(old.tile.pose, tile.pose)) {
             return [tile.key, { ...old, tile, current: old.current === old.tile.pose ? tile.pose : old.current }];
           }
@@ -482,8 +492,10 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
       finishTexture(gl.TEXTURE_2D);
       invalidate();
     },
-    setCamera(next, ratio) {
+    setCamera(next, hand, ratio, isHandEven) {
+      isHandLitEvenly = isHandEven;
       camera = next;
+      handCamera = hand;
       pixelRatio = ratio;
       invalidate();
     },

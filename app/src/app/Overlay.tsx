@@ -3,7 +3,11 @@ import type { PlayerView } from "@contract";
 import type { ScreenBox, TableHandle, TableScene } from "../table/types";
 import { absentTiles, evidenceKeys, sideOf } from "./marks";
 import type { TileRef } from "../advisor/index";
+import { useIsCompact, useIsPortrait, uiUnit } from "../ui/device";
 import { faceOf, term, tileName } from "./Tile";
+
+const COMPACT_BADGE_HEIGHT = 16;
+const PORTRAIT_BADGE_GAP = 1;
 
 type Drawn = {
   badges: { left: number; top: number; rank: number }[];
@@ -47,6 +51,8 @@ type Props = {
 export function Overlay({ table, view, scene, ranks, selected, evidence, from }: Props) {
   const [drawn, setDrawn] = useState<Drawn>({ badges: [], lines: [], absent: [] });
   const [resized, setResized] = useState(0);
+  const isCompact = useIsCompact();
+  const isPortrait = useIsPortrait();
 
   useEffect(() => {
     // The table measures itself with a ResizeObserver, which runs after this event.
@@ -65,10 +71,14 @@ export function Overlay({ table, view, scene, ranks, selected, evidence, from }:
   const signature = JSON.stringify([ranks, selected, evidence, from]);
   useLayoutEffect(() => {
     const boxOf = (key: string) => table.current?.boxOf(key) ?? null;
-    const lift = 22 * Math.min(innerWidth / 1280, innerHeight / 720);
+    // 縦の画面では、持ち上がった牌の場所がそのまま返ってくる
+    const lift = isPortrait ? 0 : 22 * uiUnit(innerWidth, innerHeight) - 4;
+    // スマホでは手牌のすぐ上に解説の窓があるので、牌の上の縁に重ねる
+    // 縦の画面の手牌は小さく、重ねると数字が隠れるので、列の上に出す
+    const gap = isPortrait ? PORTRAIT_BADGE_GAP : isCompact ? -COMPACT_BADGE_HEIGHT : 4;
     const badges = ranks.flatMap(({ key, rank }) => {
       const box = boxOf(key);
-      return box ? [{ left: box.left + box.width / 2, top: box.top - (key === selected ? lift : 4), rank }] : [];
+      return box ? [{ left: box.left + box.width / 2, top: box.top - (isPortrait && key === selected ? -COMPACT_BADGE_HEIGHT : gap) - (key === selected ? lift : 0), rank }] : [];
     });
     const absent = [0, 1, 2, 3].flatMap((player) => {
       const kinds = absentTiles(evidence).filter((tile) => tile.player === player).map(({ kind }) => kind);
@@ -81,7 +91,7 @@ export function Overlay({ table, view, scene, ranks, selected, evidence, from }:
       ...absent.map(({ box }) => box),
     ];
     setDrawn({ badges, absent, lines: from ? targets.map((box) => lineTo(from, box)) : [] });
-  }, [table, view, scene, signature, resized]);
+  }, [table, view, scene, signature, resized, isCompact, isPortrait]);
 
   return (
     <div className="overlay">
@@ -94,7 +104,7 @@ export function Overlay({ table, view, scene, ranks, selected, evidence, from }:
         </div>
       ))}
       {drawn.badges.map(({ left, top, rank }) => (
-        <span key={left} className={`rank ui-badge ${rank === 1 ? "is-advice" : ""}`} style={{ left, top }}>推奨<b>{rank}位</b></span>
+        <span key={left} className={`rank ui-badge ${rank === 1 ? "is-advice" : ""}`} style={{ left, top }}>{!isCompact && "推奨"}<b>{rank}位</b></span>
       ))}
     </div>
   );

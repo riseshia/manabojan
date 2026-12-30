@@ -22,7 +22,7 @@ export const LIT_FRAGMENT = `#version 300 es
 precision highp float; precision highp sampler2DShadow; precision highp sampler2DArray;
 in vec3 vPos, vNor, vLocal, vLocalNor; flat in vec4 vData, vGlow;
 uniform int uMat; uniform vec3 uEye, uLight, uHalf; uniform mat4 uLightVP;
-uniform sampler2DShadow uShadow; uniform sampler2DArray uTiles; uniform sampler2D uPanel;
+uniform sampler2DShadow uShadow; uniform sampler2DArray uTiles; uniform sampler2D uPanel; uniform bool uIsEven;
 out vec4 frag;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -88,6 +88,8 @@ void main() {
   }
   float sh = uMat == 5 ? 1. : shadow(N), nl = max(dot(N, L), 0.);
   float pool = uMat == 5 ? .5 : mix(1.08, .50, smoothstep(3., 15.5, length(vPos.xz * vec2(1., .8) - vec2(0., 4.))));
+  // スマホの手牌は卓の縁に並ぶので、照明の外れの暗さを掛けない
+  if (uIsEven) pool = 1.05;
   vec3 ambient = mix(vec3(.17, .15, .13), vec3(.44, .46, .48), N.y * .5 + .5);
   vec3 c = base * (ambient + vec3(1.02, .96, .86) * nl * sh * 1.02) * pool;
   float F = .04 + .96 * pow(1. - max(dot(N, V), 0.), 5.);

@@ -7,6 +7,12 @@
   /* 1280x720で1px。窓に合わせて全体が同じ比率で伸びる */
   --u: min(calc(100vw / 1280), calc(100vh / 720));
 
+  /* ノッチとホームバー */
+  --ui-safe-left: env(safe-area-inset-left, 0px);
+  --ui-safe-right: env(safe-area-inset-right, 0px);
+  --ui-safe-top: env(safe-area-inset-top, 0px);
+  --ui-safe-bottom: env(safe-area-inset-bottom, 0px);
+
   --ui-text: #f3ecd9;
   --ui-text-dim: #c6c4b3;
   --ui-text-ruby: #d6cdb0;
@@ -48,6 +54,21 @@
 
   --ui-fast: 120ms ease-out;
   --ui-slow: 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+/* スマホ。画面に合わせて縮めず、読める大きさのまま配置を変える。判定はdevice.tsにある */
+:root.is-compact {
+  --u: 0.8px;
+  --ui-size-ruby: 9.5px;
+}
+.is-compact .ui-button { height: 44px; }
+.is-compact .ui-button.is-icon { width: 44px; }
+.is-compact .ui-button.is-large { min-width: 88px; height: 48px; padding: 0 14px; font-size: 18px; }
+
+/* 引っぱって再読み込み、2回押して拡大、長押しの選択とメニューが対局のじゃまをしないようにする */
+html { overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
+@media (pointer: coarse) {
+  body { touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {

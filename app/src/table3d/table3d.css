@@ -1,8 +1,9 @@
-.table3d { position: absolute; inset: 0; overflow: hidden; background: #0a0706; user-select: none; }
+.table3d { position: absolute; inset: 0; padding: var(--ui-safe-top) var(--ui-safe-right) var(--ui-safe-bottom) var(--ui-safe-left); overflow: hidden; background: #0a0706; user-select: none; }
 .table3d canvas { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity 0.4s; }
 .table3d canvas.is-ready { opacity: 1; }
 .table3d-vignette { position: absolute; inset: 0; pointer-events: none; background: radial-gradient(ellipse at 50% 48%, transparent 55%, #0008 100%); }
 .table3d-notice { position: absolute; left: 50%; top: 45%; width: min(32em, 90%); margin: 0; transform: translate(-50%, -50%); text-align: center; line-height: 1.8; }
+.table3d-notice p { margin: 0 0 var(--ui-space-3); }
 
 .table3d-round { position: absolute; left: var(--ui-space-3); top: var(--ui-space-3); display: grid; gap: var(--ui-space-2); padding: var(--ui-space-2) var(--ui-space-3); white-space: nowrap; font-size: var(--ui-size-sub); line-height: 1.4; }
 .table3d-dora-title { font-weight: 700; }
@@ -25,7 +26,40 @@
 .table3d-callout span { font-size: var(--ui-size-sub); line-height: 1.2; color: var(--ui-text-dim); }
 @keyframes table3d-callout { from { opacity: 0; transform: translate(-50%, -50%) scale(1.35); } }
 
-.table3d-hit { position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
+.table3d-hand { position: absolute; inset: 0; pointer-events: none; }
+.table3d-hit { pointer-events: auto; position: absolute; padding: 0; border: 0; background: none; cursor: pointer; }
 .table3d-hit[aria-disabled="true"] { cursor: default; }
 .table3d-label { position: absolute; transform: translate(-50%, -100%); padding: calc(3 * var(--u)) var(--ui-space-2); border-radius: var(--ui-radius-small); background: #0a211ff2; box-shadow: 0 0 0 1px var(--ui-line); font-size: var(--ui-size-sub); line-height: 1.2; font-weight: 700; text-align: center; white-space: pre; pointer-events: none; }
 .table3d-label.is-discard, .table3d-label.is-evidence { background: var(--ui-advice); color: var(--ui-ink); }
+
+.is-compact .table3d-round { left: calc(var(--ui-safe-left) + 6px); top: calc(var(--ui-safe-top) + 6px); gap: 4px; padding: 5px 8px; }
+.is-compact .table3d-dora { gap: 3px; }
+.is-compact .table3d-dora .ui-tile { width: 24px; height: 33px; }
+/* 卓を左へ寄せると、上家の河に届いてしまう */
+.is-compact .is-covered .table3d-stakes { display: none; }
+.is-compact .table3d-dora .is-back { display: none; }
+.is-compact .table3d-stakes { gap: var(--ui-space-2); }
+.is-compact .table3d-stakes b { font-size: var(--ui-size-sub); }
+.is-compact .table3d-plate { width: 108px; height: 44px; column-gap: 6px; padding: 3px 6px; }
+.is-compact .table3d-plate .ui-wind { width: 26px; height: 32px; font-size: 19px; }
+.is-compact .table3d-score { font-size: 18px; }
+.is-compact .table3d-plate .ui-badge { padding: 0 3px; font-size: 11px; }
+.is-compact .table3d-notice { width: 300px; }
+
+/* 鳴かれて河から持っていかれた牌。図柄に重ならないよう、牌の角にまたがせる */
+.table3d-called { position: absolute; transform: translate(-60%, -40%); width: calc(16 * var(--u)); height: calc(16 * var(--u)); border-radius: calc(3 * var(--u)); background: #051614; box-shadow: 0 0 0 1px var(--ui-line); font-size: calc(12 * var(--u)); line-height: calc(16 * var(--u)); text-align: center; pointer-events: none; }
+.is-compact .table3d-called { width: 12px; height: 12px; font-size: 10px; line-height: 12px; }
+
+/* 局の名前と残り枚数は中央の盤にあるので、本場と供託とドラだけを一行に並べる */
+.is-portrait .table3d-round { left: calc(var(--ui-safe-left) + 4px); right: calc(var(--ui-safe-right) + 52px); top: calc(var(--ui-safe-top) + 2px); box-sizing: border-box; height: 44px; display: flex; align-items: center; gap: 10px; padding: 0 8px; }
+.is-portrait .table3d-round .table3d-stakes { order: -1; display: grid; font-size: var(--ui-size-sub); line-height: 1.35; }
+.is-portrait .table3d-stakes rt { display: none; }
+.is-portrait .table3d-dora-title { line-height: 1.2; font-weight: 400; }
+.is-portrait .table3d-plate.is-me { transform: translateY(-50%); }
+.is-portrait .table3d-plate.is-left { transform: translateY(-50%); }
+/* 画面の縁の暗さを手牌に掛けない */
+.is-portrait .table3d-vignette { display: none; }
+/* 低い画面で解説を開くと卓が左へ寄り、題字の高さまで上家の河が来る */
+@media (pointer: coarse) and (max-height: 379px) and (min-width: 720px) {
+  .is-compact .is-covered .table3d-dora-title { display: none; }
+}
