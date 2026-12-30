@@ -142,6 +142,32 @@ mjai 형식은 알려진 이벤트 이름과 필드에 맞춰 만들었고, **�
 | 표본 617,164개의 크기(압축) | 입력 36.4MB, 라벨 4.6MB |
 | 표본의 크기(원본) | 입력 1.91GB, 라벨 122MB |
 
+## 성향 대전 (`src/styles/`)
+
+추천 엔진에 성향을 섞은 CPU끼리 두게 하고, 성향마다 통계와 패보를 뽑는다. 성향은 엔진 1순위와의 차이가 그 성향의 폭 안인 후보들 가운데서만 고른다(`styles.ts`).
+
+```sh
+export ENGINE_DIR=$ENGINE                                                        # 비우면 지금 작업 폴더의 엔진을 쓴다
+git archive HEAD app/src bakeoff/claude bakeoff/contract | tar -x -C $ENGINE     # 저장소 맨 위에서. 엔진을 고정할 때만
+node src/styles/run.ts tune    --from 7000001 --blocks 20  --out $DATA           # 폭마다 다르게 고르는 비율
+node src/styles/run.ts play    --from 7400001 --blocks 4   --out $DATA-width --styles call@0.6,call@0.8,call@1,riichi@0.6,riichi@1,dama@2   # 폭 고르기
+node src/styles/run.ts play    --from 7100001 --blocks 50  --out $DATA           # 섞어 앉히기. 한 묶음 = 성향 수만큼의 판, 성향마다 세 번
+node src/styles/run.ts play    --from 7500001 --blocks 100 --out $DATA-solo --solo   # 통과 판정. 성향 하나와 기준 엔진 셋, 성향마다 한 묶음에 한 판
+node src/styles/run.ts overlap --from 7200001 --blocks 20  --out $DATA           # 같은 국면에서 두 성향이 똑같이 고르는 비율
+node src/styles/run.ts scenes  --out $DATA                                       # 다르게 고른 한 수를 엔진대로 바꿔 다시 둔 결과
+node src/styles/page.ts $DATA $PAGE                                              # 비교표와 패보를 HTML 한 장으로
+```
+
+- `--styles`를 비우면 `styles.ts`의 `CANDIDATES`가 앉는다. `call@0.6`처럼 적으면 폭만 바꾼다.
+- 설정이 다른 결과가 한 폴더에 섞이지 않게, 엔진 폴더, 시드, 성향이 처음과 다르면 멈춘다. 같은 `ENGINE_DIR`에 다른 엔진을 덮어쓰면 알아채지 못하므로 커밋마다 폴더를 나눈다.
+- `$DATA/summary.html`이 있으면 페이지 맨 위에 그대로 넣는다. 사람이 읽고 적은 결론을 두는 자리다.
+- 결과는 `$DATA` 아래에 명령 이름의 폴더로 나뉜다.
+- 끝난 묶음은 건너뛰므로 중간에 멈춰도 같은 명령으로 이어서 돌린다. 성향의 폭이나 규칙을 코드에서 바꿨으면 `--out`도 바꾼다.
+- 작업자는 8개에서 시작하고, 묶음마다 1분 부하를 보고 전체 부하가 18을 넘지 않는 만큼 14개까지 늘린다.
+- `play`의 한 줄은 `MatchRecord`에 결정 수(`tallies`)와 엔진과 다르게 고른 결정(`deviations`)을 더한 것이라, `check`나 `samples`에도 그대로 넣을 수 있다.
+- 엔진은 깡을 평가하지 못한다. 그래서 깡 성향만 폭 대신 규칙으로 정하고, 다른 성향은 깡하지 않는다.
+- `fastCore.ts`는 샹텐과 유효패만 빠르게 바꾼 코어다. 값이 같은지는 `styles.test.ts`가 본다.
+
 ## 고르지 않은 행동의 값
 
 라벨은 실제로 고른 행동의 결과뿐이다. 행동별 차이를 구하는 방법은 다음과 같다. 아직 구현하지 않았다.
