@@ -13,7 +13,7 @@ import { add, type Pose, type Vec3 } from "./math.ts";
 import { createRenderer, type Glow, type Renderer, type RenderTile } from "./renderer.ts";
 import "../ui/theme.css";
 import "./table3d.css";
-import { type Callout, calloutsBetween } from "./callouts.ts";
+import { type Callout, calloutsBetween, RIICHI_HOLD_MS } from "./callouts.ts";
 import { loadTileImages, tileImageUrl } from "./tileImages.ts";
 
 type Status = "loading" | "ready" | "noWebgl" | "noImages";
@@ -263,12 +263,13 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
   }, [renderer, riichiSignature]);
   useEffect(() => {
     const hasEvidence = marks.some((mark) => mark.kind === "evidence");
+    const isRiichi = calloutsBetween(previousSceneRef.current, scene).some(({ kind }) => kind === "riichi");
     renderer?.setTiles(
       placements.map((placement) => {
         const tile = toRenderTile(placement, { marks, selectableKeys, hoveredKey, hasEvidence });
         return raised?.key === tile.key ? { ...tile, pose: raised.pose } : tile;
       }),
-      { shouldAnimate: !matchMedia("(prefers-reduced-motion: reduce)").matches },
+      { shouldAnimate: !matchMedia("(prefers-reduced-motion: reduce)").matches, delayMs: isRiichi ? RIICHI_HOLD_MS : 0 },
     );
   }, [renderer, placements, raised, marks, selectableKeys, hoveredKey]);
 

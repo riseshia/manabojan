@@ -1,0 +1,3 @@
+table-tiles.wav
+  recording: https://freesound.org/people/Detective_Lemons/sounds/785585/ by Detective_Lemons (CC0 1.0, https://creativecommons.org/publicdomain/zero/1.0/)
+  edit: https://github.com/hiroshi-manabe/tsukikage-mahjong (MIT, see LICENSE.txt)

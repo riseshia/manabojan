@@ -1,0 +1,9 @@
+VOICEVOX:ずんだもん
+
+The voice files in this folder were made with VOICEVOX (https://voicevox.hiroshiba.jp/) and the voice of ずんだもん.
+They are not covered by the license of this repository's code.
+Anyone who copies or uses them must also follow both of these terms, and must show the credit "VOICEVOX:ずんだもん".
+  https://voicevox.hiroshiba.jp/term/
+  https://zunko.jp/con_ongen_kiyaku.html
+
+To change the voice, replace the files and keep their names. The game evens out silence and loudness by itself.

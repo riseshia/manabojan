@@ -57,6 +57,8 @@ export const ko: Text = {
     title: "메뉴",
     resume: "대국으로 돌아가기",
     ruby: (isOn) => `후리가나: ${isOn ? "켬" : "끔"}`,
+    effects: (isOn) => `효과음: ${isOn ? "켬" : "끔"}`,
+    voice: (isOn) => `목소리: ${isOn ? "켬" : "끔"}`,
     language: "화면 언어",
     quit: "대국 그만두기",
     quitNote: "그만두면 이 대국은 이어서 할 수 없어요.",

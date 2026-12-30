@@ -3,6 +3,9 @@ import { SIDES } from "./layout.ts";
 
 export type Callout = { side: Side; kind: Exclude<ActionKind, "kyuushu" | "pass"> };
 
+/** リーチは声を聞かせてから牌を切る。その間、牌の動きを待たせる */
+export const RIICHI_HOLD_MS = 500;
+
 function calloutOf(before: SeatScene, after: SeatScene): Callout["kind"] | null {
   if (before.riichi === "none" && after.riichi !== "none") return "riichi";
   const meld = after.melds.find((candidate, index) => candidate.tiles.length !== before.melds[index]?.tiles.length);

@@ -2,9 +2,13 @@ import { useState, useEffect, useEffectEvent, useMemo, useRef, type RefObject } 
 import type { Action, PlayerView } from "@contract";
 import type { TileRef } from "../advisor/index";
 import { tileText } from "../explain/inline";
+import { playEffect, playVoice } from "../audio/player";
+import { cuesBetween } from "../audio/tableSounds";
 import { afterRound, FIRST_ROUND } from "../match/match";
 import { useLang, useText } from "../i18n/LangProvider";
 import type { ActionKind, TableHandle, TableMark, TableWin } from "../table/types";
+import { calloutsBetween, RIICHI_HOLD_MS } from "../table3d/callouts";
+import { LANDING_MS } from "../table3d/renderer";
 import { Table3D } from "../table3d/Table3D";
 import { useIsCompact, useIsLow, useIsPortrait, useIsTouch } from "../ui/device";
 import { Actions, actionLabel, isRiichi } from "./Actions";
@@ -151,9 +155,17 @@ export function App({ isRubyOn, settings, onExit }: Props) {
 
   useEffect(() => {
     if (result || view.decisionId !== null) return;
-    const timer = setTimeout(() => setGame(game.play()), CPU_DELAY_MS);
+    const isRiichi = game.previous && calloutsBetween(game.previous, game.scene).some(({ kind }) => kind === "riichi");
+    const timer = setTimeout(() => setGame(game.play()), CPU_DELAY_MS + (isRiichi ? RIICHI_HOLD_MS : 0));
     return () => clearTimeout(timer);
   }, [game, result, view.decisionId]);
+  useEffect(() => {
+    if (!game.previous) return;
+    const landing = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : LANDING_MS;
+    const { effects, voices } = cuesBetween(game.previous, game.scene, winsOf(), landing);
+    for (const { name, at } of effects) playEffect(name, at / 1000);
+    for (const { name, at } of voices) playVoice(name, at / 1000);
+  }, [game]);
   useEffect(() => {
     if (!result) return;
     const timer = setTimeout(() => setSettledGame(game), SETTLE_DELAY_MS);

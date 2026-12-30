@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tileImageUrl } from "../table3d/tileImages";
 import { markCompact } from "../ui/device";
+import { isSoundOn, setSoundOn, type SoundGroup, wakeSound } from "../audio/player";
 import { LangPicker, LangProvider, useText } from "../i18n/LangProvider";
 import "../ui/theme.css";
 import "./lobby.css";
@@ -17,6 +18,7 @@ function Match() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [isRubyOn, setRubyOn] = useState(true);
+  const [sounds, setSounds] = useState({ effects: isSoundOn("effects"), voice: isSoundOn("voice") });
   const { menu: say, settings: { title: settingsTitle } } = useText();
 
   useLayoutEffect(() => {
@@ -51,6 +53,11 @@ function Match() {
     setMenuOpen(true);
   }
 
+  function toggleSound(group: SoundGroup) {
+    setSoundOn(group, !sounds[group]);
+    setSounds({ ...sounds, [group]: !sounds[group] });
+  }
+
   function openSettings() {
     menu.current!.close();
     settings.current!.showModal();
@@ -76,6 +83,13 @@ function Match() {
           {say.ruby(isRubyOn)}
         </button>
         <button className="ui-button" onClick={openSettings}>{settingsTitle}</button>
+        {(["effects", "voice"] as const).map((group) => (
+          <button key={group} className="ui-button" role="switch" aria-checked={sounds[group]} onClick={() => toggleSound(group)}>
+            {say[group](sounds[group])}
+          </button>
+        ))}
+        {/* 音声の規約で求められている表示 */}
+        <p className="ui-sub" lang="ja">VOICEVOX:ずんだもん</p>
         <LangPicker />
         <button className="ui-button" onClick={() => history.back()}>{say.quit}</button>
         <p className="ui-sub">{say.quitNote}</p>
@@ -97,6 +111,7 @@ export function Lobby() {
   }, []);
 
   function start() {
+    wakeSound();
     history.pushState(null, "");
     setPlaying(true);
   }

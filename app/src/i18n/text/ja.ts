@@ -49,6 +49,8 @@ export const ja = {
     title: "メニュー",
     resume: "対局に戻る",
     ruby: (isOn: boolean) => `ふりがな：${isOn ? "オン" : "オフ"}`,
+    effects: (isOn: boolean) => `効果音：${isOn ? "オン" : "オフ"}`,
+    voice: (isOn: boolean) => `ボイス：${isOn ? "オン" : "オフ"}`,
     language: "表示する言語",
     quit: "対局をやめる",
     quitNote: "やめると、この対局は再開できません。",

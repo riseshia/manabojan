@@ -332,7 +332,7 @@ interface TableProps { scene: TableScene; highlights: TileRef[]; onIntent(i: Int
 - **상태**: `상태 = reduce(이벤트)`. 코어는 섞인 패산을 입력받는 동기·순수 함수이고, 쯔모한 패와 패스까지 이벤트에 남는다. 진행, 복기, 버그 재현이 같은 이벤트를 쓴다. `decisionId`는 코어가 매긴다. 가선택과 해설 표시만 React 상태다.
 - **저장**(알파): 끝난 국의 이벤트, 룰, 성향 설정, 엔진 버전, 저장 형식 버전을 IndexedDB에 넣는다. 복기는 이벤트에서 그 시점의 `PlayerView`를 다시 만든다. 저장이 실패하면 탭 안에서만 유지하고 알린다.
 - **3D 대비**: `TableScene`에는 패의 면(뒷면은 뒷면이라는 사실만), 구역(패산과 왕패 포함), 순서, 화면 전용 키만 있고 좌표는 없다. 해설은 HTML로 남긴다. 포인터와 키보드는 같은 `Intent`로 바꿔 폰에서도 쓴다.
-- **외부 자료**: 패 이미지는 [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)(퍼블릭 도메인, 저장소에서 확인). 라이선스 원문을 함께 보관한다. `@kobalab/majiang-core`(MIT)는 테스트 대조에만 쓴다. 부 내역과 대기별 근거가 필요해 규칙은 직접 구현한다.
+- **외부 자료**: 패 이미지는 [FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)(퍼블릭 도메인, 저장소에서 확인). 라이선스 원문을 함께 보관한다. 작패 소리는 [Freesound 785585](https://freesound.org/people/Detective_Lemons/sounds/785585/)(CC0)를 [tsukikage-mahjong](https://github.com/hiroshi-manabe/tsukikage-mahjong)(MIT)이 자른 것이고, 선언 목소리는 「VOICEVOX:ずんだもん」이다. 목소리는 코드의 라이선스와 별개이며 두 약관을 따른다. 출처와 조건은 `app/public/audio/`의 `SOURCE.txt`와 `LICENSE.txt`에 있다. `@kobalab/majiang-core`(MIT)는 테스트 대조에만 쓴다. 부 내역과 대기별 근거가 필요해 규칙은 직접 구현한다.
 
 ## 9. 검증
 

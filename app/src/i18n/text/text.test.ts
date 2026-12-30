@@ -5,7 +5,7 @@ import { ko } from "./ko";
 /** 値を入れる文も、その場の値で組んで調べる */
 const SAMPLES: Record<string, unknown[][]> = {
   round: [[0, 1], [1, 4]],
-  tileCount: [[3]], points: [[1000]], ruby: [[true], [false]],
+  tileCount: [[3]], points: [[1000]], ruby: [[true], [false]], effects: [[true], [false]], voice: [[true], [false]],
   discard: [["9s", false], ["0m", true], ["1z", false]],
   askUse: [["chi"], ["pon"], ["kan"]], tilesName: [[["4p", "0p"]]],
   rank: [[1]], shortRank: [[1]], combinations: [[2, 2], [2, 5]],

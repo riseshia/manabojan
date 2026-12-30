@@ -58,5 +58,5 @@ function frame(
     );
     return frame(next, me, { keys: identity.keys, previous: scene, selected }, additions);
   }
-  return { view, result, scene, play };
+  return { view, result, scene, previous: identity.previous, play };
 }

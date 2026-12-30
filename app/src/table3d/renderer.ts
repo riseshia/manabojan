@@ -26,7 +26,7 @@ export type RenderTile = {
 export type RiichiSides = Record<(typeof SIDES)[number], boolean>;
 
 export type Renderer = {
-  setTiles: (tiles: RenderTile[], options: { shouldAnimate: boolean }) => void;
+  setTiles: (tiles: RenderTile[], options: { shouldAnimate: boolean; delayMs: number }) => void;
   setRiichi: (sides: RiichiSides) => void;
   setPanel: (draw: (c: CanvasRenderingContext2D) => void) => void;
   /** 浮かせた牌だけ別のカメラで写すときは、handに渡す。そのとき浮かせた牌は、いつも卓より手前に見える */
@@ -49,6 +49,8 @@ const FACE_HEIGHT = 384;
 // 図柄SVGは300x400いっぱいに描かれているので、牌の余白を作るために縮める
 const PATTERN_SCALE = 0.8;
 const MOVE_MS = 220;
+/** 動き始めてから、牌が卓に着いて見えるまで。終わりぎわは減速して、もう浮いていない */
+export const LANDING_MS = 170;
 // 卓に直に触れている牌だけに接地影を敷く。傾けた自分の手牌と、重ねた牌の上段は含まない
 const CONTACT_HEIGHT = 0.8;
 const SLOW_FRAME_MS = 34;
@@ -458,8 +460,8 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
   }
 
   return {
-    setTiles(tiles, { shouldAnimate }) {
-      const now = performance.now();
+    setTiles(tiles, { shouldAnimate, delayMs }) {
+      const startedAt = performance.now() + delayMs;
       const previous = motions;
       if (previous.size !== tiles.length) isShadowStale = true;
       motions = new Map(
@@ -470,9 +472,9 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
             return [tile.key, { ...old, tile, current: old.current === old.tile.pose ? tile.pose : old.current }];
           }
           isShadowStale = true;
-          if (!shouldAnimate || previous.size === 0) return [tile.key, { tile, from: tile.pose, startedAt: now, current: tile.pose }];
+          if (!shouldAnimate || previous.size === 0) return [tile.key, { tile, from: tile.pose, startedAt, current: tile.pose }];
           const from = old?.current ?? { ...tile.pose, position: add(tile.pose.position, [0, 0.9, 0]) };
-          return [tile.key, { tile, from, startedAt: now, current: from }];
+          return [tile.key, { tile, from, startedAt, current: from }];
         }),
       );
       invalidate();
