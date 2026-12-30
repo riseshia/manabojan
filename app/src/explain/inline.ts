@@ -1,0 +1,97 @@
+import type { TileFace, TileKind } from "@contract";
+import { faceOf, isHonor } from "../advisor/tiles";
+import { GLOSSARY, type TermId } from "./glossary";
+import type { Inline, Unit } from "./types";
+
+type Part = Inline | Inline[] | string | number;
+
+/** 문장 틀. 글자는 text가 되고, 끼운 조각은 그대로 들어간다 */
+export function line(strings: TemplateStringsArray, ...parts: Part[]): Inline[] {
+  return merge(strings.flatMap((text, index) => {
+    const part = parts[index];
+    const inlines = part === undefined ? []
+      : typeof part === "string" || typeof part === "number" ? [{ t: "text", s: String(part) } as const]
+      : Array.isArray(part) ? part : [part];
+    return [{ t: "text", s: text } as const, ...inlines];
+  }));
+}
+
+/** 이웃한 text를 하나로 합치고 빈 것은 없앤다 */
+function merge(inlines: Inline[]): Inline[] {
+  const merged: Inline[] = [];
+  for (const inline of inlines) {
+    const last = merged.at(-1);
+    if (inline.t !== "text") merged.push(inline);
+    else if (last?.t === "text") merged[merged.length - 1] = { t: "text", s: last.s + inline.s };
+    else if (inline.s !== "") merged.push(inline);
+  }
+  return merged;
+}
+
+export const tile = (face: TileFace): Inline => ({ t: "tile", face });
+export const tiles = (faces: TileFace[]): Inline => ({ t: "tiles", faces });
+export const term = (id: TermId): Inline => ({ t: "term", id });
+export const num = (value: number, unit: Unit): Inline => ({ t: "num", value, unit });
+
+export function join(items: Inline[][], separator: string): Inline[] {
+  return merge(items.flatMap((item, index) => (index === 0 ? item : [{ t: "text", s: separator } as const, ...item])));
+}
+
+const SUIT_NAMES = ["萬", "筒", "索"] as const;
+const HONOR_NAMES = ["東", "南", "西", "北", "白", "發", "中"] as const;
+const RANK_READINGS = ["イー", "リャン", "サン", "スー", "ウー", "ロー", "チー", "パー", "キュー"] as const;
+const SUIT_READINGS = ["ワン", "ピン", "ソー"] as const;
+const HONOR_READINGS = ["トン", "ナン", "シャー", "ペー", "ハク", "ハツ", "チュン"] as const;
+
+/** 6・9萬、5・8索. 한 종류뿐이면 패 이름 조각이라 읽기가 붙는다 */
+export function kindList(kinds: readonly TileKind[]): Inline[] {
+  const groups = SUIT_NAMES.flatMap((name, suit): Inline[][] => {
+    const inSuit = kinds.filter((kind) => Math.floor(kind / 9) === suit);
+    if (inSuit.length === 0) return [];
+    if (inSuit.length === 1) return [[tile(faceOf(inSuit[0]!))]];
+    return [line`${inSuit.map((kind) => (kind % 9) + 1).join("・")}${name}`];
+  });
+  return join([...groups, ...kinds.filter(isHonor).map((kind) => [tile(faceOf(kind))])], "、");
+}
+
+export function tileText(face: TileFace): { text: string; reading: string } {
+  const suit = "mpsz".indexOf(face[1]!);
+  const rank = (Number(face[0]) || 5) - 1;
+  if (suit === 3) return { text: HONOR_NAMES[rank]!, reading: HONOR_READINGS[rank]! };
+  const isRed = face[0] === "0";
+  return {
+    text: `${isRed ? "赤" : ""}${rank + 1}${SUIT_NAMES[suit]}`,
+    reading: `${isRed ? "アカ" : ""}${RANK_READINGS[rank]}${SUIT_READINGS[suit]}`,
+  };
+}
+
+/** 단위의 읽기. 3翻부터는 그렇게 잘 읽지 않으므로 붙이지 않는다 */
+export function numberReading(value: number, unit: Unit): string | null {
+  if (unit !== "翻") return null;
+  return value === 1 ? "イーハン" : value === 2 ? "リャンハン" : null;
+}
+
+/** 조각 하나의 표기와 읽기. 화면의 ruby와 테스트가 함께 쓴다 */
+export function rubyOf(inline: Inline): { text: string; reading: string | null } {
+  switch (inline.t) {
+    case "text":
+      return { text: inline.s, reading: null };
+    case "tile":
+      return tileText(inline.face);
+    case "tiles": {
+      const suit = SUIT_NAMES["mpsz".indexOf(inline.faces[0]![1]!)];
+      const text = suit === undefined
+        ? inline.faces.map((face) => tileText(face).text).join("")
+        : `${inline.faces.map((face) => Number(face[0]) || 5).join("")}${suit}`;
+      return { text, reading: null };
+    }
+    case "term":
+      return GLOSSARY[inline.id];
+    case "num":
+      return { text: `${inline.value}${inline.unit}`, reading: numberReading(inline.value, inline.unit) };
+  }
+}
+
+export function plainText(inlines: Inline[]): string {
+  return inlines.map((inline) => rubyOf(inline).text).join("");
+}

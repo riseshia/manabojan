@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width" />
+<title>UI見本</title>
+<link rel="stylesheet" href="../../../app/src/ui/theme.css" />
+<link rel="stylesheet" href="mock.css" />
+</head>
+<body class="ui">
+
+<!-- ?view=call / choose / riichi / win / draw -->
+<main class="stage" data-view="call" data-back="table-call.jpg">
+  <button class="ui-button is-icon menu" aria-label="メニュー"><svg width="55%" viewBox="0 0 22 22"><path d="M2 5H20M2 11H20M2 17H20" stroke="currentColor" stroke-width="2" /></svg></button>
+  <div class="actions">
+    <button class="ui-button is-large is-main">ポン</button>
+    <button class="ui-button is-large is-main">チー</button>
+    <button class="ui-button is-large">スルー</button>
+  </div>
+  <dl class="keys ui-sub"><dt><kbd class="ui-key">Space</kbd></dt><dd>解説を見る</dd></dl>
+</main>
+
+<main class="stage" data-view="choose" data-back="table-call.jpg" hidden>
+  <div class="actions">
+    <span class="actions-lead ui-panel">どの<ruby>牌<rt>ハイ</rt></ruby>でチーしますか</span>
+    <button class="ui-button is-large is-main"><i class="ui-tile" data-t="6p"></i><i class="ui-tile" data-t="7p"></i></button>
+    <button class="ui-button is-large is-main"><i class="ui-tile" data-t="7p"></i><i class="ui-tile" data-t="9p"></i></button>
+    <button class="ui-button is-large">キャンセル</button>
+  </div>
+</main>
+
+<main class="stage" data-view="riichi" data-back="table-riichi.jpg" hidden>
+  <div class="advice-area"><b>解説の場所</b><span class="ui-sub">右から12、上から68<br />幅356、高さ404まで</span></div>
+  <div class="actions">
+    <strong class="ui-badge is-alert">フリテン</strong>
+    <button class="ui-button is-large is-main">リーチ</button>
+  </div>
+  <dl class="keys ui-sub">
+    <dt><kbd class="ui-key">←</kbd> <kbd class="ui-key">→</kbd></dt><dd>選ぶ</dd>
+    <dt><kbd class="ui-key">Enter</kbd></dt><dd>切る</dd>
+    <dt><kbd class="ui-key">Space</kbd></dt><dd>解説</dd>
+  </dl>
+</main>
+
+<main class="stage" data-view="win" data-back="table-end.jpg" hidden>
+  <div class="ui-scrim">
+    <article class="result ui-panel">
+      <header class="result-head">
+        <span class="ui-wind">西</span>
+        <h2 class="ui-title">CPU 1</h2>
+        <strong class="ui-hero">ロン</strong>
+        <span>CPU 3 が<ruby>放銃<rt>ホウジュウ</rt></ruby></span>
+        <div class="result-dora ui-sub">
+          <section><ruby>ドラ表示牌<rt>ドラヒョウジハイ</rt></ruby><div><i class="ui-tile" data-t="3z"></i></div></section>
+          <section><ruby>裏ドラ表示牌<rt>ウラドラヒョウジハイ</rt></ruby><div><i class="ui-tile" data-t="5m"></i></div></section>
+        </div>
+      </header>
+      <div class="result-hand ui-inset" data-hand="2p 3p 4p 0s 6s 7s 7m 8m 9m 3z 3z 5m 6m" data-win="7m"></div>
+      <div class="result-body">
+        <dl class="rows">
+          <div><dt>リーチ</dt><dd>1<ruby>翻<rt>ハン</rt></ruby></dd></div>
+          <div><dt><ruby>一発<rt>イッパツ</rt></ruby></dt><dd>1<ruby>翻<rt>ハン</rt></ruby></dd></div>
+          <div><dt><ruby>赤ドラ<rt>アカドラ</rt></ruby></dt><dd>1<ruby>翻<rt>ハン</rt></ruby></dd></div>
+          <div><dt><ruby>裏ドラ<rt>ウラドラ</rt></ruby></dt><dd>1<ruby>翻<rt>ハン</rt></ruby></dd></div>
+        </dl>
+        <section class="result-total">
+          <p>40<ruby>符<rt>フ</rt></ruby>　4<ruby>翻<rt>ハン</rt></ruby>　<b><ruby>満貫<rt>マンガン</rt></ruby></b></p>
+          <p class="points">8000<small>点</small></p>
+          <details open>
+            <summary class="ui-sub"><ruby>符<rt>フ</rt></ruby>の内訳</summary>
+            <dl class="rows ui-sub">
+              <div><dt><ruby>副底<rt>フーテイ</rt></ruby></dt><dd>20<ruby>符<rt>フ</rt></ruby></dd></div>
+              <div><dt><ruby>門前ロン<rt>メンゼンロン</rt></ruby></dt><dd>10<ruby>符<rt>フ</rt></ruby></dd></div>
+              <div><dt><ruby>雀頭<rt>ジャントウ</rt></ruby>（<ruby>自風牌<rt>ジカゼハイ</rt></ruby>）</dt><dd>2<ruby>符<rt>フ</rt></ruby></dd></div>
+              <div><dt>切り上げ</dt><dd>32<ruby>符<rt>フ</rt></ruby> → 40<ruby>符<rt>フ</rt></ruby></dd></div>
+            </dl>
+          </details>
+        </section>
+      </div>
+      <div class="result-scores ui-inset">
+        <div><span class="ui-wind">南</span><span class="ui-sub">あなた</span><span class="now ui-digits">25000<b class="delta">0</b></span></div>
+        <div class="is-winner"><span class="ui-wind">西</span><span class="ui-sub">CPU 1</span><span class="now ui-digits">33000<b class="delta">+9000</b></span></div>
+        <div><span class="ui-wind">北</span><span class="ui-sub">CPU 2</span><span class="now ui-digits">25000<b class="delta">0</b></span></div>
+        <div><span class="ui-wind is-dealer">東</span><span class="ui-sub">CPU 3</span><span class="now ui-digits">17000<b class="delta is-minus">-8000</b></span></div>
+      </div>
+      <footer class="result-foot">
+        <span class="ui-sub" style="margin-right:auto;align-self:center"><ruby>供託<rt>キョウタク</rt></ruby>1000点を含みます</span>
+        <button class="ui-button">卓を見る</button>
+        <button class="ui-button is-main">もう一局</button>
+      </footer>
+    </article>
+  </div>
+</main>
+
+<main class="stage" data-view="draw" data-back="table-end.jpg" hidden>
+  <div class="ui-scrim">
+    <article class="result ui-panel">
+      <header class="result-head">
+        <strong class="ui-hero" style="margin-left:0"><ruby>流局<rt>リュウキョク</rt></ruby></strong>
+        <span>テンパイは2人です</span>
+      </header>
+      <div class="result-scores ui-inset">
+        <div><span class="ui-wind">南</span><span class="ui-sub">あなた　ノーテン</span><span class="now ui-digits">23500<b class="delta is-minus">-1500</b></span></div>
+        <div><span class="ui-wind">西</span><span class="ui-sub">CPU 1　ノーテン</span><span class="now ui-digits">23500<b class="delta is-minus">-1500</b></span></div>
+        <div><span class="ui-wind">北</span><span class="ui-sub">CPU 2　テンパイ</span><span class="now ui-digits">26500<b class="delta">+1500</b></span></div>
+        <div><span class="ui-wind is-dealer">東</span><span class="ui-sub">CPU 3　テンパイ</span><span class="now ui-digits">26500<b class="delta">+1500</b></span></div>
+      </div>
+      <footer class="result-foot"><button class="ui-button">卓を見る</button><button class="ui-button is-main">もう一局</button></footer>
+    </article>
+  </div>
+</main>
+
+<script>
+  const HONORS = ["Ton", "Nan", "Shaa", "Pei", "Haku", "Hatsu", "Chun"];
+  const SUITS = { m: "Man", p: "Pin", s: "Sou" };
+  const file = ([n, s]) => (s === "z" ? HONORS[n - 1] : n === "0" ? `${SUITS[s]}5-Dora` : SUITS[s] + n);
+  const tile = (face, name = "") => `<i class="ui-tile ${name}" data-t="${face}"></i>`;
+  for (const hand of document.querySelectorAll("[data-hand]"))
+    hand.innerHTML = hand.dataset.hand.split(" ").map((face) => tile(face)).join("") + tile(hand.dataset.win, "is-win");
+  for (const element of document.querySelectorAll("[data-t]"))
+    element.style.backgroundImage = `url("../../../app/public/tiles/${file(element.dataset.t)}.svg")`;
+  const view = new URLSearchParams(location.search).get("view") ?? "call";
+  for (const stage of document.querySelectorAll(".stage")) {
+    stage.hidden = stage.dataset.view !== view;
+    stage.style.backgroundImage = `url("${stage.dataset.back}")`;
+  }
+</script>
+</body>
+</html>

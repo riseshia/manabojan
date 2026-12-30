@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="ja"><meta charset="utf-8"><title>対局 ｜ 東一局</title>
+<style>
+*{box-sizing:border-box}
+body{margin:0;background:#05282f;color:#efffff;font:16px Arial,'Yu Gothic','IPAGothic',sans-serif;overflow:hidden}
+main{position:absolute;width:1280px;height:720px;transform-origin:0 0;background:radial-gradient(ellipse at 50% 42%,#167b79,#09565e 49%,#04303f 89%);box-shadow:inset 0 0 60px #001521}
+main:before{content:'';position:absolute;inset:0;background:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence baseFrequency='.62' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Cpath filter='url(%23n)' opacity='.32' d='M0 0H160V160H0z'/%3E%3C/svg%3E");mix-blend-mode:soft-light}
+#dial{position:absolute;left:640px;top:320px;color:#acf9db36}
+#dial svg{position:absolute;overflow:visible}
+.seat{position:absolute;left:640px;top:320px;width:0;height:0}
+.row,.river,#hand,.back{display:flex;gap:2px}
+.river,.back,.score{position:absolute;justify-content:center}
+.river{left:-110px;top:119px;flex-wrap:wrap;width:242px;justify-content:start;gap:5px 2px;align-items:end}
+.tile{display:inline-block;flex:none;width:var(--w,35px);aspect-ratio:3/4;border-radius:10%;background:var(--art),url(../assets/tiles/Front.svg);background-size:100% 100%;box-shadow:0 2px #b0ac96,0 3px #687572,0 5px 5px #001621ae;vertical-align:middle}
+.back .tile{height:29px;border-radius:4px;background:linear-gradient(#fffdf2 0%,#dad5c4 22%,#81796b 26%,#ffda81 28%,#e99737 40%,#bb601d 96%);box-shadow:inset 0 0 0 1px #fff5,0 4px 6px #0008}
+#hub{position:absolute;left:530px;top:210px;width:220px;height:220px;border-radius:19px;border:3px solid #071d27;background:linear-gradient(145deg,#244253,#091928);box-shadow:inset 0 0 0 2px #597078,0 4px 10px #00232b}
+#round{position:absolute;inset:47px;background:#061821;border:1px solid #40616b;border-radius:50%;text-align:center;padding-top:17px;line-height:1.35}
+#round strong{font-size:24px;color:#ffda88}
+#round b{font-size:24px;margin:0 5px}
+.stick{display:inline-block;width:39px;height:7px;background:radial-gradient(circle,#d52332 2px,#fff 3px);border-radius:2px;vertical-align:middle}
+.score{top:65px;width:132px;left:-66px;align-items:center;font:bold 23px Arial;letter-spacing:1px;gap:8px}
+.score b{font-size:19px;color:#aed2da}
+.E b,.gold{color:#ffd382}
+.M{border-bottom:4px solid #62ffe0;padding-bottom:6px}
+.M b,.mint{color:#70ffdf}
+.W:after{content:'';position:absolute;bottom:-12px;width:87px;height:7px;background:radial-gradient(circle,#ee2435 2px,#fff 3px);border-radius:2px}
+#hand{position:absolute;bottom:61px;left:50%;transform:translateX(-50%);--w:58px;gap:3px}
+button{font:inherit;color:inherit;cursor:pointer;border:0;padding:0;background:none}
+#hand .tile{box-shadow:0 5px #bcbba9,0 8px #697470,0 13px 9px #00151ec9}
+#hand button:hover .tile,#hand .picked .tile{transform:translateY(-15px)}
+#hand .picked .tile,.lit{outline:3px solid #ffd471;filter:drop-shadow(0 0 7px #ffca48)}
+#dora,#ruby,footer,aside{position:absolute}
+#dora{left:24px;top:12px;line-height:2;color:#d3eae6}
+#dora .row{padding:6px;background:#001d29aa;border-radius:7px}
+#ruby{right:280px;top:10px;border:1px solid #a4dad977;border-radius:24px;padding:8px 15px}
+#ruby:after{content:'●';margin-left:9px;color:#638892}
+.read #ruby:after{color:#66f8da}
+main:not(.read) rt{display:none}
+rt{font-size:10px}
+footer{inset:auto 0 0;height:45px;background:#041b29bd;display:flex;align-items:center;justify-content:center;gap:54px;color:#d1e5e6}
+kbd{border:1px solid #719498;border-radius:5px;padding:2px 9px;margin-right:10px;font:bold 15px Arial;background:#ffffff0c}
+.tile{background-size:92% 92%,100% 100%;background-position:center;background-repeat:no-repeat}
+.river{--w:37px;left:-116px;width:246px;top:118px}
+.side{width:49px;height:37px}
+.side .tile{transform:translate(6px,-6px) rotate(-90deg)}
+.back{left:-213px;top:286px;--w:31px}
+.flank .back{top:526px;left:-184px;--w:29px}
+.flank .back .tile{height:45px}
+.wall{position:absolute;top:234px;left:-273px;display:flex;gap:1px;--w:33px}
+.flank .wall{top:440px;left:-242px;--w:27px}
+.wall span{width:var(--w)}
+.wall .tile,#dora .tile:not(:first-child){background:linear-gradient(135deg,#ffc569,#ce7622);border:1px solid #ffda8c}
+.wall .tile{display:block;box-shadow:0 3px #e2d6bc,0 5px #99622e,0 8px #df9039,0 11px #d1cabb,0 14px 6px #00182199}
+.wall .tile.indicator{background:var(--art) center/92% no-repeat,#fff9ed}
+.flank .wall span:nth-child(8){margin-left:7px}
+#dora{--w:41px}
+.label{position:absolute;font-weight:bold;color:#cce8e2;letter-spacing:1px}
+.label em{font: bold 14px sans-serif;color:#ffbaa3;margin-left:9px}
+nav,#actions{position:absolute;display:flex;gap:8px;right:18px;top:10px}
+nav button,#actions button{padding:6px 9px;border:1px solid #739a9e;border-radius:8px;background:#062634cf}
+nav .active,#actions .picked,#answer .active,button:hover:not(#hand button){background:#166467;border-color:#8df5dc}
+#actions{top:498px;right:278px;--w:21px}
+#actions button{font-size:16px;font-weight:bold;height:47px;min-width:83px;padding:4px 8px}
+.draw button:last-child{margin-left:17px}
+#hand > *{position:relative;display:flex;align-items:end;height:78px}
+#hand button:before{content:'';position:absolute;inset:-15px 0 0}
+.latest,.used .tile,.cut .tile,.lit{position:relative;z-index:1;outline:3px solid #6effda;filter:drop-shadow(0 0 6px #30ffb7)}
+.cut .tile{outline-color:#ffac80;filter:drop-shadow(0 0 6px #fc7e52)}
+#hand > *:after{position:absolute;bottom:calc(100% + 5px);left:2px;right:2px;border-radius:6px;font-weight:bold;line-height:24px;background:#355373}
+#hand [data-mark]:after{content:attr(data-mark)}
+#hand [data-mark="1"]:after{background:#f7cd6e;color:#18262a}
+#hand .used:after{content:'使う';background:#147665}
+#hand .cut:after{content:'切る';background:#973f2b}
+#hand button:is(:hover,.picked):after{transform:translateY(-15px)}
+aside{z-index:4;line-height:1.65;background:#061b29fa;border:1px solid #79a7ac;border-radius:14px;box-shadow:0 12px 30px #00172566;padding:14px;--w:22px}
+#answer{left:14px;top:119px;width:392px;max-height:448px;padding:10px;line-height:1.35;overflow:auto}
+#peek{pointer-events:none;width:394px;bottom:174px}
+#peek div{margin-top:6px}
+#answer button{border:1px solid #44636c;border-radius:7px;padding:6px}
+#answer .option{display:block;width:100%;text-align:left;margin:4px 0;font-size:14px;line-height:1.36;--w:19px}
+.option b{margin-right:10px;color:#b2d9f8}
+.option:first-of-type b{color:#ffd382}
+#answer .close{float:right;padding:0 8px}
+.warn{background:#762f26;color:#fff3da;padding:6px 10px;margin:6px 0;font-weight:bold;border-left:4px solid coral}
+summary{cursor:pointer;color:#ffd382}
+.shape{white-space:nowrap}
+
+#ruby{right:auto;left:268px;top:22px}
+nav button{min-width:86px}
+#hand .used:after,#hand .cut:after{z-index:3}
+#answer .option small{float:right;font-size:13px;color:#b8e4e1;line-height:25px}
+#answer .option{min-height:60px}
+#answer .option b{display:inline-block;min-width:32px}
+#answer .option .reason{display:block;margin-top:3px}
+#answer .option .tile{margin-bottom:3px}
+#answer .option:has(.reason){line-height:1.3}
+#answer .warn{margin:5px 0;padding:4px 8px}
+#answer .option:first-of-type b,#answer .option:nth-of-type(2) b{color:#ffd382}
+#answer{font-size:15px}
+
+.seat:not(.flank) .wall .tile{height:36px}
+.river .lit{outline:3px solid #ffcf47;outline-offset:0;filter:drop-shadow(0 0 8px #ffcd37)}
+#answer .reason{clear:both}
+#answer .option small{line-height:20px}
+#answer .option{padding:5px 7px}
+#answer .option .shape .tile{width:17px}
+#answer .option .reason{white-space:nowrap}
+.label em{display:block;margin:4px 0 0;text-align:center}
+</style>
+<main class="read">
+<div id="dial"><svg width="1" height="1" fill="none" stroke="currentColor"><circle r="263"/><circle r="254" stroke-dasharray="1 7" stroke-width="6"/><circle r="225"/><path d="M-560 0H560 M0 -281V270"/></svg></div>
+<div id="hub"><div id="round"></div></div>
+<div id="table"></div><div id="dora"></div>
+<nav><button>⑤ 打牌</button><button>⑧ ポン</button><button>⑨ チー</button></nav>
+<button id="ruby" aria-pressed="true">ふりがな</button>
+<div id="hand"></div><div id="actions"></div>
+<footer><span><kbd>クリック</kbd><ruby>牌<rt>ハイ</rt></ruby>を選ぶ</span><span><kbd>Shift</kbd>＋ カーソル　メリット・デメリット</span><button id="toggle"><kbd>Space</kbd><span>解説を見る</span></button></footer>
+<aside id="answer" hidden></aside><aside id="peek" hidden></aside>
+</main>
+<script>const $=s=>document.querySelector(s)</script>
+<script src="base.js"></script>
+<script src="data.js"></script>
+<script src="game.js"></script></html>

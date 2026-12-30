@@ -1,0 +1,74 @@
+.actions { position: fixed; z-index: 5; right: calc(156 * var(--u)); bottom: calc(180 * var(--u)); display: flex; align-items: center; gap: var(--ui-space-3); }
+.actionsLead { padding: var(--ui-space-2) var(--ui-space-3); }
+.actions .ui-tile { display: inline-block; margin: 0 calc(1 * var(--u)); }
+
+.keys { position: fixed; z-index: 5; right: var(--ui-space-3); bottom: var(--ui-space-3); display: grid; justify-items: end; gap: var(--ui-space-1); text-align: right; }
+.keys p { margin: 0; pointer-events: none; }
+.keys button { all: unset; cursor: pointer; }
+.keys button:hover { color: var(--ui-text); }
+
+.backToResult { position: fixed; z-index: 9; right: var(--ui-space-3); top: calc(68 * var(--u)); }
+
+.study { line-break: strict; --column: calc(344 * var(--u)); }
+.study .ui-tile { display: inline-block; width: calc(22 * var(--u)); height: calc(30 * var(--u)); vertical-align: middle; margin: 0 calc(1 * var(--u)) calc(3 * var(--u)); }
+.study p, .study h3, .study h4, .study ul, .study ol, .study dl, .study dd { margin: 0; padding: 0; }
+.study h3 { font-size: calc(20 * var(--u)); }
+.study h4 { font-weight: 400; }
+.study ol { list-style: none; }
+.study summary { cursor: pointer; font-weight: 700; }
+.study details p, .study details .ranking { margin-top: var(--ui-space-2); }
+
+.answer { position: fixed; z-index: 6; box-sizing: border-box; right: var(--ui-space-3); top: calc(68 * var(--u)); width: var(--column); height: calc(404 * var(--u)); display: flex; flex-direction: column; }
+.answerBody { flex: 1; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--ui-raised) transparent; padding: var(--ui-space-2) var(--ui-space-3) var(--ui-space-3); display: grid; align-content: start; gap: calc(6 * var(--u)); line-height: 1.6; }
+.versus { display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-space-2); }
+.versus dd { font-weight: 700; }
+.versus dd > span:not(.ui-badge) { display: inline-block; margin-right: var(--ui-space-2); }
+.versus .ui-badge { margin-left: var(--ui-space-2); }
+.verdict { font-size: var(--ui-size-sub); line-height: 1.4; display: flex; flex-wrap: wrap; column-gap: var(--ui-space-4); }
+.ranking { display: grid; gap: calc(6 * var(--u)); }
+.study .ranking > li { padding: var(--ui-space-1) var(--ui-space-2); }
+.columns, .row { display: grid; grid-template-columns: 1fr calc(64 * var(--u)); column-gap: var(--ui-space-2); align-items: center; }
+.columns.has-threat, .row.has-threat { grid-template-columns: 1fr calc(60 * var(--u)) calc(60 * var(--u)); }
+.columns { padding: 0 var(--ui-space-2); line-height: 1.5; }
+.columns > :not(:first-child), .row > :not(:first-child) { text-align: center; }
+.study .is-mine { box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--ui-pick); }
+.row { width: 100%; padding: 0; border: 0; border-radius: var(--ui-radius-small); background: none; font: inherit; line-height: 1.35; color: inherit; text-align: left; cursor: pointer; }
+.row:hover { background: var(--ui-raised); }
+.row:focus-visible, .study summary:focus-visible, .keys button:focus-visible { outline: calc(2 * var(--u)) solid var(--ui-pick); }
+.row b { color: var(--ui-text); font-size: var(--ui-size-body); }
+.row .ui-badge { margin-right: var(--ui-space-1); }
+.safety { display: block; }
+.row > .safeties { grid-column: 1 / -1; display: grid; grid-template-columns: 1fr 1fr; text-align: left; }
+.safety > span { display: inline-block; }
+.headline { font-size: var(--ui-size-sub); }
+.settingsButton { justify-self: start; min-width: 0; font-size: var(--ui-size-sub); }
+.basis { margin-left: var(--ui-space-1); padding: 0 var(--ui-space-1); border-radius: var(--ui-radius-small); box-shadow: inset 0 0 0 1px var(--ui-line); font-size: var(--ui-size-sub); color: var(--ui-text-dim); white-space: nowrap; }
+.evidence { text-decoration: underline var(--ui-advice); text-underline-offset: 0.25em; }
+.evidence:hover { background: var(--ui-raised); }
+.headline.noYaku { font-weight: 700; color: var(--ui-alert-text); }
+.peek .noYaku { padding: var(--ui-space-1) var(--ui-space-2); border-radius: var(--ui-radius-small); background: var(--ui-alert); font-weight: 700; }
+.peek .noYaku rt { color: inherit; }
+.card { border-top: 1px solid var(--ui-line-soft); margin-top: var(--ui-space-2); padding-top: var(--ui-space-1); }
+.study .card ul, .study .peek ul { padding-left: 1em; }
+
+.peek { position: fixed; z-index: 7; box-sizing: border-box; left: var(--ui-space-3); bottom: calc(112 * var(--u)); width: calc(336 * var(--u)); padding: var(--ui-space-3); display: grid; gap: var(--ui-space-2); line-height: 1.5; pointer-events: none; }
+.peek.is-raised { bottom: calc(156 * var(--u)); }
+.peek.is-right { left: auto; right: var(--ui-space-3); bottom: calc(248 * var(--u)); }
+.discards { display: flex; flex-wrap: wrap; align-items: center; gap: 0 var(--ui-space-2); }
+
+.overlay { position: fixed; inset: 0; z-index: 4; pointer-events: none; }
+.overlay svg { position: absolute; width: 100%; height: 100%; }
+.overlay path { fill: none; stroke: var(--ui-advice); stroke-width: calc(2 * var(--u)); }
+.absent { position: absolute; box-sizing: border-box; border: calc(3 * var(--u)) dashed var(--ui-advice); border-radius: var(--ui-radius-small); }
+.absent .ui-badge { position: absolute; left: 50%; top: 100%; transform: translateX(-50%); }
+.rank { position: absolute; transform: translate(-50%, -100%); flex-direction: column; line-height: 1.15; }
+.rank b { font-size: var(--ui-size-body); }
+
+.styleSettings { width: calc(420 * var(--u)); padding: var(--ui-space-4); border: 0; color: inherit; }
+.styleSettings::backdrop { background: var(--ui-scrim); }
+.study .styleSettings h2, .study .styleSettings p { margin: 0 0 var(--ui-space-3); }
+.styleSettings fieldset { display: grid; grid-template-columns: repeat(3, 1fr); gap: var(--ui-space-2); margin: 0 0 var(--ui-space-4); padding: 0; border: 0; }
+.styleSettings legend { padding: 0 0 var(--ui-space-1); }
+.styleSettings label { padding: var(--ui-space-2) var(--ui-space-3); cursor: pointer; }
+.styleSettings input { accent-color: var(--ui-pick); }
+.styleSettings .ui-button { width: 100%; }

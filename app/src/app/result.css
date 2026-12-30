@@ -1,0 +1,75 @@
+/* 右上のメニューより下、卓の札より上 */
+.result-scrim { z-index: 8; }
+.result { box-sizing: border-box; width: calc(920 * var(--u)); max-height: calc(100vh - 16 * var(--u)); padding: calc(16 * var(--u)) var(--ui-space-5); display: flex; flex-direction: column; gap: var(--ui-space-3); }
+.result > * { flex: none; }
+.result p, .result h2, .result dl, .result dd { margin: 0; }
+.result h2 { color: inherit; }
+
+.result-head { display: flex; align-items: center; gap: var(--ui-space-3); white-space: nowrap; }
+.result-head strong { margin: 0 var(--ui-space-2); }
+.result-dora { margin-left: auto; display: flex; gap: var(--ui-space-4); line-height: 1.3; }
+.result-dora > div > div { display: flex; gap: calc(3 * var(--u)); margin: var(--ui-space-1) 0 calc(3 * var(--u)); }
+
+.result-hand { display: flex; justify-content: center; gap: var(--ui-space-3); padding: calc(24 * var(--u)) var(--ui-space-2) calc(12 * var(--u)); }
+.result-hand .ui-tile { width: calc(42 * var(--u)); height: calc(58 * var(--u)); box-shadow: 0 calc(5 * var(--u)) 0 #b98a43; }
+.result-hand.is-tight { gap: var(--ui-space-2); }
+.result-hand.is-tight .ui-tile { width: calc(36 * var(--u)); height: calc(50 * var(--u)); }
+.result-meld { display: flex; gap: calc(3 * var(--u)); }
+.result-hand .is-win { position: relative; margin: 0 var(--ui-space-2); }
+.is-win > span { position: absolute; left: 50%; bottom: 100%; transform: translate(-50%, calc(-5 * var(--u))); font-size: var(--ui-size-sub); line-height: 1; white-space: nowrap; color: var(--ui-text-dim); }
+
+/* 役や符がどれだけ多くても、点数の移動とボタンは見えたままにする */
+.result > .result-body { flex: 0 1 auto; min-height: 0; overflow-y: auto; display: grid; grid-template-columns: 1fr 1fr; gap: var(--ui-space-5); align-items: start; padding-bottom: calc(3 * var(--u)); }
+.result-tabs { display: flex; gap: var(--ui-space-2); margin-bottom: var(--ui-space-2); padding: calc(3 * var(--u)); }
+.result-tabs [aria-pressed="true"] { outline: calc(2 * var(--u)) solid var(--ui-pick); }
+.result-rows > div { display: flex; justify-content: space-between; align-items: baseline; padding: calc(2 * var(--u)) 0; border-bottom: 1px solid var(--ui-line-soft); line-height: 1.3; }
+.result-rows.is-split { display: grid; grid-template-columns: 1fr 1fr; column-gap: var(--ui-space-4); }
+.result-rows dt, .result-rows dd { white-space: nowrap; }
+.result-rows dd { font-weight: 700; }
+.result-rows .ui-tile { display: inline-block; width: calc(17 * var(--u)); height: calc(23 * var(--u)); margin: calc(-4 * var(--u)) calc(5 * var(--u)); vertical-align: middle; border-radius: calc(2 * var(--u)); box-shadow: 0 calc(2 * var(--u)) 0 #b98a43; }
+.result-total { display: grid; justify-items: end; gap: calc(2 * var(--u)); line-height: 1.3; }
+.result-sum { display: flex; align-items: baseline; gap: var(--ui-space-3); white-space: nowrap; }
+.result-points { font: 700 calc(60 * var(--u)) / 1 var(--ui-digits); font-variant-numeric: tabular-nums; }
+.result-points small { margin-left: var(--ui-space-1); font: 700 var(--ui-size-title) / 1 var(--ui-serif); }
+.result details { width: 100%; }
+.result summary { cursor: pointer; text-align: right; }
+
+.result-scores { display: grid; grid-template-columns: repeat(4, 1fr); }
+.result-scores > div { padding: var(--ui-space-2) var(--ui-space-3); display: grid; grid-template-columns: auto 1fr; column-gap: var(--ui-space-2); align-content: start; align-items: center; line-height: 1.3; }
+.result-scores > div + div { border-left: 1px solid var(--ui-line-soft); }
+.result-scores .ui-wind { grid-row: 1 / 3; }
+.result-scores .ui-sub { display: flex; justify-content: space-between; }
+.result-scores .is-winner { box-shadow: inset 0 calc(3 * var(--u)) 0 var(--ui-text); }
+.result-score { display: flex; justify-content: space-between; align-items: baseline; font-size: calc(22 * var(--u)); line-height: 1.2; }
+.result-score b { font-size: var(--ui-size-body); }
+.result-score .is-minus { color: var(--ui-alert-text); }
+.result-scores .result-stick { grid-column: 1 / -1; justify-content: flex-end; }
+.result-foot { display: flex; justify-content: flex-end; gap: var(--ui-space-3); }
+.result-open { margin-right: auto; }
+
+/* 手順を切り替えてもボタンが動かないよう、高さを固定する */
+.result.is-calculation { height: calc(100vh - 16 * var(--u)); }
+.result-nav { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--ui-space-3); }
+.result-nav .ui-button { min-width: 0; padding: 0 var(--ui-space-3); justify-content: space-between; white-space: nowrap; }
+.result-nav [aria-pressed="true"] { outline: calc(2 * var(--u)) solid var(--ui-pick); }
+.result > .result-step { flex: 1 1 0; min-height: 0; overflow-y: auto; display: grid; align-content: start; gap: var(--ui-space-2); line-height: 1.4; }
+.result-steps > div { display: grid; grid-template-columns: calc(150 * var(--u)) 1fr auto; column-gap: var(--ui-space-3); }
+.result-rows .result-detail { display: flex; align-items: baseline; gap: var(--ui-space-2); font-size: var(--ui-size-sub); font-weight: 400; }
+.result-detail .result-meld { align-self: center; gap: calc(2 * var(--u)); }
+.result-detail .ui-tile { margin: calc(-3 * var(--u)) 0; }
+.result-step sup { font-size: var(--ui-size-sub); line-height: 1; }
+.result .result-answer { text-align: right; font-weight: 700; }
+.result-limits { margin: 0; padding: 0; list-style: none; display: grid; grid-template-columns: repeat(5, 1fr); }
+.result-limits li { display: grid; justify-items: center; padding: var(--ui-space-2); line-height: 1.3; }
+.result-limits [aria-current="true"] { background: var(--ui-raised); box-shadow: inset 0 calc(3 * var(--u)) 0 var(--ui-text); }
+.is-calculation .result-foot .result-tabs { margin: 0 auto 0 0; padding: 0; }
+
+.standings { box-sizing: border-box; width: calc(640 * var(--u)); padding: var(--ui-space-4) var(--ui-space-5); display: grid; gap: var(--ui-space-4); }
+.standings h2, .standings h3, .standings p, .standings ol { margin: 0; padding: 0; }
+.standings h3 { font-weight: 400; }
+.standings ol { display: grid; gap: var(--ui-space-2); list-style: none; }
+.standings li { display: grid; grid-template-columns: calc(84 * var(--u)) 1fr auto; align-items: baseline; padding: var(--ui-space-2) var(--ui-space-4); }
+.standings li.is-me { box-shadow: inset 0 0 0 calc(2 * var(--u)) var(--ui-text); }
+.standings li .ui-digits { font-size: calc(34 * var(--u)); line-height: 1.2; }
+.standings-rounds { display: flex; flex-wrap: wrap; gap: var(--ui-space-2) var(--ui-space-2); margin-top: var(--ui-space-2); }
+.standings-rounds .ui-button { min-width: 0; padding: 0 var(--ui-space-3); font-size: var(--ui-size-sub); }

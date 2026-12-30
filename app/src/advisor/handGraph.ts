@@ -1,0 +1,191 @@
+import { core } from "@core";
+import type { Hand, NoWin, TileFace, TileKind, WinContext, WinValue, YakuId } from "@contract";
+import { type Sight, heldTiles } from "./sight";
+import { countKinds, faceOf, isMenzen, kindOf, removeTiles, shifted, sortTiles, tilesOf, uniqueFaces } from "./tiles";
+
+export type LeafValue = { han: number; fu: number; yakuman: number; points: number; yaku: YakuId[] };
+export type LeafWait = {
+  kind: TileKind;
+  count: number;
+  ron: LeafValue | null;
+  tsumo: LeafValue | null;
+  /** 리치하지 않았을 때. 후로한 손이면 위와 같다 */
+  damaRon: LeafValue | null;
+  damaTsumo: LeafValue | null;
+};
+export type HandDraw = { kind: TileKind; count: number; by: ("pon" | "chi")[]; children: HandNode[] };
+/** 샹텐은 그대로지만 손이 넓어지는 쯔모. width는 넓어진 뒤의 유효패 장수 */
+export type Widening = { count: number; width: number };
+/** 13장 손 하나와, 거기서 쯔모로 나아갈 수 있는 손들 */
+export type HandNode = {
+  hand: Hand;
+  shanten: number;
+  ukeire: number;
+  isMenzen: boolean;
+  waits: LeafWait[];
+  /** 전개하지 않은 손이면 null */
+  draws: HandDraw[] | null;
+};
+
+/** full = 샹텐을 유지하는 타패 전부, narrow = 가장 넓은 것 하나만 */
+type Breadth = "full" | "narrow";
+
+export type HandGraph = {
+  nodeOf: (hand: Hand) => HandNode;
+  ukeireOf: (hand: Hand) => ReturnType<typeof core.ukeire>;
+  wideningsOf: (hand: Hand) => Widening[];
+  shantenOf: (hand: Hand) => number;
+  availableOf: (hand: Hand) => number[];
+};
+
+function leafValue(value: WinValue | NoWin): LeafValue | null {
+  if (!value.ok) return null;
+  const { points } = value;
+  return {
+    han: value.han,
+    fu: value.fu,
+    yakuman: value.yakuman,
+    points: "ron" in points ? points.ron : points.fromNonDealer * (points.fromDealer === null ? 3 : 2) + (points.fromDealer ?? 0),
+    yaku: value.yaku.map(({ id }) => id),
+  };
+}
+
+/** 리치 한 판을 뺀다. 리치 말고 역이 없으면 화료할 수 없다. points는 다시 구하지 않으므로 han과 fu만 쓴다 */
+function withoutRiichi(value: LeafValue | null): LeafValue | null {
+  if (!value || value.yakuman > 0) return value;
+  const yaku = value.yaku.filter((id) => id !== "riichi" && id !== "doubleRiichi");
+  if (yaku.length === 0) return null;
+  return { ...value, yaku, han: value.han - (value.yaku.includes("doubleRiichi") ? 2 : 1) };
+}
+
+export function winContext(sight: Sight, change: Partial<WinContext>): WinContext {
+  const { me, dealer, roundWind, doraIndicators } = sight.view;
+  return {
+    method: "ron", seatWind: ((me - dealer + 4) % 4) as WinContext["seatWind"], roundWind,
+    riichi: "none", ippatsu: false, rinshan: false, chankan: false, lastTile: false, firstTurn: false,
+    doraIndicators, uraIndicators: [], ...change,
+  };
+}
+
+/** 한 번의 분석에서만 쓰고 버리는 그래프. 같은 손은 한 번만 계산한다 */
+export function createHandGraph(sight: Sight, canRiichi: boolean): HandGraph {
+  const { unseen, view } = sight;
+  const held = countKinds([...heldTiles(view), ...view.hand.melds.flatMap((meld) => meld.tiles)]);
+  const nodes = new Map<string, HandNode>();
+  const shantens = new Map<string, number>();
+  const ukeires = new Map<string, ReturnType<typeof core.ukeire>>();
+
+  const keyOf = (hand: Hand) => `${hand.concealed.join("")}|${hand.melds.map((meld) => meld.tiles.join("")).join()}`;
+
+  function remember<T>(cache: Map<string, T>, key: string, create: () => T): T {
+    const known = cache.get(key);
+    if (known !== undefined) return known;
+    const created = create();
+    cache.set(key, created);
+    return created;
+  }
+
+  const shantenOf = (hand: Hand) => remember(shantens, keyOf(hand), () => core.shanten(hand).min);
+
+  /** 아직 뽑을 수 있는 장수. 전개하면서 가상으로 뽑은 패는 뺀다 */
+  function availableOf(hand: Hand): number[] {
+    const own = countKinds(tilesOf(hand));
+    // 울어 온 패는 강에서 이미 보였으므로 새로 뽑은 패로 세지 않는다.
+    const hasCalled = hand.melds.length > view.hand.melds.length;
+    const called = hasCalled ? kindOf(view.respondingTo!.tile) : null;
+    return unseen.map((count, kind) => {
+      const known = held[kind]! + (kind === called ? 1 : 0);
+      return Math.max(0, count - Math.max(0, own[kind]! - known));
+    });
+  }
+
+  function ukeireOf(hand: Hand) {
+    return remember(ukeires, keyOf(hand), () => {
+      const own = countKinds(tilesOf(hand));
+      return core.ukeire(hand, availableOf(hand).map((count, kind) => 4 - own[kind]! - count));
+    });
+  }
+
+  function leafWaits(hand: Hand): LeafWait[] {
+    const available = availableOf(hand);
+    const isClosed = isMenzen(hand);
+    const riichi = isClosed && canRiichi ? "riichi" : "none";
+    return core.waits(hand).map((kind) => {
+      const evaluate = (method: "ron" | "tsumo") =>
+        leafValue(core.evaluateWin(hand, faceOf(kind), winContext(sight, { method, riichi })));
+      const ron = evaluate("ron");
+      const tsumo = evaluate("tsumo");
+      const toDama = riichi === "none" ? (value: LeafValue | null) => value : withoutRiichi;
+      return { kind, count: available[kind]!, ron, tsumo, damaRon: toDama(ron), damaTsumo: toDama(tsumo) };
+    });
+  }
+
+  function callsFor(hand: Hand, kind: TileKind): ("pon" | "chi")[] {
+    const counts = countKinds(hand.concealed);
+    const has = (offset: number) => {
+      const near = shifted(kind, offset);
+      return near !== null && counts[near]! > 0;
+    };
+    const canChi = (has(-2) && has(-1)) || (has(-1) && has(1)) || (has(1) && has(2));
+    return [...(counts[kind]! >= 2 ? (["pon"] as const) : []), ...(canChi ? (["chi"] as const) : [])];
+  }
+
+  function childrenOf(hand: Hand, kind: TileKind, target: number, breadth: Breadth): HandNode[] {
+    const tiles = sortTiles([...hand.concealed, faceOf(kind)]);
+    const hands = uniqueFaces(tiles)
+      .filter((tile) => kindOf(tile) !== kind)
+      .map((tile): Hand => ({ ...hand, concealed: removeTiles(tiles, [tile]) }))
+      .filter((next) => shantenOf(next) === target);
+    if (breadth === "full" || hands.length <= 1) return hands.map((next) => create(next, breadth));
+    const width = (next: Hand) =>
+      target === 0
+        ? core.waits(next).reduce((sum, wait) => sum + availableOf(next)[wait]!, 0)
+        : ukeireOf(next).total;
+    const widest = hands.map((next) => ({ next, width: width(next) })).sort((a, b) => b.width - a.width)[0]!.next;
+    return [create(widest, breadth)];
+  }
+
+  function create(hand: Hand, breadth: Breadth): HandNode {
+    return remember(nodes, `${breadth}:${keyOf(hand)}`, () => {
+      const shanten = shantenOf(hand);
+      const base = { hand, shanten, isMenzen: isMenzen(hand) };
+      if (shanten <= 0) {
+        const waits = leafWaits(hand);
+        return { ...base, waits, draws: null, ukeire: waits.reduce((sum, { count }) => sum + count, 0) };
+      }
+      const { tiles, total } = ukeireOf(hand);
+      if (shanten >= 3) return { ...base, waits: [], draws: null, ukeire: total };
+      const draws = tiles.map(({ kind, count }): HandDraw => ({
+        kind, count, by: callsFor(hand, kind),
+        children: childrenOf(hand, kind, shanten - 1, shanten === 2 ? "narrow" : breadth),
+      }));
+      return { ...base, waits: [], draws, ukeire: total };
+    });
+  }
+
+  function wideningsOf(hand: Hand): Widening[] {
+    const { shanten, tiles, total } = ukeireOf(hand);
+    const advancing = new Set(tiles.map(({ kind }) => kind));
+    return availableOf(hand).flatMap((count, kind): Widening[] => {
+      if (count === 0 || advancing.has(kind)) return [];
+      const drawn = sortTiles([...hand.concealed, faceOf(kind)]);
+      const widths = uniqueFaces(drawn)
+        .filter((tile) => kindOf(tile) !== kind)
+        .map((tile): Hand => ({ ...hand, concealed: removeTiles(drawn, [tile]) }))
+        .filter((next) => shantenOf(next) === shanten)
+        .map((next) => ukeireOf(next).total);
+      const width = Math.max(0, ...widths);
+      return width > total ? [{ count, width }] : [];
+    });
+  }
+
+  return { nodeOf: (hand) => create(hand, "full"), wideningsOf, ukeireOf, shantenOf, availableOf };
+}
+
+/** 그래프에서 닿는 텐파이 전부 */
+export function leavesOf(node: HandNode, found = new Set<HandNode>()): Set<HandNode> {
+  if (found.has(node)) return found;
+  if (node.shanten <= 0) found.add(node);
+  for (const { children } of node.draws ?? []) for (const child of children) leavesOf(child, found);
+  return found;
+}
