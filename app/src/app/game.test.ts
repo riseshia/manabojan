@@ -58,7 +58,7 @@ it.each([0, 1, 2, 3])("plays seat %i through settlement with distinct tile ident
   try {
     let game = newGame();
     expect(game.view.me).toBe(me);
-    expect(game.scene.seats.me.wind).toBe("東南西北"[me]);
+    expect(game.scene.seats.me.wind).toBe(me);
     expect(game.scene.wall[0]?.side).toBe(["right", "me", "left", "across"][me]);
     for (let step = 0; step < 200 && !game.result; step++) {
       const { view, scene } = game;

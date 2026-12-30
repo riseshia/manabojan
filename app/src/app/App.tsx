@@ -1,8 +1,10 @@
 import { useState, useEffect, useEffectEvent, useMemo, useRef, type RefObject } from "react";
 import type { Action, PlayerView } from "@contract";
 import type { TileRef } from "../advisor/index";
+import { tileText } from "../explain/inline";
 import { afterRound, FIRST_ROUND } from "../match/match";
-import type { TableHandle, TableMark, TableWin } from "../table/types";
+import { useLang, useText } from "../i18n/LangProvider";
+import type { ActionKind, TableHandle, TableMark, TableWin } from "../table/types";
 import { Table3D } from "../table3d/Table3D";
 import { useIsCompact, useIsLow, useIsPortrait, useIsTouch } from "../ui/device";
 import { Actions, actionLabel, isRiichi } from "./Actions";
@@ -16,7 +18,6 @@ import { sceneOf } from "./scene";
 import { FinalStandings, type Round } from "./FinalStandings";
 import { StyleSettings, useStyle } from "./StyleSettings";
 import { candidatesFor } from "./study";
-import { tileName } from "./Tile";
 import { useShift } from "./useShift";
 import { useStudy } from "./useStudy";
 import "../ui/theme.css";
@@ -38,7 +39,7 @@ const LOW_SIDE_WIDTH = 134;
 /** 縦の画面での解説の高さ。画面の高さに対する比。study.cssと同じ */
 const PORTRAIT_ANSWER_HEIGHT = 0.345;
 
-type Hover = { kind: "tile"; key: string } | { kind: "actions"; view: PlayerView; actions: Action[]; label: string };
+type Hover = { kind: "tile"; key: string } | { kind: "actions"; view: PlayerView; actions: Action[]; actionKind: ActionKind };
 
 type Props = {
   isRubyOn: boolean;
@@ -48,9 +49,12 @@ type Props = {
 };
 
 export function App({ isRubyOn, settings, onExit }: Props) {
+  const lang = useLang();
+  const text = useText();
+  const { controls: say } = text;
   const [game, setGame] = useState(() => newGame());
   const [picked, select] = useState<string | null>(null);
-  const [pickedMode, setPickedMode] = useState<string | null>(null);
+  const [pickedMode, setPickedMode] = useState<ActionKind | null>(null);
   const [settledGame, setSettledGame] = useState<typeof game | null>(null);
   const [isTableShown, setTableShown] = useState(false);
   const [rounds, setRounds] = useState(NEW_MATCH);
@@ -76,7 +80,7 @@ export function App({ isRubyOn, settings, onExit }: Props) {
   const past = replayed?.round.decisions[replayed.index];
   const view = past?.view ?? game.view;
   const scene = useMemo(() => (past ? sceneOf(past.view, undefined, {}, { keys: REPLAY_KEYS }) : game.scene), [past, game]);
-  const mode = past ? (isRiichi(past.action) ? "リーチ" : null) : pickedMode;
+  const mode = past ? (isRiichi(past.action) ? "riichi" : null) : pickedMode;
   const canStudy = past !== undefined || (!result && view.decisionId !== null);
   const isOpen = canStudy && openedView === view;
   const studyState = useStudy(canStudy ? view : null, style);
@@ -87,14 +91,14 @@ export function App({ isRubyOn, settings, onExit }: Props) {
   const selected = past ? discardedKey(past.action) : picked;
   const discards = new Map<string, Action>();
   for (const action of view.legalActions) {
-    if (action.type !== "discard" || (mode !== null && mode !== "リーチ") || action.riichi !== (mode === "リーチ")) continue;
+    if (action.type !== "discard" || (mode !== null && mode !== "riichi") || action.riichi !== (mode === "riichi")) continue;
     for (const tile of tiles) {
       if (tile.face === action.tile && action.tsumogiri === (tile === drawn)) discards.set(tile.key, action);
     }
   }
   const keys = tiles.map((tile) => tile.key).filter((key) => discards.has(key));
 
-  function changeMode(next: string | null) {
+  function changeMode(next: ActionKind | null) {
     select(null);
     setPickedMode(next);
     setHover(null);
@@ -201,11 +205,11 @@ export function App({ isRubyOn, settings, onExit }: Props) {
   }, []);
 
   const hoveredKey = hover?.kind === "tile" ? hover.key : null;
-  function peekTarget(): { actions: Action[]; label: string } | null {
+  function peekTarget(): { actions: Action[]; kind: ActionKind | null } | null {
     if (!isPeeking || !canStudy || !hover) return null;
-    if (hover.kind === "actions") return hover.view === view ? hover : null;
+    if (hover.kind === "actions") return hover.view === view ? { actions: hover.actions, kind: hover.actionKind } : null;
     const action = discards.get(hover.key);
-    return action ? { actions: [action], label: "" } : null;
+    return action ? { actions: [action], kind: null } : null;
   }
   const peek = peekTarget();
   const peeked = peek && study ? candidatesFor(study, peek.actions) : [];
@@ -218,7 +222,7 @@ export function App({ isRubyOn, settings, onExit }: Props) {
   const shownSelected = isHolding && hoveredKey && discards.has(hoveredKey) ? hoveredKey : selected;
   const chosenAction = past ? past.action : selected ? discards.get(selected) : undefined;
   const chosen: Chosen | null = chosenAction && study
-    ? { ids: candidatesFor(study, [chosenAction]).map(({ id }) => id), label: actionLabel(chosenAction) }
+    ? { ids: candidatesFor(study, [chosenAction]).map(({ id }) => id), label: actionLabel(chosenAction, text) }
     : null;
 
   return (
@@ -269,10 +273,10 @@ export function App({ isRubyOn, settings, onExit }: Props) {
         )}
         {peek && (
           <Peek
-            key={peeked.map(({ id }) => id).join() || peek.label}
+            key={peeked.map(({ id }) => id).join() || peek.kind}
             state={studyState}
             candidates={peeked}
-            label={peek.label}
+            kind={peek.kind}
             isRight={isPeekOnRight()}
             isAnswerOpen={isOpen}
             isCompact={isCompact}
@@ -289,36 +293,36 @@ export function App({ isRubyOn, settings, onExit }: Props) {
           onMode={changeMode}
           onCancel={() => changeMode(null)}
           onSubmit={submit}
-          onHover={(target) => setHover(target && { kind: "actions", view, ...target })}
-          onHold={(target) => hold(target && { kind: "actions", view, ...target })}
+          onHover={(target) => setHover(target && { kind: "actions", view, actions: target.actions, actionKind: target.kind })}
+          onHold={(target) => hold(target && { kind: "actions", view, actions: target.actions, actionKind: target.kind })}
         />
       )}
       {past && (
-        <nav className="actions" aria-label="振り返り">
+        <nav className="actions" aria-label={say.replay}>
           <span className="actionsLead ui-panel">{replayed!.index + 1} / {replayed!.round.decisions.length}</span>
-          <button className="ui-button" disabled={replayed!.index === 0} onClick={() => replayStep(-1)}>前へ</button>
-          <button className="ui-button" disabled={replayed!.index === replayed!.round.decisions.length - 1} onClick={() => replayStep(1)}>次へ</button>
-          <button className="ui-button" onClick={() => replay(null)}>結果に戻る</button>
+          <button className="ui-button" disabled={replayed!.index === 0} onClick={() => replayStep(-1)}>{say.previous}</button>
+          <button className="ui-button" disabled={replayed!.index === replayed!.round.decisions.length - 1} onClick={() => replayStep(1)}>{say.next}</button>
+          <button className="ui-button" onClick={() => replay(null)}>{say.backToResult}</button>
         </nav>
       )}
       {canStudy && isTouch && (
         <button className="answerToggle ui-button" aria-expanded={isOpen} onClick={() => openAnswer(isOpen ? null : view)}>
-          {isOpen ? "閉じる" : "解説"}
+          {isOpen ? text.close : say.answer}
         </button>
       )}
       {canStudy && !isTouch && (
         <div className="keys ui-sub">
-          <p><kbd className="ui-key">Shift</kbd> ＋カーソル<br />メリット・デメリット</p>
-          {(past || keys.length > 0) && <p><kbd className="ui-key">←</kbd> <kbd className="ui-key">→</kbd> {past ? "前後へ" : "選ぶ"}</p>}
-          {!past && selected && <p><kbd className="ui-key">Enter</kbd> 切る</p>}
-          {(past || selected || mode) && <p><kbd className="ui-key">Esc</kbd> {past ? "結果に戻る" : "取消"}</p>}
+          <p><kbd className="ui-key">Shift</kbd> {say.peek}<br />{say.peekNote}</p>
+          {(past || keys.length > 0) && <p><kbd className="ui-key">←</kbd> <kbd className="ui-key">→</kbd> {past ? say.step : say.pick}</p>}
+          {!past && selected && <p><kbd className="ui-key">Enter</kbd> {say.discard}</p>}
+          {(past || selected || mode) && <p><kbd className="ui-key">Esc</kbd> {past ? say.backToResult : say.cancel}</p>}
           <button onPointerDown={(e) => e.preventDefault()} onClick={() => openAnswer(isOpen ? null : view)}>
-            <kbd className="ui-key">Space</kbd> {isOpen ? "解説を閉じる" : "解説を見る"}
+            <kbd className="ui-key">Space</kbd> {isOpen ? say.closeAnswer : say.openAnswer}
           </button>
         </div>
       )}
       {isSettled && !past && isTableShown && (
-        <button className="ui-button backToResult" onClick={() => setTableShown(false)}>結果に戻る</button>
+        <button className="ui-button backToResult" onClick={() => setTableShown(false)}>{say.backToResult}</button>
       )}
       {isSettled && !past && !isTableShown && !isFinalShown && (
         <Result
@@ -367,17 +371,17 @@ export function App({ isRubyOn, settings, onExit }: Props) {
     const marks: TableMark[] = [];
     const called = view.respondingTo && canStudy ? respondingKey(view, scene) : null;
     if (called) {
-      const [label, reading] = tileName(view.respondingTo!.tile);
+      const { text: label, reading } = tileText(view.respondingTo!.tile, lang);
       marks.push({ key: called, kind: "target", label, reading });
     }
     const face = tiles.find(({ key }) => key === shownSelected)?.face;
     if (shownSelected && face) {
-      const [label, reading] = tileName(face);
+      const { text: label, reading } = tileText(face, lang);
       // The rank badges take the same place above the hand.
       marks.push({ key: shownSelected, kind: "selected", ...(isOpen ? {} : { label, reading }) });
     }
     const steps = shownSteps();
-    if (steps) marks.push(...stepMarks({ steps }, scene));
+    if (steps) marks.push(...stepMarks({ steps }, scene, text.marks));
     marks.push(...evidenceKeys(evidence, view, scene, hoveredKey ?? selected).map((key) => ({ key, kind: "evidence" }) as const));
     return marks;
   }

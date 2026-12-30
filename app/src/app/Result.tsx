@@ -1,112 +1,34 @@
-import { Fragment, useState, type ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { CalculationBoundary } from "./CalculationBoundary";
-import type { Limit, Meld, PlayerIndex, RoundResult, WinRecord, WinValue, YakuId } from "@contract";
+import type { Meld, PlayerIndex, RoundResult, WinRecord, WinValue, YakuId } from "@contract";
 import { isMenzen } from "../advisor/tiles";
-import type { TableScene } from "../table/types";
+import { tileText } from "../explain/inline";
+import { useLang, useText, type Text } from "../i18n/LangProvider";
+import type { SeatScene, TableScene } from "../table/types";
 import { tileImageUrl } from "../table3d/tileImages";
+import { rich } from "../ui/ruby";
 import { SIDES } from "./scene";
 import {
   CLOSED_HAN, LIMITS, MANGAN_BASE, changeOf, fuStepsOf, incomeOf, notenSharesOf, payersOf, pointStepsOf,
-  type FuLine, type PointSteps, type Seating, type Share, type Wait,
+  type FuLine, type PointSteps, type Seating,
 } from "./settlement";
-import { faceOf, term, tileName } from "./Tile";
+import { faceOf } from "./Tile";
 import "../ui/theme.css";
 import "./result.css";
-
-const YAKU: Record<YakuId, string> = {
-  riichi: "リーチ",
-  doubleRiichi: "ダブルリーチ",
-  ippatsu: "一発 イッパツ",
-  menzenTsumo: "門前清自摸和 メンゼンチンツモホー",
-  pinfu: "ピンフ",
-  tanyao: "タンヤオ",
-  iipeikou: "一盃口 イーペーコー",
-  yakuhaiSeat: "自風牌 ジカゼハイ",
-  yakuhaiRound: "場風牌 バカゼハイ",
-  yakuhaiHaku: "白 ハク",
-  yakuhaiHatsu: "發 ハツ",
-  yakuhaiChun: "中 チュン",
-  rinshan: "嶺上開花 リンシャンカイホウ",
-  chankan: "槍槓 チャンカン",
-  haitei: "海底摸月 ハイテイモーユエ",
-  houtei: "河底撈魚 ホウテイラオユイ",
-  chanta: "チャンタ",
-  ittsuu: "一気通貫 イッキツウカン",
-  sanshokuDoujun: "三色同順 サンショクドウジュン",
-  sanshokuDoukou: "三色同刻 サンショクドウコウ",
-  sankantsu: "三槓子 サンカンツ",
-  toitoi: "対々和 トイトイホー",
-  sanankou: "三暗刻 サンアンコウ",
-  shousangen: "小三元 ショウサンゲン",
-  honroutou: "混老頭 ホンロウトウ",
-  chiitoitsu: "七対子 チートイツ",
-  junchan: "純チャン ジュンチャン",
-  honitsu: "混一色 ホンイツ",
-  ryanpeikou: "二盃口 リャンペーコー",
-  chinitsu: "清一色 チンイツ",
-  tenhou: "天和 テンホウ",
-  chiihou: "地和 チーホウ",
-  daisangen: "大三元 ダイサンゲン",
-  suuankou: "四暗刻 スーアンコウ",
-  suuankouTanki: "四暗刻単騎 スーアンコウタンキ",
-  tsuuiisou: "字一色 ツーイーソー",
-  ryuuiisou: "緑一色 リューイーソー",
-  chinroutou: "清老頭 チンロウトウ",
-  kokushi: "国士無双 コクシムソウ",
-  kokushi13: "国士無双十三面待ち コクシムソウジュウサンメンマチ",
-  daisuushi: "大四喜 ダイスーシー",
-  shousuushi: "小四喜 ショウスーシー",
-  suukantsu: "四槓子 スーカンツ",
-  chuuren: "九蓮宝燈 チューレンポウトウ",
-  chuuren9: "純正九蓮宝燈 ジュンセイチューレンポウトウ",
-};
-const FU = {
-  base: "副底 フーテイ",
-  menzenRon: "門前ロン メンゼンロン",
-  tsumo: "ツモ",
-  openPinfuRon: "鳴いたピンフ形",
-  chiitoi: YAKU.chiitoitsu,
-  pair: "雀頭 ジャントウ",
-  wait: "待ち",
-  minko: "明刻 ミンコ",
-  anko: "暗刻 アンコ",
-  minkan: "明槓 ミンカン",
-  ankan: "暗槓 アンカン",
-};
-const LIMIT = {
-  mangan: "満貫 マンガン",
-  haneman: "跳満 ハネマン",
-  baiman: "倍満 バイマン",
-  sanbaiman: "三倍満 サンバイマン",
-  yakuman: "役満 ヤクマン",
-};
-const ABORT = {
-  kyuushu: "九種九牌 キュウシュキュウハイ",
-  suuchaRiichi: "四家リーチ スーチャリーチ",
-  sanchahou: "三家和 サンチャホー",
-  suukansanra: "四槓散了 スーカンサンラ",
-  suufonrenda: "四風連打 スーフォンレンダ",
-};
 
 // 固定の高さに収めるため、これより多い行は二列に折り返す
 const MAX_YAKU_ROWS = 6;
 const MAX_FU_ROWS = 3;
 const MAX_LOOSE_TILES = 15;
 
-const HAN = term("翻", "ハン");
-const FU_UNIT = term("符", "フ");
-
-function label(entry: string) {
-  const [name, reading] = entry.split(" ");
-  return term(name!, reading);
-}
-
 function ResultTile({ face, isBack = false, children }: { face: string; isBack?: boolean; children?: ReactNode }) {
+  const lang = useLang();
+  const { result: say } = useText();
   return (
     <span
       className={`ui-tile ${isBack ? "is-back" : ""} ${children ? "is-win" : ""}`}
       role="img"
-      aria-label={isBack ? "伏せた牌" : tileName(face)[0]}
+      aria-label={isBack ? say.hiddenTile : tileText(face, lang).text}
       style={isBack ? undefined : { backgroundImage: `url("${tileImageUrl(face)}")` }}
     >
       {children}
@@ -128,25 +50,28 @@ function Indicators({ name, faces }: { name: string; faces: string[] }) {
   if (faces.length === 0) return null;
   return (
     <div>
-      {label(name)}
+      {rich(name)}
       <div>{faces.map((face, i) => <ResultTile key={i} face={face} />)}</div>
     </div>
   );
 }
 
 function Payment({ points }: { points: WinValue["points"] }) {
+  const { result: say } = useText();
   if ("ron" in points) return null;
-  if (points.fromDealer === null) return <p>{points.fromNonDealer}点オール</p>;
-  return <p>子 {points.fromNonDealer}点・親 {points.fromDealer}点</p>;
+  if (points.fromDealer === null) return <p>{say.allPay(points.fromNonDealer)}</p>;
+  return <p>{say.split(points.fromNonDealer, points.fromDealer)}</p>;
 }
 
-function limitOf({ yakuman, limit }: WinValue) {
-  if (yakuman > 1) return <>{yakuman}倍{label(LIMIT.yakuman)}</>;
-  if (yakuman === 0 && limit === "yakuman") return term("数え役満", "カゾエヤクマン");
-  return limit && label(LIMIT[limit]);
+function limitOf({ yakuman, limit }: WinValue, text: Text): string {
+  if (yakuman > 1) return text.yakumanTimes(yakuman);
+  if (yakuman === 0 && limit === "yakuman") return text.countedYakuman;
+  return limit ? text.limits[limit] : "";
 }
 
 function Points({ win }: { win: WinRecord }) {
+  const text = useText();
+  const { result: say } = text;
   const { value } = win;
   const { hand, honba, deposits, total } = incomeOf(win);
   const rawFu = value.fuItems.reduce((sum, item) => sum + item.fu, 0);
@@ -155,35 +80,35 @@ function Points({ win }: { win: WinRecord }) {
   return (
     <div className="result-total">
       <p>
-        {value.yakuman === 0 && <>{value.fu}{FU_UNIT}　{value.han}{HAN}</>}
-        {value.yakuman === 0 && value.limit && "　"}
-        <b>{limitOf(value)}</b>
+        {value.yakuman === 0 && rich(say.fuHan(value.fu, value.han))}
+        {value.yakuman === 0 && value.limit && say.gap}
+        <b>{rich(limitOf(value, text))}</b>
       </p>
       <div className="result-sum">
         <Payment points={value.points} />
-        <p className="result-points">{hand}<small>点</small></p>
+        <p className="result-points">{hand}<small>{text.pointUnit}</small></p>
       </div>
       {total !== hand && (
         <p className="ui-sub">
-          {honba > 0 && <>{term("本場", "ホンバ")} +{honba}　</>}
-          {deposits > 0 && <>{term("供託", "キョウタク")} +{deposits}　</>}
-          <b>受け取り {total}点</b>
+          {honba > 0 && <>{rich(say.honba)} +{honba}{say.gap}</>}
+          {deposits > 0 && <>{rich(say.deposits)} +{deposits}{say.gap}</>}
+          <b>{say.income} {text.points(total)}</b>
         </p>
       )}
       {value.fuItems.length > 0 && (
         <details open>
-          <summary className="ui-sub">{FU_UNIT}の内訳</summary>
+          <summary className="ui-sub">{rich(say.fuDetails)}</summary>
           <dl className={`result-rows ui-sub ${fuRowCount > MAX_FU_ROWS ? "is-split" : ""}`}>
             {value.fuItems.map((item, i) => (
               <div key={i}>
-                <dt>{label(FU[item.id])}{item.kind !== null && <ResultTile face={faceOf(item.kind)} />}</dt>
-                <dd>{item.fu}{FU_UNIT}</dd>
+                <dt>{rich(text.calc.fuNames[item.id])}{item.kind !== null && <ResultTile face={faceOf(item.kind)} />}</dt>
+                <dd>{rich(say.fu(item.fu))}</dd>
               </div>
             ))}
             {isRoundedUp && (
               <div>
-                <dt>切り上げ</dt>
-                <dd>{rawFu} → {value.fu}{FU_UNIT}</dd>
+                <dt>{say.roundUp}</dt>
+                <dd>{rich(say.fu(`${rawFu} → ${value.fu}`))}</dd>
               </div>
             )}
           </dl>
@@ -193,43 +118,45 @@ function Points({ win }: { win: WinRecord }) {
   );
 }
 
-function yakuRowsOf({ value, hand }: WinRecord) {
+function yakuRowsOf({ value, hand }: WinRecord, { yaku, dora }: Text) {
   return [
-    ...value.yaku.map(({ id, han }) => ({ name: YAKU[id], han, closedHan: isMenzen(hand) ? undefined : CLOSED_HAN[id] })),
+    ...value.yaku.map(({ id, han }) => ({ name: yaku[id], han, closedHan: isMenzen(hand) ? undefined : CLOSED_HAN[id] })),
     // 役満にはドラが加算されないので、点数の理由として並べない
     ...[
-      { name: "ドラ", han: value.dora.dora },
-      { name: "赤ドラ アカドラ", han: value.dora.red },
-      { name: "裏ドラ ウラドラ", han: value.dora.ura },
-    ].filter(({ han }) => han > 0 && value.yakuman === 0).map((dora) => ({ ...dora, closedHan: undefined })),
+      { name: dora.dora, han: value.dora.dora },
+      { name: dora.red, han: value.dora.red },
+      { name: dora.ura, han: value.dora.ura },
+    ].filter(({ han }) => han > 0 && value.yakuman === 0).map((row) => ({ ...row, closedHan: undefined })),
   ];
 }
 
-type Seat = TableScene["seats"][keyof TableScene["seats"]];
+type Seat = SeatScene & { name: string };
 type WinProps = { win: WinRecord; seats: Seat[]; indicators: string[]; children: ReactNode };
 
 function WinHand({ win, seats, indicators, children }: WinProps) {
+  const text = useText();
+  const { result: say } = text;
   const { hand } = win;
   const { name, wind, isDealer } = seats[win.winner]!;
   const tileCount = hand.concealed.length + hand.melds.reduce((sum, meld) => sum + meld.tiles.length, 1);
   return (
     <>
       <div className="result-head">
-        <span className={`ui-wind ${isDealer ? "is-dealer" : ""}`}>{wind}</span>
+        <span className={`ui-wind ${isDealer ? "is-dealer" : ""}`}>{text.winds[wind]}</span>
         <h2 className="ui-title">{name}</h2>
-        <strong className="ui-hero">{win.from === null ? "ツモ" : "ロン"}</strong>
+        <strong className="ui-hero">{win.from === null ? text.actions.tsumo : text.actions.ron}</strong>
         <div>
-          {win.from !== null && <p>{seats[win.from]!.name}が{term("放銃", "ホウジュウ")}</p>}
-          {win.pao !== null && <p>パオ：{seats[win.pao]!.name}</p>}
+          {win.from !== null && <p>{rich(say.discarder(seats[win.from]!.name))}</p>}
+          {win.pao !== null && <p>{say.pao(seats[win.pao]!.name)}</p>}
         </div>
         <div className="result-dora ui-sub">
-          <Indicators name="ドラ表示牌 ドラヒョウジハイ" faces={indicators} />
-          <Indicators name="裏ドラ表示牌 ウラドラヒョウジハイ" faces={win.uraIndicators} />
+          <Indicators name={text.table.dora} faces={indicators} />
+          <Indicators name={say.uraIndicators} faces={win.uraIndicators} />
         </div>
       </div>
       <div className={`result-hand ui-inset ${tileCount > MAX_LOOSE_TILES ? "is-tight" : ""}`}>
         <span className="result-meld">{hand.concealed.map((face, i) => <ResultTile key={i} face={face} />)}</span>
-        <ResultTile face={win.tile}><span>アガリ牌</span></ResultTile>
+        <ResultTile face={win.tile}><span>{say.winningTile}</span></ResultTile>
         {hand.melds.map((meld, i) => <MeldTiles key={i} meld={meld} />)}
       </div>
       {children}
@@ -238,7 +165,8 @@ function WinHand({ win, seats, indicators, children }: WinProps) {
 }
 
 function Win({ win, tabs }: { win: WinRecord; tabs: ReactNode }) {
-  const yaku = yakuRowsOf(win);
+  const text = useText();
+  const yaku = yakuRowsOf(win, text);
   return (
     <div className="result-body">
       <div>
@@ -246,8 +174,8 @@ function Win({ win, tabs }: { win: WinRecord; tabs: ReactNode }) {
         <dl className={`result-rows ${yaku.length > MAX_YAKU_ROWS ? "is-split" : ""}`}>
           {yaku.map((item, i) => (
             <div key={i}>
-              <dt>{label(item.name)}</dt>
-              <dd>{item.han > 0 && <>{item.han}{HAN}</>}</dd>
+              <dt>{rich(item.name)}</dt>
+              <dd>{item.han > 0 && rich(text.result.han(item.han))}</dd>
             </div>
           ))}
         </dl>
@@ -257,54 +185,20 @@ function Win({ win, tabs }: { win: WinRecord; tabs: ReactNode }) {
   );
 }
 
-/** 「[刻子 コーツ]の基本」のように、読みを付ける語だけを囲んで書く */
-function rich(text: string): ReactNode {
-  return text.split(/(\[[^\]]+\])/).map((part, i) => <Fragment key={i}>{part.startsWith("[") ? label(part.slice(1, -1)) : part}</Fragment>);
-}
-
-const WAIT: Record<Wait, string> = {
-  ryanmen: "[両面 リャンメン]待ち",
-  shanpon: "シャンポン待ち",
-  kanchan: "カンチャン待ち",
-  penchan: "ペンチャン待ち",
-  tanki: "[単騎 タンキ]待ち",
-};
-const ROLE = { dragon: "[三元牌 サンゲンパイ]", round: "[場風 バカゼ]", seat: "[自風 ジカゼ]" };
-const METHOD_REASON = {
-  base: "アガった手に必ず付く",
-  menzenRon: "鳴かずにロンすると付く",
-  tsumo: "ツモでアガると付く",
-  openPinfuRon: "ほかに[符 フ]が付かないので、30[符 フ]にそろえる",
-  pinfuTsumo: "ピンフのツモには、ツモの2[符 フ]を付けない決まり",
-  chiitoi: "手の形によらず25[符 フ]で決まり。10[符 フ]単位の切り上げもしない",
-};
-
-function nameOf(line: FuLine): string {
+function nameOf(line: FuLine, say: Text["calc"]["fuNames"]): string {
   switch (line.type) {
-    case "set": return FU[line.isQuad ? (line.isClosed ? "ankan" : "minkan") : line.isClosed ? "anko" : "minko"];
-    case "runs": return "順子 シュンツ";
-    case "pinfuTsumo": return FU.tsumo;
-    default: return FU[line.type];
+    case "set": return say[line.isQuad ? (line.isClosed ? "ankan" : "minkan") : line.isClosed ? "anko" : "minko"];
+    case "pinfuTsumo": return say.tsumo;
+    default: return say[line.type];
   }
 }
 
-function reasonOf(line: FuLine): string {
+function reasonOf(line: FuLine, say: Text["calc"]): string {
   switch (line.type) {
-    case "set": {
-      const steps = [
-        "[刻子 コーツ]の基本2[符 フ]",
-        ...(line.isQuad ? ["[槓子 カンツ]で4倍"] : []),
-        ...(line.isYaochu ? ["[么九牌 ヤオチューハイ]（1・9・字牌）で2倍"] : []),
-        ...(line.isClosed ? [`[${line.isQuad ? FU.ankan : FU.anko}]で2倍`] : []),
-      ].join(" → ");
-      return line.isRonFinish ? `${steps}。ロンでそろえたので[${FU.minko}]` : steps;
-    }
-    case "pair":
-      if (line.roles.length === 0) return "[役牌 ヤクハイ]ではないので付かない";
-      return line.roles.length === 1 ? `${ROLE[line.roles[0]!]}の[雀頭 ジャントウ]に付く` : `${line.roles.map((role) => ROLE[role]).join("と")}を兼ねるので、2[符 フ]＋2[符 フ]`;
-    case "wait": return `${WAIT[line.wait]}に${line.fu > 0 ? "付く" : "は付かない"}`;
-    case "runs": return "[順子 シュンツ]には付かない";
-    default: return METHOD_REASON[line.type];
+    case "set": return say.setReason(line);
+    case "pair": return say.pairReason(line.roles);
+    case "wait": return say.waitReason(line.wait, line.fu > 0);
+    default: return say.fuReasons[line.type];
   }
 }
 
@@ -335,41 +229,43 @@ function StepRows({ rows }: { rows: StepRow[] }) {
 
 function HanStep({ win }: { win: WinRecord }) {
   const { han, yakuman } = win.value;
-  const rows = yakuRowsOf(win);
+  const text = useText();
+  const { calc: say, result: { han: hanText } } = text;
+  const rows = yakuRowsOf(win, text);
   return (
     <>
-      <p>{yakuman > 0 ? rich("[役満 ヤクマン]は点数が決まっているので、[翻 ハン]やドラを数えません。") : rich("役とドラの[翻 ハン]を足します。")}</p>
+      <p>{rich(yakuman > 0 ? say.yakumanHan : say.addHan)}</p>
       <dl className={`result-rows ${rows.length > MAX_YAKU_ROWS ? "is-split" : ""}`}>
         {rows.map((row, i) => (
           <div key={i}>
-            <dt>{label(row.name)}{row.closedHan && <span className="ui-sub">　鳴くと1{HAN}下がる（{term("門前", "メンゼン")}なら{row.closedHan}{HAN}）</span>}</dt>
-            <dd>{row.han > 0 && <>{row.han}{HAN}</>}</dd>
+            <dt>{rich(row.name)}{row.closedHan && <span className="ui-sub">{rich(say.calledHan(row.closedHan))}</span>}</dt>
+            <dd>{row.han > 0 && rich(hanText(row.han))}</dd>
           </div>
         ))}
       </dl>
-      {yakuman === 0 && <p className="result-answer">{rows.map((row) => row.han).join(" ＋ ")}{rows.length > 1 && <> ＝ {han}</>}{HAN}</p>}
+      {yakuman === 0 && <p className="result-answer">{rich(hanText(rows.map((row) => row.han).join(say.plus) + (rows.length > 1 ? say.equals + han : "")))}</p>}
     </>
   );
 }
 
 function FuStep({ win, seating }: { win: WinRecord; seating: Seating }) {
+  const { calc: say, result: { fu: fuText } } = useText();
   const steps = fuStepsOf(win, seating);
-  if (!steps) return <p>{rich("[役満 ヤクマン]は点数が決まっているので、[符 フ]を数えません。")}</p>;
+  if (!steps) return <p>{rich(say.yakumanFu)}</p>;
   const { lines, sum, fu } = steps;
   const counted = lines.filter((line) => line.fu > 0);
   return (
     <>
       <StepRows
         rows={lines.map((line) => ({
-          name: label(nameOf(line)),
+          name: rich(nameOf(line, say.fuNames)),
           tiles: groupsOf(line, win),
-          detail: rich(reasonOf(line)),
-          value: <>{line.fu}{FU_UNIT}</>,
+          detail: rich(reasonOf(line, say)),
+          value: rich(fuText(line.fu)),
         }))}
       />
       <p className="result-answer">
-        {counted.map((line) => line.fu).join(" ＋ ")}{counted.length > 1 && <> ＝ {sum}</>}
-        {sum !== fu && <> → 10{FU_UNIT}単位に切り上げて {fu}</>}{FU_UNIT}
+        {rich(fuText(counted.map((line) => line.fu).join(say.plus) + (counted.length > 1 ? say.equals + sum : "") + (sum !== fu ? say.fuRoundUp(fu) : "")))}
       </p>
     </>
   );
@@ -378,34 +274,26 @@ function FuStep({ win, seating }: { win: WinRecord; seating: Seating }) {
 // 30符4翻と60符3翻。満貫に切り上げるルールもあるので、違いを断っておく
 const NEAR_MANGAN_BASE = 1920;
 
-const PAYER: Record<Share["payer"], string> = { discarder: "放銃者 ホウジュウシャ", nonDealer: "子", dealer: "親" };
-
-const limitName = (limit: Limit) => label(LIMIT[limit]);
-
-function baseDetail({ fu, han, yakuman }: WinValue, { product, limit }: PointSteps): ReactNode {
-  if (yakuman > 1) return <>{limitName("yakuman")}の8000 × {yakuman}</>;
-  if (product === null) return <>{yakuman === 0 && <>{han}{HAN}なので</>}{limitName(limit!)}</>;
+function baseDetail({ fu, han, yakuman }: WinValue, { product, limit }: PointSteps, { calc: say, limits, result }: Text): ReactNode {
+  if (yakuman > 1) return rich(say.yakumanBase(yakuman));
+  if (product === null) return rich(yakuman === 0 ? say.hanLimit(han, limits[limit!]) : limits[limit!]);
   return (
     <>
-      {fu}{FU_UNIT} × 2<sup>{han}＋2</sup> ＝ {fu} × {2 ** (han + 2)} ＝ {product}
-      {product > MANGAN_BASE && <> → {limitName("mangan")}の{MANGAN_BASE}で止まる</>}
+      {rich(result.fu(fu))} × 2<sup>{han}{say.addTwo}</sup>{say.equals}{fu} × {2 ** (han + 2)}{say.equals}{product}
+      {product > MANGAN_BASE && rich(say.capped(MANGAN_BASE))}
     </>
   );
 }
 
-function baseReason({ product, limit }: PointSteps): string {
-  if (product === null) return "5[翻 ハン]以上は[翻 ハン]だけで基本点が決まり、[符 フ]は点数に影響しません。";
-  if (limit) return "基本点が2000以上なら[満貫 マンガン]です。6[翻 ハン]になるまで、基本点は2000のままです。";
-  if (product === NEAR_MANGAN_BASE) return "2000に届かないので[満貫 マンガン]ではありません。[満貫 マンガン]への切り上げはしないルールです。";
-  return "[翻 ハン]が1つ増えるごとに、基本点は2倍になります。";
-}
-
-function shareReason(isDealer: boolean, isRon: boolean): string {
-  const tsumo = isDealer ? "親のツモは、子の3人が2倍ずつ払います。" : "子のツモは、子の2人が1倍ずつ、親が2倍を払います。";
-  return isRon ? `${tsumo}ロンは、その合計の${isDealer ? 6 : 4}倍を1人で払います。` : tsumo;
+function baseReason({ product, limit }: PointSteps, say: Text["calc"]["baseReasons"]): string {
+  if (product === null) return say.byHan;
+  if (limit) return say.mangan;
+  return product === NEAR_MANGAN_BASE ? say.nearMangan : say.double;
 }
 
 function PointStep({ win, seating }: { win: WinRecord; seating: Seating }) {
+  const text = useText();
+  const { calc: say, points: pointsText } = text;
   const { value } = win;
   const steps = pointStepsOf(win, seating);
   const { base, limit, shares, total } = steps;
@@ -413,16 +301,16 @@ function PointStep({ win, seating }: { win: WinRecord; seating: Seating }) {
     <>
       <StepRows
         rows={[
-          { name: "基本点", detail: baseDetail(value, steps), value: base },
+          { name: say.basePoints, detail: baseDetail(value, steps, text), value: base },
           ...shares.map(({ payer, times, raw, points }) => ({
-            name: <>{label(PAYER[payer])}の支払い</>,
-            detail: <>{base} × {times} ＝ {raw}{points !== raw && " → 100点単位に切り上げ"}</>,
-            value: <>{points}点</>,
+            name: rich(say.payment[payer]),
+            detail: `${base} × ${times}${say.equals}${raw}${points !== raw ? say.roundUpPoints : ""}`,
+            value: pointsText(points),
           })),
           ...(win.from === null ? [{
-            name: "合計",
-            detail: shares.map(({ points, count }) => `${points}点${count > 1 ? ` × ${count}人` : ""}`).join(" ＋ "),
-            value: <>{total}点</>,
+            name: say.sum,
+            detail: shares.map(({ points, count }) => say.times(points, count)).join(say.plus),
+            value: pointsText(total),
           }] : []),
         ]}
       />
@@ -430,16 +318,16 @@ function PointStep({ win, seating }: { win: WinRecord; seating: Seating }) {
         <ol className="result-limits ui-inset">
           {LIMITS.map(({ id, minHan, maxHan, base }) => (
             <li key={id} aria-current={id === limit}>
-              <b>{limitName(id)}</b>
-              <span className="ui-sub">{minHan}{maxHan === null ? "翻以上" : maxHan > minHan ? `〜${maxHan}翻` : "翻"}</span>
+              <b>{rich(text.limits[id])}</b>
+              <span className="ui-sub">{say.hanRange(minHan, maxHan)}</span>
               <span className="ui-digits">{base}</span>
             </li>
           ))}
         </ol>
       )}
-      {steps.product !== null && <p className="ui-sub">{rich("基本点は、[符 フ]に2を（[翻 ハン]＋2）回掛けた数です。")}</p>}
-      {value.yakuman === 0 && <p className="ui-sub">{rich(baseReason(steps))}</p>}
-      <p className="ui-sub">{shareReason(win.winner === seating.dealer, win.from !== null)}</p>
+      {steps.product !== null && <p className="ui-sub">{rich(say.formula)}</p>}
+      {value.yakuman === 0 && <p className="ui-sub">{rich(baseReason(steps, say.baseReasons))}</p>}
+      <p className="ui-sub">{say.shareReason(win.winner === seating.dealer, win.from !== null)}</p>
     </>
   );
 }
@@ -447,30 +335,31 @@ function PointStep({ win, seating }: { win: WinRecord; seating: Seating }) {
 type StepProps = { win: WinRecord; wins: WinRecord[]; seats: Seat[]; seating: Seating };
 
 function IncomeStep({ win, wins, seats, seating }: StepProps) {
+  const { calc: say, result, yaku, points: pointsText } = useText();
   const { hand, honba, deposits, total } = incomeOf(win);
   const { others, stick, delta } = changeOf(win, wins, seats[win.winner]!.riichi === "accepted");
   const payers = payersOf(win, seating);
   const honbaCount = honba / 300;
   const isHonbaSplit = win.from === null && win.pao === null;
-  const signed = (points: number) => `${points > 0 ? "+" : ""}${points}点`;
+  const signed = (points: number) => `${points > 0 ? "+" : ""}${pointsText(points)}`;
   return (
     <>
       <StepRows
         rows={[
-          { name: "手の点数", detail: "", value: <>{hand}点</> },
-          ...(honba > 0 ? [{ name: term("本場", "ホンバ"), detail: <>{isHonbaSplit ? "100点 × 3人" : "300点"} × {honbaCount}{term("本場", "ホンバ")}</>, value: signed(honba) }] : []),
-          ...(deposits > 0 ? [{ name: term("供託", "キョウタク"), detail: `リーチ棒 1000点 × ${deposits / 1000}本${stick > 0 ? "（自分の1本を含む）" : ""}`, value: signed(deposits) }] : []),
-          { name: "受け取り", detail: "", value: <>{total}点</> },
-          ...(stick > 0 ? [{ name: "リーチ棒", detail: "リーチしたときに出した分", value: signed(0 - stick) }] : []),
-          ...(others < 0 ? [{ name: "パオ", detail: "もう1人のアガリへの支払い", value: signed(others) }] : []),
-          ...(delta !== total ? [{ name: "この局の増減", detail: "", value: signed(delta) }] : []),
+          { name: say.handPoints, detail: "", value: pointsText(hand) },
+          ...(honba > 0 ? [{ name: rich(result.honba), detail: rich(say.honbaDetail(honbaCount, isHonbaSplit)), value: signed(honba) }] : []),
+          ...(deposits > 0 ? [{ name: rich(result.deposits), detail: say.depositsDetail(deposits / 1000, stick > 0), value: signed(deposits) }] : []),
+          { name: result.income, detail: "", value: pointsText(total) },
+          ...(stick > 0 ? [{ name: say.stick, detail: say.stickDetail, value: signed(0 - stick) }] : []),
+          ...(others < 0 ? [{ name: say.pao, detail: say.paoDetail, value: signed(others) }] : []),
+          ...(delta !== total ? [{ name: say.change, detail: "", value: signed(delta) }] : []),
         ]}
       />
       <p className="ui-sub">
-        支払い：{payers.map(({ player, hand, honba }) => `${seats[player]!.name} ${hand + honba}点${hand > 0 && honba > 0 ? `（${hand}＋${honba}）` : ""}`).join("、")}
+        {say.payers(payers.map(({ player, hand, honba }) => ({ name: seats[player]!.name, hand, honba })))}
       </p>
-      {win.pao !== null && <p className="ui-sub">{rich(`パオの${seats[win.pao]!.name}が、[${YAKU[win.value.yaku.some(({ id }) => id === "daisangen") ? "daisangen" : "daisuushi"]}]の分を${win.from === null ? "全額" : "[放銃者 ホウジュウシャ]と半分ずつ"}払います。`)}</p>}
-      {wins.length > 1 && <p className="ui-sub">{rich("ダブロンの[本場 ホンバ]と[供託 キョウタク]は、[放銃者 ホウジュウシャ]の次の番から数えて近い人が受け取ります。")}</p>}
+      {win.pao !== null && <p className="ui-sub">{rich(say.paoReason(seats[win.pao]!.name, yaku[win.value.yaku.some(({ id }) => id === "daisangen") ? "daisangen" : "daisuushi"], win.from === null))}</p>}
+      {wins.length > 1 && <p className="ui-sub">{rich(say.doubleRon)}</p>}
     </>
   );
 }
@@ -478,22 +367,24 @@ function IncomeStep({ win, wins, seats, seating }: StepProps) {
 const STEPS = [HanStep, FuStep, PointStep, IncomeStep];
 
 function Calculation({ step, onStep, ...props }: StepProps & { step: number; onStep: (step: number) => void }) {
+  const text = useText();
+  const { calc: say } = text;
   const { value } = props.win;
   const { hand, total } = incomeOf(props.win);
   const Step = STEPS[step]!;
   const tabs = [
-    { name: HAN, answer: value.yakuman > 0 ? limitOf(value) : `${value.han}翻` },
-    { name: FU_UNIT, answer: value.yakuman > 0 ? "なし" : `${value.fu}符` },
-    { name: "点数", answer: `${hand}点` },
-    { name: "受け取り", answer: `${total}点` },
+    { name: say.tabs.han, answer: value.yakuman > 0 ? limitOf(value, text) : say.hanAnswer(value.han) },
+    { name: say.tabs.fu, answer: value.yakuman > 0 ? say.noFu : say.fuAnswer(value.fu) },
+    { name: say.tabs.points, answer: text.points(hand) },
+    { name: say.tabs.income, answer: text.points(total) },
   ];
   return (
     <>
-      <div className="result-nav" role="group" aria-label="計算の順番">
+      <div className="result-nav" role="group" aria-label={say.order}>
         {tabs.map(({ name, answer }, i) => (
           <button key={i} className="ui-button" aria-pressed={i === step} onClick={() => onStep(i)}>
-            <span>{i + 1} {name}</span>
-            <span className="ui-sub">{answer}</span>
+            <span>{i + 1} {rich(name)}</span>
+            <span className="ui-sub">{rich(answer)}</span>
           </button>
         ))}
       </div>
@@ -504,21 +395,16 @@ function Calculation({ step, onStep, ...props }: StepProps & { step: number; onS
   );
 }
 
-function drawSummary(outcome: Exclude<RoundResult["outcome"], { type: "win" }>, names: string[]) {
-  if (outcome.type === "abort") return label(ABORT[outcome.reason]);
-  if (outcome.nagashi.length > 0) return <>{outcome.nagashi.map((player) => names[player]).join("、")}の{term("流し満貫", "ナガシマンガン")}</>;
-  const count = outcome.tenpai.filter(Boolean).length;
-  if (count === 0) return "全員ノーテン";
-  return count === 4 ? "全員テンパイ" : `テンパイは${count}人です`;
+function drawSummary(outcome: Exclude<RoundResult["outcome"], { type: "win" }>, names: string[], say: Text["result"]): string {
+  if (outcome.type === "abort") return say.abort[outcome.reason];
+  if (outcome.nagashi.length > 0) return say.nagashi(outcome.nagashi.map((player) => names[player]!));
+  return say.tenpaiCount(outcome.tenpai.filter(Boolean).length);
 }
 
-function DrawReason({ outcome }: { outcome: Extract<RoundResult["outcome"], { type: "exhaustive" }> }) {
-  if (outcome.nagashi.length > 0) return rich("[満貫 マンガン]のツモと同じ点数が動きます。子どうしは2000点、どちらかが親なら4000点です。");
-  const shares = notenSharesOf(outcome.tenpai);
-  if (!shares) return "全員が同じなので、点数は動きません。";
-  const { tenpaiCount, income, notenCount, payment } = shares;
-  const each = (count: number) => (count > 1 ? "ずつ" : "");
-  return rich(`[ノーテン罰符 ノーテンバップ]は合計3000点です。ノーテンの${notenCount}人が${payment}点${each(notenCount)}払い、テンパイの${tenpaiCount}人が${income}点${each(tenpaiCount)}受け取ります。`);
+function drawReason({ nagashi, tenpai }: Extract<RoundResult["outcome"], { type: "exhaustive" }>, say: Text["result"]): string {
+  if (nagashi.length > 0) return say.nagashiReason;
+  const shares = notenSharesOf(tenpai);
+  return shares ? say.notenPayment(shares) : say.noPayment;
 }
 
 type Props = {
@@ -535,19 +421,25 @@ type Props = {
 };
 
 export function Result({ me, result, scene, indicators, isLast, onTable, onReplay, onNext }: Props) {
+  const text = useText();
+  const { result: say, calc } = text;
   const { outcome, deltas, scores } = result;
   const [winIndex, setWinIndex] = useState(0);
   const [step, setStep] = useState<number | null>(null);
-  const seats = SIDES.map((_, player) => scene.seats[SIDES[(player - me + 4) % 4]!]);
+  const nameOfSeat = (offset: number) => (offset === 0 ? text.me : `CPU ${offset}`);
+  const seats = SIDES.map((_, player): Seat => {
+    const offset = (player - me + 4) % 4;
+    return { ...scene.seats[SIDES[offset]!], name: nameOfSeat(offset) };
+  });
   const names = seats.map(({ name }) => name);
   const seating: Seating = {
     dealer: seats.findIndex(({ isDealer }) => isDealer) as PlayerIndex,
-    roundWind: scene.roundLabel.startsWith("南") ? 1 : 0,
+    roundWind: scene.roundWind === 1 ? 1 : 0,
   };
   const wins = outcome.type === "win" ? outcome.wins : [];
   const win = wins[winIndex];
   const tabs = wins.length > 1 && (
-    <div className="result-tabs" role="group" aria-label="アガった人">
+    <div className="result-tabs" role="group" aria-label={say.winners}>
       {wins.map(({ winner }, i) => (
         <button key={winner} className="ui-button" aria-pressed={i === winIndex} onClick={() => setWinIndex(i)}>{names[winner]}</button>
       ))}
@@ -556,16 +448,16 @@ export function Result({ me, result, scene, indicators, isLast, onTable, onRepla
   if (win && step !== null) {
     return (
       <div className="result-scrim ui-scrim ui">
-        <section className="result is-calculation ui-panel" aria-label="点数の計算">
+        <section className="result is-calculation ui-panel" aria-label={say.calculation}>
           <WinHand win={win} seats={seats} indicators={indicators}>
-            <CalculationBoundary key={winIndex}>
+            <CalculationBoundary key={winIndex} message={calc.failed}>
               <Calculation win={win} wins={wins} seats={seats} seating={seating} step={step} onStep={setStep} />
             </CalculationBoundary>
           </WinHand>
           <div className="result-foot">
             {tabs}
-            <button className="ui-button" onClick={() => setStep(null)}>結果に戻る</button>
-            <button className="ui-button is-main" disabled={step === STEPS.length - 1} onClick={() => setStep(step + 1)}>次へ</button>
+            <button className="ui-button" onClick={() => setStep(null)}>{text.controls.backToResult}</button>
+            <button className="ui-button is-main" disabled={step === STEPS.length - 1} onClick={() => setStep(step + 1)}>{text.controls.next}</button>
           </div>
         </section>
       </div>
@@ -573,41 +465,41 @@ export function Result({ me, result, scene, indicators, isLast, onTable, onRepla
   }
   return (
     <div className="result-scrim ui-scrim ui">
-      <section className="result ui-panel" aria-label="局の結果">
+      <section className="result ui-panel" aria-label={say.title}>
         {win && <WinHand win={win} seats={seats} indicators={indicators}><Win win={win} tabs={tabs} /></WinHand>}
         {outcome.type !== "win" && (
           <div className="result-head">
-            <h2 className="ui-hero">{term("流局", "リュウキョク")}</h2>
-            <p>{drawSummary(outcome, names)}</p>
+            <h2 className="ui-hero">{rich(say.draw)}</h2>
+            <p>{rich(drawSummary(outcome, names, say))}</p>
           </div>
         )}
-        {outcome.type === "exhaustive" && <p><DrawReason outcome={outcome} /></p>}
+        {outcome.type === "exhaustive" && <p>{rich(drawReason(outcome, say))}</p>}
         <div className="result-scores ui-inset">
           {SIDES.map((side, offset) => {
             const player = (me + offset) % 4;
-            const { name, wind, isDealer, riichi } = scene.seats[side];
+            const { name, wind, isDealer, riichi } = seats[player]!;
             const delta = deltas[player]!;
             return (
               <div key={side} className={wins.some(({ winner }) => winner === player) ? "is-winner" : ""}>
-                <span className={`ui-wind ${isDealer ? "is-dealer" : ""}`}>{wind}</span>
+                <span className={`ui-wind ${isDealer ? "is-dealer" : ""}`}>{text.winds[wind]}</span>
                 <span className="ui-sub">
                   {name}
-                  {outcome.type === "exhaustive" && <b>{outcome.tenpai[player] ? "テンパイ" : "ノーテン"}</b>}
+                  {outcome.type === "exhaustive" && <b>{outcome.tenpai[player] ? say.tenpai : say.noten}</b>}
                 </span>
                 <span className="result-score ui-digits">
                   {scores[player]}
                   <b className={delta < 0 ? "is-minus" : ""}>{delta > 0 && "+"}{delta}</b>
                 </span>
-                {riichi === "accepted" && <span className="result-stick ui-sub">リーチ棒 -1000を含む</span>}
+                {riichi === "accepted" && <span className="result-stick ui-sub">{say.stickIncluded}</span>}
               </div>
             );
           })}
         </div>
         <div className="result-foot">
-          {win && <button className="ui-button result-open" onClick={() => setStep(0)}>点数の計算</button>}
-          <button className="ui-button" onClick={onTable}>卓を見る</button>
-          {onReplay && <button className="ui-button" onClick={onReplay}>この局を振り返る</button>}
-          <button className="ui-button is-main" onClick={onNext}>{isLast ? "最終順位へ" : "次局へ"}</button>
+          {win && <button className="ui-button result-open" onClick={() => setStep(0)}>{say.calculation}</button>}
+          <button className="ui-button" onClick={onTable}>{say.showTable}</button>
+          {onReplay && <button className="ui-button" onClick={onReplay}>{say.replay}</button>}
+          <button className="ui-button is-main" onClick={onNext}>{isLast ? say.toStandings : say.nextRound}</button>
         </div>
       </section>
     </div>

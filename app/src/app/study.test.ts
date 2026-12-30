@@ -3,12 +3,13 @@ import { EXAMPLES } from "../advisor/testing/examples";
 import { NORMAL_STYLE } from "../advisor/index";
 import { plainText, type ForecastLine, type Sentence } from "../explain/index";
 import { groupByRank, isDefense, splitRanking } from "./Answer";
+import { ja } from "../i18n/text/ja";
 import { changeOf, rateText } from "./Forecast";
 import { absentTiles, evidenceKeys, stepMarks } from "./marks";
 import { sceneOf } from "./scene";
-import { candidatesFor, studyOf } from "./study";
+import { candidatesFor, studiesOf } from "./study";
 
-const examples = Object.entries(EXAMPLES).map(([name, view]) => ({ name, view, study: studyOf(view, NORMAL_STYLE)! }));
+const examples = Object.entries(EXAMPLES).map(([name, view]) => ({ name, view, study: studiesOf(view, NORMAL_STYLE)!.ja }));
 const keys = Array.from({ length: 136 }, (_, i) => "tile-" + i);
 const texts = (sentences: Sentence[]) => sentences.map(({ inlines }) => plainText(inlines));
 
@@ -63,7 +64,7 @@ test("a call marks the tiles it uses and the discard as different tiles", () => 
   const scene = sceneOf(view, undefined, {}, { keys });
   const [top] = splitRanking(study).main;
   const candidate = study.advice.candidates.find(({ id }) => id === top!.candidateId)!;
-  const marks = stepMarks(candidate, scene);
+  const marks = stepMarks(candidate, scene, ja.marks);
   expect(marks.map(({ kind }) => kind)).toEqual(["use", "use", "discard"]);
   expect(new Set(marks.map(({ key }) => key)).size).toBe(3);
 });
@@ -74,10 +75,10 @@ test("forecast changes compare the rounded values that are shown", () => {
     { id: "points", label: [], value: [{ t: "text", s: "約" }, { t: "num", value: points, unit: "点" }] },
   ];
   const [win, points] = lineOf("約25%", 5000);
-  expect(changeOf(win!, lineOf("約35%", 4000))).toEqual({ from: "35%", to: "25%" });
-  expect(changeOf(points!, lineOf("約35%", 4000))).toEqual({ from: "4000", to: "5000点" });
-  expect(changeOf(win!, lineOf("約25%", 4000))).toBe("same");
-  expect(changeOf(win!, null)).toBeNull();
+  expect(changeOf(win!, lineOf("約35%", 4000), "ja")).toEqual({ from: "35%", to: "25%" });
+  expect(changeOf(points!, lineOf("約35%", 4000), "ja")).toEqual({ from: "4000", to: "5000点" });
+  expect(changeOf(win!, lineOf("約25%", 4000), "ja")).toBe("same");
+  expect(changeOf(win!, null, "ja")).toBeNull();
 });
 
 test.each(examples)("$name: hints carry no forecast, which would reveal the recommendation", ({ study }) => {
@@ -95,5 +96,5 @@ test("tied discards share one row and every one of the top three ranks is kept",
 });
 
 test("a small chance is never shown as zero", () => {
-  expect([0, 0.02, 0.056, 0.13].map(rateText)).toEqual(["5%未満", "5%未満", "約5%", "約15%"]);
+  expect([0, 0.02, 0.056, 0.13].map((chance) => rateText(chance, ja.forecast))).toEqual(["5%未満", "5%未満", "約5%", "約15%"]);
 });

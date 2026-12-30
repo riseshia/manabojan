@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { tileImageUrl } from "../table3d/tileImages";
 import { markCompact } from "../ui/device";
+import { LangPicker, LangProvider, useText } from "../i18n/LangProvider";
 import "../ui/theme.css";
 import "./lobby.css";
 
@@ -16,6 +17,7 @@ function Match() {
   const menuButton = useRef<HTMLButtonElement>(null);
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [isRubyOn, setRubyOn] = useState(true);
+  const { menu: say, settings: { title: settingsTitle } } = useText();
 
   useLayoutEffect(() => {
     const root = container.current!;
@@ -63,19 +65,20 @@ function Match() {
   return (
     <div ref={container}>
       <Game isRubyOn={isRubyOn} settings={settings} onExit={() => history.back()} />
-      <button ref={menuButton} className="matchMenu ui-button is-icon" aria-label="メニュー" aria-haspopup="dialog" onClick={openMenu}>
+      <button ref={menuButton} className="matchMenu ui-button is-icon" aria-label={say.title} aria-haspopup="dialog" onClick={openMenu}>
         <svg viewBox="0 0 22 22" aria-hidden="true">
           <path d="M2 5H20 M2 11H20 M2 17H20" stroke="currentColor" strokeWidth="2" />
         </svg>
       </button>
-      <dialog ref={menu} className="matchDialog ui ui-panel" aria-label="メニュー" onClose={onMenuClose}>
-        <button className="ui-button is-main" onClick={() => menu.current!.close()}>対局に戻る</button>
+      <dialog ref={menu} className="matchDialog ui ui-panel" aria-label={say.title} onClose={onMenuClose}>
+        <button className="ui-button is-main" onClick={() => menu.current!.close()}>{say.resume}</button>
         <button className="ui-button" role="switch" aria-checked={isRubyOn} onClick={() => setRubyOn(!isRubyOn)}>
-          ふりがな：{isRubyOn ? "オン" : "オフ"}
+          {say.ruby(isRubyOn)}
         </button>
-        <button className="ui-button" onClick={openSettings}>打ち方の設定</button>
-        <button className="ui-button" onClick={() => history.back()}>対局をやめる</button>
-        <p className="ui-sub">やめると、この対局は再開できません。</p>
+        <button className="ui-button" onClick={openSettings}>{settingsTitle}</button>
+        <LangPicker />
+        <button className="ui-button" onClick={() => history.back()}>{say.quit}</button>
+        <p className="ui-sub">{say.quitNote}</p>
       </dialog>
     </div>
   );
@@ -103,7 +106,7 @@ export function Lobby() {
       setPlaying(false);
     }
     function enter(event: KeyboardEvent) {
-      if (event.key === "Enter" && !event.repeat && !event.altKey && !event.metaKey && !event.ctrlKey) {
+      if (event.key === "Enter" && !(event.target instanceof Element && event.target.closest(".langPicker")) && !event.repeat && !event.altKey && !event.metaKey && !event.ctrlKey) {
         event.preventDefault();
         start();
       }
@@ -117,13 +120,14 @@ export function Lobby() {
   }, [isPlaying]);
 
   return (
-    <>
+    <LangProvider>
       {isPlaying ? <Suspense fallback={null}><Match /></Suspense> : <Title onStart={start} />}
-    </>
+    </LangProvider>
   );
 }
 
 function Title({ onStart }: { onStart: () => void }) {
+  const { menu } = useText();
   return (
     <main className="lobby">
       <div className="lobbyFelt">
@@ -132,8 +136,9 @@ function Title({ onStart }: { onStart: () => void }) {
             <img key={face} src={tileImageUrl(face)} alt="" />
           ))}
         </div>
-        <h1>学ぼうじゃん</h1>
-        <button className="lobbyStart ui-button is-main" onClick={onStart}>対局開始</button>
+        <h1 lang="ja">学ぼうじゃん</h1>
+        <button className="lobbyStart ui-button is-main" onClick={onStart}>{menu.start}</button>
+        <LangPicker />
       </div>
     </main>
   );

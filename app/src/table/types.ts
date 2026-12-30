@@ -18,8 +18,8 @@ export type MeldSceneTile = SceneTile & {
 };
 
 export type SeatScene = {
-  name: string;
-  wind: "東" | "南" | "西" | "北";
+  /** 자풍. 0부터 동남서북 */
+  wind: 0 | 1 | 2 | 3;
   score: number;
   isDealer: boolean;
   isTurn: boolean;
@@ -42,18 +42,22 @@ export type WallSceneTile = SceneTile & {
 export type TableScene = {
   seats: Record<Side, SeatScene>;
   wall: WallSceneTile[];
-  roundLabel: string;
+  roundWind: 0 | 1 | 2 | 3;
+  roundNumber: number;
   wallCount: number;
   honba: number;
   deposits: number;
 };
+
+/** 버튼과 선언의 종류. 화면에 낼 말은 언어마다 따로 정한다 */
+export type ActionKind = "riichi" | "ron" | "tsumo" | "pon" | "chi" | "kan" | "kyuushu" | "pass";
 
 export type TableMark = {
   key: string;
   kind: "selected" | "evidence" | "use" | "discard" | "target";
   label?: string;
   /** label의 후리가나 */
-  reading?: string;
+  reading?: string | null;
 };
 
 /** 화료는 scene만 보고 알 수 없어 따로 받는다. 리치, 치, 퐁, 깡은 scene의 변화에서 알아낸다 */

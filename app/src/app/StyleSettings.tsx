@@ -1,20 +1,14 @@
-import { useState, type ReactNode, type RefObject } from "react";
+import { useState, type RefObject } from "react";
 import type { Level } from "@contract";
 import { NORMAL_STYLE, type Style } from "../advisor/index";
-import { term } from "./Tile";
+import { useText } from "../i18n/LangProvider";
+import { rich } from "../ui/ruby";
 
 const STORAGE_KEY = "majang.style";
-const LEVELS: { level: Level; label: string }[] = [
-  { level: "low", label: "弱い" },
-  { level: "mid", label: "普通" },
-  { level: "high", label: "強い" },
-];
-const AXES: { axis: keyof Style; label: ReactNode }[] = [
-  { axis: "firstPlaceDrive", label: "トップを狙う" },
-  { axis: "bigLossAversion", label: <>大きな{term("放銃", "ホウジュウ")}を避ける</> },
-];
+const LEVELS: readonly Level[] = ["low", "mid", "high"];
+const AXES: readonly (keyof Style)[] = ["firstPlaceDrive", "bigLossAversion"];
 
-const isLevel = (value: unknown): value is Level => LEVELS.some(({ level }) => level === value);
+const isLevel = (value: unknown): value is Level => LEVELS.some((level) => level === value);
 
 function savedStyle(): Style {
   const [firstPlaceDrive, bigLossAversion] = (localStorage.getItem(STORAGE_KEY) ?? "").split(",");
@@ -37,22 +31,23 @@ function releaseFocus() {
 
 type Props = { dialog: RefObject<HTMLDialogElement | null>; style: Style; onChange: (style: Style) => void };
 export function StyleSettings({ dialog, style, onChange }: Props) {
+  const { settings, close } = useText();
   return (
-    <dialog ref={dialog} className="styleSettings ui ui-panel" aria-label="打ち方の設定" onClose={releaseFocus}>
-      <h2 className="ui-title">打ち方の設定</h2>
-      {AXES.map(({ axis, label }) => (
+    <dialog ref={dialog} className="styleSettings ui ui-panel" aria-label={settings.title} onClose={releaseFocus}>
+      <h2 className="ui-title">{settings.title}</h2>
+      {AXES.map((axis) => (
         <fieldset key={axis}>
-          <legend>{label}</legend>
-          {LEVELS.map(({ level, label: name }) => (
+          <legend>{rich(settings.axes[axis])}</legend>
+          {LEVELS.map((level) => (
             <label key={level} className="ui-inset">
               <input type="radio" name={axis} checked={style[axis] === level} onChange={() => onChange({ ...style, [axis]: level })} />
-              {name}
+              {settings.levels[level]}
             </label>
           ))}
         </fieldset>
       ))}
-      <p className="ui-sub">変わるのは推奨の順位だけです。枚数や点数などの計算値は変わりません。</p>
-      <button className="ui-button is-main" onClick={() => dialog.current!.close()}>閉じる</button>
+      <p className="ui-sub">{settings.note}</p>
+      <button className="ui-button is-main" onClick={() => dialog.current!.close()}>{close}</button>
     </dialog>
   );
 }

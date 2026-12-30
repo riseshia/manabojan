@@ -1,7 +1,11 @@
+import type { TileFace } from "@contract";
 import { forwardRef, type PointerEvent, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { ScreenBox, Side, TableHandle, TableMark, TableProps } from "../table/types.ts";
+import { tileText } from "../explain/inline.ts";
+import { useLang, useText } from "../i18n/LangProvider.tsx";
 import { useIsCompact, useIsPortrait, uiUnit } from "../ui/device.ts";
 import { isClickOfTouch, usePress } from "../ui/press.ts";
+import { rich, term } from "../ui/ruby.tsx";
 import { type Camera, createCamera, createCompactStage, createPortraitStage, type Insets, PORTRAIT_ROWS, project, projectTile, type Stage } from "./camera.ts";
 import { drawCenterPanel, panelSignature } from "./centerPanel.ts";
 import { doraIndicators, layoutTable, type Placement, SIDES, type TableStyle } from "./layout.ts";
@@ -11,7 +15,6 @@ import "../ui/theme.css";
 import "./table3d.css";
 import { type Callout, calloutsBetween } from "./callouts.ts";
 import { loadTileImages, tileImageUrl } from "./tileImages.ts";
-import { tileName } from "./tileName.ts";
 
 type Status = "loading" | "ready" | "noWebgl" | "noImages";
 
@@ -95,16 +98,6 @@ function raisedPose({ position: [x, y, z], rotation, scale }: Pose, { lean, hand
 
 const contains = ({ left, top, width, height }: ScreenBox, x: number, y: number) => x >= left && x <= left + width && y >= top && y <= top + height;
 
-const READINGS: Record<string, string> = {
-  上家: "カミチャ", 下家: "シモチャ", 対面: "トイメン",
-  東家: "トンチャ", 南家: "ナンチャ", 西家: "シャーチャ", 北家: "ペーチャ",
-};
-
-function Term({ children: text }: { children: string }) {
-  const reading = READINGS[text];
-  return reading ? <ruby>{text}<rt>{reading}</rt></ruby> : text;
-}
-
 function toRenderTile(
   placement: Placement,
   { marks, selectableKeys, hoveredKey, hasEvidence }: Pick<TableProps, "marks" | "selectableKeys"> & { hoveredKey: string | null; hasEvidence: boolean },
@@ -132,13 +125,11 @@ function toRenderTile(
   };
 }
 
-const NOTICE: Partial<Record<Status, string>> = {
-  loading: "卓を準備しています",
-  noWebgl: "卓を表示できません。ブラウザの設定で、WebGL2とハードウェアアクセラレーションを有効にしてください。",
-  noImages: "牌の画像を読み込めませんでした。通信を確かめて、もう一度読み込んでください。",
-};
-
 export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ scene, marks, selectableKeys, onIntent, wins, coveredRight = 0, coveredBottom = 0 }, ref) {
+  const lang = useLang();
+  const text = useText();
+  const tileName = (face: TileFace) => tileText(face, lang).text;
+  const nameOf = (side: Side) => (side === "me" ? text.me : `CPU ${SIDES.indexOf(side)}`);
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [renderer, setRenderer] = useState<Renderer | null>(null);
@@ -265,7 +256,7 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
   sceneRef.current = scene;
 
   useEffect(() => renderer?.setCamera(camera, handCamera, size.ratio, isCompact), [renderer, camera, handCamera, size.ratio, isCompact]);
-  useEffect(() => renderer?.setPanel((c) => drawCenterPanel(c, sceneRef.current)), [renderer, signature]);
+  useEffect(() => renderer?.setPanel((c) => drawCenterPanel(c, sceneRef.current, lang, text)), [renderer, signature, lang, text]);
   useEffect(() => {
     const isAccepted = (side: Side) => sceneRef.current.seats[side].riichi === "accepted";
     renderer?.setRiichi({ me: isAccepted("me"), right: isAccepted("right"), across: isAccepted("across"), left: isAccepted("left") });
@@ -340,9 +331,9 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
   });
   const feltPress = usePress({ onTap: () => onIntent({ kind: "clear" }) });
   const dora = doraIndicators(scene.wall);
-  const notice = NOTICE[status];
+  const notice = status === "ready" ? null : text.table[status];
   // アガリは局の終わりなので、次の宣言を待たずに出したままにする
-  const callouts: Callout[] = wins?.length ? wins.map(({ side, kind }) => ({ side, text: kind === "ron" ? "ロン" : "ツモ" })) : called.callouts;
+  const callouts: Callout[] = wins?.length ? wins.map(({ side, kind }) => ({ side, kind })) : called.callouts;
 
   return (
     <div ref={rootRef} className={`table3d ui ${coveredRight > 0 ? "is-covered" : ""}`} style={{ "--u": `${unit}px` }}>
@@ -351,21 +342,21 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
       {notice && (
         <div className="table3d-notice" role={status === "loading" ? "status" : "alert"}>
           <p>{notice}</p>
-          {status === "noImages" && <button className="ui-button" onClick={restart}>もう一度読み込む</button>}
+          {status === "noImages" && <button className="ui-button" onClick={restart}>{text.table.reload}</button>}
         </div>
       )}
 
       <section className="table3d-round ui-panel">
-        <div className="table3d-dora-title"><ruby>ドラ表示牌<rt>ドラヒョウジハイ</rt></ruby></div>
-        <div className="table3d-dora" role="img" aria-label={`ドラ表示牌 ${dora.map(tileName).join("、")}`}>
+        <div className="table3d-dora-title">{rich(text.table.dora)}</div>
+        <div className="table3d-dora" role="img" aria-label={`${text.table.doraName} ${dora.map(tileName).join(text.listComma)}`}>
           {Array.from({ length: 5 }, (_, index) => {
             const face = dora[index];
             return <i key={index} className={`ui-tile ${face ? "" : "is-back"}`} style={face === undefined ? undefined : { backgroundImage: `url("${tileImageUrl(face)}")` }} />;
           })}
         </div>
         <div className="table3d-stakes">
-          <span><b className="ui-digits">{scene.honba}</b><ruby>本場<rt>ホンバ</rt></ruby></span>
-          <span><ruby>供託<rt>キョウタク</rt></ruby><b className="ui-digits">{scene.deposits * 1000}</b>点</span>
+          <span><b className="ui-digits">{scene.honba}</b>{rich(text.table.honba)}</span>
+          <span>{rich(text.table.deposits)}{text.wordGap}<b className="ui-digits">{scene.deposits * 1000}</b>{text.pointUnit}</span>
         </div>
       </section>
 
@@ -376,10 +367,10 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
         const { x, y } = isPortrait ? portraitPlateAt(side, stage!, insets) : stage ? compactPlateAt(side, stage, insets, coveredRight) : project(camera, PLATE_ANCHOR[side]);
         return (
           <section key={side} className={`table3d-plate ui-panel is-${side} ${seat.isTurn ? "is-turn" : ""}`} style={{ left: x, top: y }}>
-            <span className={`ui-wind ${seat.isDealer ? "is-dealer" : ""}`}>{seat.wind}</span>
+            <span className={`ui-wind ${seat.isDealer ? "is-dealer" : ""}`}>{text.winds[seat.wind]}</span>
             <span className="table3d-name">
-              <Term>{seat.name}</Term>
-              {seat.riichi !== "none" && <span className="ui-badge is-alert">リーチ</span>}
+              {nameOf(side)}
+              {seat.riichi !== "none" && <span className="ui-badge is-alert">{text.actions.riichi}</span>}
             </span>
             <span className="table3d-score ui-digits">{seat.score}</span>
           </section>
@@ -387,13 +378,13 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
       })}
 
       <div role="status">
-        {callouts.map(({ side, text }) => {
+        {callouts.map(({ side, kind }) => {
           const { x: anchorX, y } = project(camera, CALLOUT_ANCHOR[side]);
           const x = isPortrait ? Math.min(camera.width - CALLOUT_REACH, Math.max(CALLOUT_REACH, anchorX)) : anchorX;
           return (
-            <p key={`${called.id}-${side}-${text}`} className={`table3d-callout is-${side}`} style={{ left: x, top: y }}>
-              <strong>{text}</strong>
-              <span>{scene.seats[side].name}</span>
+            <p key={`${called.id}-${side}-${kind}`} className={`table3d-callout is-${side}`} style={{ left: x, top: y }}>
+              <strong>{text.actions[kind]}</strong>
+              <span>{nameOf(side)}</span>
             </p>
           );
         })}
@@ -412,7 +403,7 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
               type="button"
               tabIndex={-1}
               className="table3d-hit"
-              aria-label={face ? tileName(face) : "牌"}
+              aria-label={face ? tileName(face) : text.tile}
               aria-disabled={!isSelectable}
               aria-pressed={marks.some((mark) => mark.key === key && mark.kind === "selected")}
               style={{ left: box.left, top: box.top - lift, width: box.width, height: bottom - box.top + lift, zIndex: key === raised?.key ? 1 : undefined }}
@@ -427,7 +418,7 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
 
       {placements.filter(({ isCalled }) => isCalled).map(({ key }) => {
         const { left, top, width } = boxes.get(key)!;
-        return <span key={key} className="table3d-called" style={{ left: left + width, top }}>鳴</span>;
+        return <span key={key} className="table3d-called" style={{ left: left + width, top }}>{text.table.called}</span>;
       })}
 
       {marks.map((mark) => {
@@ -440,7 +431,7 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
             className={`table3d-label is-${mark.kind}`}
             style={{ left: box.left + box.width / 2, top: box.top - (isLifted && !isPortrait ? 24 : 6) * unit }}
           >
-            {mark.reading ? <ruby>{mark.label}<rt>{mark.reading}</rt></ruby> : mark.label}
+            {term(mark.label, mark.reading)}
           </span>
         );
       })}

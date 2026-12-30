@@ -1,30 +1,37 @@
 import type { Candidate } from "../advisor/index";
-import { plainText, type ForecastLine } from "../explain/index";
+import { plainText, type ForecastLine, type Inline } from "../explain/index";
+import { useLang, useText, type Text } from "../i18n/LangProvider";
+import type { Lang } from "../i18n/lang";
+import { rich } from "../ui/ruby";
 import { Inlines } from "./Inlines";
-import { term } from "./Tile";
 
 const MAIN_IDS: readonly ForecastLine["id"][] = ["win", "points"];
 /** 放銃率は平均では合うが、候補どうしの細かい高低までは見分けられない */
 const UNCOMPARED_IDS: readonly ForecastLine["id"][] = ["yaku", "dealIn", "dealInNow"];
 
 const RATE_STEP = 5;
-export const UNDER_STEP = `${RATE_STEP}%未満`;
+const percentOf = (chance: number) => Math.round((chance * 100) / RATE_STEP) * RATE_STEP;
+export const isUnderStep = (chance: number) => percentOf(chance) === 0;
 
 /** 解説文の確率と同じ丸め方。現物の0もリーチした人だけを見た値なので「0%」とは書かない */
-export function rateText(chance: number): string {
-  const percent = Math.round((chance * 100) / RATE_STEP) * RATE_STEP;
-  return percent === 0 ? UNDER_STEP : `約${percent}%`;
+export function rateText(chance: number, say: Text["forecast"]): string {
+  return isUnderStep(chance) ? say.under(RATE_STEP) : say.about(percentOf(chance));
 }
+
+/** 「約」は変化を並べるところでは省く */
+const shownValue = (value: Inline[], lang: Lang) => plainText(value, lang).replace(/^\D+(?=\d)/, "");
+const withoutUnit = (value: Inline[]) =>
+  value.map((inline, i): Inline => (inline.t === "num" && i === value.length - 1 ? { t: "text", s: String(inline.value) } : inline));
 
 /**
  * 丸めて表示する値どうしで比べる。丸める前の小さな差は、推定の誤差に埋もれて意味を持たない。
  * 比べる相手がないときはnull
  */
-export function changeOf(line: ForecastLine, base: ForecastLine[] | null): "same" | { from: string; to: string } | null {
+export function changeOf(line: ForecastLine, base: ForecastLine[] | null, lang: Lang): "same" | { from: string; to: string } | null {
   const before = base?.find(({ id }) => id === line.id);
   if (!before || UNCOMPARED_IDS.includes(line.id)) return null;
-  const [from, to] = [before, line].map(({ value }) => plainText(value).replace("約", ""));
-  return from === to ? "same" : { from: from!.replace(/[点翻]$/, ""), to: to! };
+  const to = shownValue(line.value, lang);
+  return shownValue(before.value, lang) === to ? "same" : { from: shownValue(withoutUnit(before.value), lang), to };
 }
 
 type Props = {
@@ -34,9 +41,11 @@ type Props = {
 };
 
 function Value({ line, base }: { line: ForecastLine; base: Props["base"] }) {
-  const change = changeOf(line, base);
+  const lang = useLang();
+  const { forecast: say } = useText();
+  const change = changeOf(line, base, lang);
   if (change === null) return <b><Inlines inlines={line.value} /></b>;
-  if (change === "same") return <><b><Inlines inlines={line.value} /></b> <small>同じ</small></>;
+  if (change === "same") return <><b><Inlines inlines={line.value} /></b> <small>{say.same}</small></>;
   return <><small>{change.from} →</small> <b>{change.to}</b></>;
 }
 
@@ -49,10 +58,10 @@ export function MainForecast({ lines, base }: Props) {
   });
 }
 
-function rangeText(chances: number[]): string {
-  const [low, high] = [rateText(Math.min(...chances)), rateText(Math.max(...chances))];
-  if (low === high) return low;
-  return low === UNDER_STEP ? `${high}以下` : `${low.replace("%", "")}〜${high.replace("約", "")}`;
+function rangeText(chances: number[], say: Text["forecast"]): string {
+  const [min, max] = [Math.min(...chances), Math.max(...chances)];
+  if (percentOf(min) === percentOf(max)) return rateText(min, say);
+  return isUnderStep(min) ? say.upTo(percentOf(max)) : say.between(percentOf(min), percentOf(max));
 }
 
 /**
@@ -60,9 +69,10 @@ function rangeText(chances: number[]): string {
  * 差は小さいので、1位からの変化は示さない
  */
 export function Risk({ candidates }: { candidates: Candidate[] }) {
+  const { forecast: say } = useText();
   const isDiscard = candidates.every(({ danger }) => danger.length > 0);
   const chances = candidates.map(({ forecast }) => forecast.dealInNow);
-  return <span className="forecast"><b>{isDiscard ? rangeText(chances) : "—"}</b></span>;
+  return <span className="forecast"><b>{isDiscard ? rangeText(chances, say) : "—"}</b></span>;
 }
 
 /** 守る局面で、いまの局面の見込みを1行で示す */
@@ -77,15 +87,17 @@ export function RiskOverview({ lines }: Pick<Props, "lines">) {
 }
 
 export function ForecastHeads({ isRisk }: { isRisk: boolean }) {
-  if (isRisk) return <span>この牌で{term("放銃", "ホウジュウ")}</span>;
-  return <><span>アガリ率</span><span>平均{term("打点", "ダテン")}</span></>;
+  const { forecast: say } = useText();
+  if (isRisk) return <span>{rich(say.risk)}</span>;
+  return <><span>{say.winRate}</span><span>{rich(say.averagePoints)}</span></>;
 }
 
 export function FullForecast({ lines, base }: Props) {
+  const text = useText();
   if (lines.length === 0) return null;
   return (
     <section>
-      <h4 className="ui-sub">見込み<small className="basis">推定</small></h4>
+      <h4 className="ui-sub">{text.forecast.title}<small className="basis">{text.estimated}</small></h4>
       <dl className="forecastList">
         {lines.map((line) => (
           <div key={line.id}>

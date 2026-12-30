@@ -51,10 +51,12 @@ export function absentTiles(evidence: TileRef[]): AbsentTile[] {
 }
 
 /** 鳴きに使う牌と、そのあとに切る牌 */
-export function stepMarks({ steps: [first, discard] }: Pick<Candidate, "steps">, scene: TableScene): TableMark[] {
+export function stepMarks(
+  { steps: [first, discard] }: Pick<Candidate, "steps">, scene: TableScene, labels: Record<"use" | "discard", string>,
+): TableMark[] {
   if (first.type !== "pon" && first.type !== "chi") return [];
   const keys = handKeys(scene, discard ? [...first.use, discard.tile] : first.use, null);
-  return keys.map((key, i) => (i < first.use.length ? { key, kind: "use", label: "使う" } : { key, kind: "discard", label: "切る" }));
+  return keys.map((key, i) => (i < first.use.length ? { key, kind: "use", label: labels.use } : { key, kind: "discard", label: labels.discard }));
 }
 
 /** 鳴くかロンするかを決めている相手の牌 */

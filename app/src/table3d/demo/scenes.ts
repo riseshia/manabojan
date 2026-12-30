@@ -58,11 +58,10 @@ function wall(opening: number, drawn: number, rinshan: number, indicators: strin
 type SeatInput = Partial<SeatScene> & Pick<SeatScene, "hand">;
 
 function scene(seats: Record<Side, SeatInput>, rest: Partial<TableScene> & Pick<TableScene, "wall">, turn: Side = "me"): TableScene {
-  const seat = (side: Side, name: string, wind: SeatScene["wind"]): SeatScene => ({
-    name,
+  const seat = (side: Side, wind: SeatScene["wind"]): SeatScene => ({
     wind,
     score: 25000,
-    isDealer: wind === "東",
+    isDealer: wind === 0,
     isTurn: side === turn,
     riichi: "none",
     drawn: null,
@@ -71,8 +70,9 @@ function scene(seats: Record<Side, SeatInput>, rest: Partial<TableScene> & Pick<
     ...seats[side],
   });
   return {
-    seats: { me: seat("me", "あなた", "南"), right: seat("right", "下家", "西"), across: seat("across", "対面", "北"), left: seat("left", "上家", "東") },
-    roundLabel: "東1局",
+    seats: { me: seat("me", 1), right: seat("right", 2), across: seat("across", 3), left: seat("left", 0) },
+    roundWind: 0,
+    roundNumber: 1,
     wallCount: rest.wall.filter((tile) => !tile.isDeadWall).length,
     honba: 0,
     deposits: 0,
@@ -109,7 +109,7 @@ const mixedCalls = scene(
     across: { hand: hidden("across", 4), melds: melds("across", ["7z 7z 7z-", "xx 8s 8s xx", "2m 2m- 2m+ 2m"]), river: river("across", "3s! 1m 0m! 8p_ 9p") },
     left: { hand: hidden("left", 7), melds: melds("left", ["1z- 1z 1z", "7p 7p- 7p"]), river: river("left", "7z! 2m! 3p 4s 6m_") },
   },
-  { wall: wall(24, 78, 1, "9m 4p"), honba: 3, roundLabel: "東3局" },
+  { wall: wall(24, 78, 1, "9m 4p"), honba: 3, roundNumber: 3 },
   "right",
 );
 

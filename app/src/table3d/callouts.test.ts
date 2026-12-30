@@ -14,17 +14,17 @@ const meld = (...faces: (string | null)[]): SeatScene["melds"] => [
 
 describe("calloutsBetween", () => {
   it.each([
-    ["リーチ", { riichi: "declared" as const }],
-    ["ポン", { melds: meld("5p", "0p", "5p") }],
-    ["チー", { melds: meld("4p", "0p", "6p") }],
-    ["カン", { melds: meld(null, "1z", "1z", null) }],
-  ])("%s", (text, seat) => {
-    expect(calloutsBetween(base, withSeat(base, "left", seat))).toEqual([{ side: "left", text }]);
+    ["riichi", { riichi: "declared" as const }],
+    ["pon", { melds: meld("5p", "0p", "5p") }],
+    ["chi", { melds: meld("4p", "0p", "6p") }],
+    ["kan", { melds: meld(null, "1z", "1z", null) }],
+  ])("%s", (kind, seat) => {
+    expect(calloutsBetween(base, withSeat(base, "left", seat))).toEqual([{ side: "left", kind }]);
   });
 
   it("加槓もカンと呼ぶ", () => {
     const before = withSeat(base, "me", { melds: meld("1z", "1z", "1z") });
-    expect(calloutsBetween(before, withSeat(base, "me", { melds: meld("1z", "1z", "1z", "1z") }))).toEqual([{ side: "me", text: "カン" }]);
+    expect(calloutsBetween(before, withSeat(base, "me", { melds: meld("1z", "1z", "1z", "1z") }))).toEqual([{ side: "me", kind: "kan" }]);
   });
 
   it("供託が受け取られただけでは、もう一度リーチと呼ばない", () => {

@@ -11,9 +11,9 @@ it("puts the real round, honba, deposits and scores into the view used for advic
 
 it("keeps everyone's seat while the winds follow the dealer", () => {
   const { scene } = newGame(START, 0);
-  expect(scene.roundLabel).toBe("南三局");
-  expect([scene.seats.me, scene.seats.right, scene.seats.across, scene.seats.left].map(({ name, wind, score }) => [name, wind, score])).toEqual([
-    ["あなた", "西", 31000], ["CPU 1", "北", 28000], ["CPU 2", "東", 22000], ["CPU 3", "南", 18000],
+  expect(scene).toMatchObject({ roundWind: 1, roundNumber: 3 });
+  expect([scene.seats.me, scene.seats.right, scene.seats.across, scene.seats.left].map(({ wind, score }) => [wind, score])).toEqual([
+    [2, 31000], [3, 28000], [0, 22000], [1, 18000],
   ]);
 });
 

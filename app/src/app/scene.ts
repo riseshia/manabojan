@@ -2,9 +2,6 @@ import type { Meld, PlayerView, TileFace, PlayerIndex } from "@contract";
 import type { SeatScene, TableScene, WallSceneTile, Side } from "../table/types";
 
 export const SIDES = ["me", "right", "across", "left"] as const;
-const WINDS = ["東", "南", "西", "北"] as const;
-export const roundName = ({ roundWind, roundNumber }: Pick<PlayerView, "roundWind" | "roundNumber">) =>
-  WINDS[roundWind] + "一二三四"[roundNumber - 1]! + "局";
 export type Reveals = Partial<Record<PlayerIndex, { hand: TileFace[]; drawn?: TileFace }>>;
 
 export type Identity = { keys: string[]; previous?: TableScene; selected?: string };
@@ -80,8 +77,7 @@ export function sceneOf(
         : Array<null>(13 - 3 * p.melds.length + Number(isCall)).fill(null));
     const drawn = reveal?.drawn ?? (side === "me" ? view.drawn?.tile : undefined);
     seats[side] = {
-      name: side === "me" ? "あなた" : "CPU " + offset,
-      wind: WINDS[(index - view.dealer + 4) % 4]!,
+      wind: ((index - view.dealer + 4) % 4) as SeatScene["wind"],
       score: view.scores[index],
       isDealer: view.dealer === index,
       isTurn,
@@ -107,7 +103,8 @@ export function sceneOf(
   return {
     seats,
     wall,
-    roundLabel: roundName(view),
+    roundWind: view.roundWind,
+    roundNumber: view.roundNumber,
     wallCount: view.wallCount,
     honba: view.honba,
     deposits: view.deposits,

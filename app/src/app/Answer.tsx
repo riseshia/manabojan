@@ -3,12 +3,14 @@ import type { PlayerIndex } from "@contract";
 import type { Candidate, ReasonCode, SafetyLabel, TileRef } from "../advisor/index";
 import { type ForecastLine, type RankedLine, type Sentence, type TermId } from "../explain/index";
 import { seatName } from "../explain/names";
-import { ForecastHeads, FullForecast, MainForecast, rateText, Risk, RiskOverview, UNDER_STEP } from "./Forecast";
+import { ForecastHeads, FullForecast, MainForecast, isUnderStep, Risk, RiskOverview } from "./Forecast";
 import { Inlines, PointedContext, SentenceText, type PointAt } from "./Inlines";
+import { useText } from "../i18n/LangProvider";
 import { useIsTouch } from "../ui/device";
+import { rich } from "../ui/ruby";
 import type { Study } from "./study";
 import type { StudyState } from "./useStudy";
-import { TileFaceImage, term } from "./Tile";
+import { TileFaceImage } from "./Tile";
 
 const MAIN_RANKS = 3;
 const MAX_MAIN_ROWS = 5;
@@ -28,7 +30,7 @@ export const hasRanks = ({ explanation }: Pick<Study, "explanation">) => explana
 export function isDefense({ advice, explanation }: Study): boolean {
   if (!hasRanks({ explanation }) || !advice.candidates.some(({ danger }) => danger.length > 0)) return false;
   const top = advice.candidates.find(({ id }) => id === explanation.ranking[0]!.candidateId)!;
-  return top.plan === "fold" || advice.candidates.every(({ forecast }) => rateText(forecast.win) === UNDER_STEP);
+  return top.plan === "fold" || advice.candidates.every(({ forecast }) => isUnderStep(forecast.win));
 }
 
 /** 同じ順位の打牌を1行にまとめる */
@@ -67,24 +69,27 @@ type Props = {
 };
 
 export function Answer({ state, chosen, onPoint, pointed, onFocus, onSettings }: Props) {
+  const text = useText();
   return (
     <aside
       className="answer ui-panel"
-      aria-label="解説"
+      aria-label={text.answer.title}
       // Focus on a button here would make Enter press it instead of discarding the selected tile.
       onPointerDown={(e) => e.preventDefault()}
     >
       <div className="answerBody" onScroll={() => onPoint(null)}>
-        {state.kind === "computing" ? <p role="status">計算中</p>
-          : state.kind === "failed" ? <p role="alert">解説を計算できませんでした。</p>
+        {state.kind === "computing" ? <p role="status">{text.computing}</p>
+          : state.kind === "failed" ? <p role="alert">{text.explainFailed}</p>
           : <PointedContext value={pointed}><Ready study={state.study} chosen={chosen} onPoint={onPoint} onFocus={onFocus} /></PointedContext>}
-        <button className="settingsButton ui-button" onClick={onSettings}>打ち方の設定</button>
+        <button className="settingsButton ui-button" onClick={onSettings}>{text.settings.title}</button>
       </div>
     </aside>
   );
 }
 
 function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPoint" | "onFocus"> & { study: Study }) {
+  const text = useText();
+  const { answer: say } = text;
   const { advice, explanation } = study;
   const { forecast, discardVerdict, planVerdict, goal, summary, ranking, cards, notices } = explanation;
   const [opened, setOpened] = useState<string | null>(null);
@@ -127,7 +132,7 @@ function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPo
   };
   const rowsOf = (lines: RankedLine[]) => (isRisk && !isCall ? groupByRank(lines) : lines.map((line) => [line]));
   const columns = isRisk ? "columns is-risk" : "columns";
-  const badgeOf = ({ rank }: RankedLine) => (hasRanks(study) ? `${rank}位` : "参考");
+  const badgeOf = ({ rank }: RankedLine) => (hasRanks(study) ? say.rank(rank) : say.reference);
   const noticeList = notices.length > 0 && (
     <div className="notices">
       {notices.map((notice, i) => <p key={i} className="ui-sub"><SentenceText sentence={notice} /></p>)}
@@ -136,14 +141,14 @@ function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPo
 
   return (
     <>
-      <p className="verdict"><span><Inlines inlines={discardVerdict} /></span>{planVerdict && <span><Inlines inlines={planVerdict} /></span>}{advice.isProvisional && hasRanks(study) && <span>順位は暫定</span>}</p>
+      <p className="verdict"><span><Inlines inlines={discardVerdict} /></span>{planVerdict && <span><Inlines inlines={planVerdict} /></span>}{advice.isProvisional && hasRanks(study) && <span>{say.provisional}</span>}</p>
       {isNoticeFirst && noticeList}
       <section>
         {isRisk && !chosen && <RiskOverview lines={forecast} />}
         {forecast.length > 0 && (
           <div className={`${columns} ui-sub`}>
             <span>
-              <small className="basis">推定</small> CPU相手の目安
+              <small className="basis">{text.estimated}</small> {say.cpuOnly}
             </span>
             <ForecastHeads isRisk={isRisk} />
           </div>
@@ -152,11 +157,11 @@ function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPo
           <div className={`${columns} now`}>
             {chosen ? (
               <span>
-                <span className="ui-badge is-pick">選択</span>
-                <strong>{mine && !isCall ? <Inlines inlines={mine.title} /> : chosen.label}</strong>
-                {mine && hasRanks(study) && !isCall && <span className="ui-sub"> {mine.rank}位</span>}
+                <span className="ui-badge is-pick">{say.chosen}</span>
+                <strong>{mine && !isCall ? <Inlines inlines={mine.title} /> : rich(chosen.label)}</strong>
+                {mine && hasRanks(study) && !isCall && <span className="ui-sub"> {say.rank(mine.rank)}</span>}
               </span>
-            ) : <span>いまの局面</span>}
+            ) : <span>{say.now}</span>}
             {isRisk && mine && <Risk candidates={[candidateOf(advice, mine)]} />}
             {!isRisk && (mine || !chosen) && <MainForecast lines={mine ? cards[mine.candidateId]!.forecast : forecast} base={isCompared ? forecast : null} />}
           </div>
@@ -169,12 +174,12 @@ function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPo
       {!isNoticeFirst && noticeList}
       <p className="ui-sub"><SentenceText sentence={goal} hasLabel /></p>
       <details>
-        <summary>くわしい理由</summary>
+        <summary>{say.details}</summary>
         {summary.map((sentence, i) => <p key={i}><SentenceText sentence={sentence} onPoint={onPoint} hasLabel /></p>)}
       </details>
       {conditions.length > 0 && (
         <details>
-          <summary>推奨が変わる条件</summary>
+          <summary>{say.conditions}</summary>
           {conditions.map(({ line, condition }, i) => (
             <p key={i}><SentenceText sentence={condition} hasLabel /><br />→ <Inlines inlines={line.title} /></p>
           ))}
@@ -182,11 +187,11 @@ function Ready({ study, chosen, onPoint, onFocus }: Pick<Props, "chosen" | "onPo
       )}
       {rest.length > 0 && (
         <details>
-          <summary>{isCall ? "鳴いたあとのほかの切り方" : hasRanks(study) ? "ほかの順位" : "ほかの候補"}</summary>
+          <summary>{isCall ? say.otherDiscards : hasRanks(study) ? say.otherRanks : say.otherCandidates}</summary>
           <ol className="ranking">{rowsOf(rest.filter((line) => line !== mine)).map((lines) => rowOf(lines, isCall ? null : badgeOf(lines[0]!)))}</ol>
         </details>
       )}
-      {advice.unrated.length > 0 && <p className="ui-sub">カンと{term("九種九牌", "キュウシュキュウハイ")}は、まだ順位に入っていません。</p>}
+      {advice.unrated.length > 0 && <p className="ui-sub">{rich(say.unrated)}</p>}
     </>
   );
 }
@@ -205,6 +210,7 @@ type RowProps = Pick<Props, "onPoint" | "onFocus"> & {
   onToggle: () => void;
 };
 function Row({ lines, badge, study, isMine, isRisk, base, isOpen, onToggle, onPoint, onFocus }: RowProps) {
+  const text = useText();
   const { advice, explanation } = study;
   const [line] = lines;
   const candidates = lines.map((each) => candidateOf(advice, each));
@@ -224,7 +230,7 @@ function Row({ lines, badge, study, isMine, isRisk, base, isOpen, onToggle, onPo
         {isRisk ? <Risk candidates={candidates} /> : <MainForecast lines={explanation.cards[line!.candidateId]!.forecast} base={base} />}
       </button>
       {isGroup
-        ? <p className="headline"><SafetySummary candidates={candidates} dealer={advice.dealer} /><small className="basis">計算値</small></p>
+        ? <p className="headline"><SafetySummary candidates={candidates} dealer={advice.dealer} /><small className="basis">{text.calculated}</small></p>
         : <Headline line={line!} study={study} isRisk={isRisk} onPoint={onPoint} />}
       {isOpen && lines.map((each, i) => (
         <div key={each.candidateId} className="card" {...(isGroup ? focusOn(each) : {})}>
@@ -246,11 +252,12 @@ function Title({ line, candidate: { steps: [first] } }: { line: RankedLine; cand
 }
 
 function GroupTitle({ candidates }: { candidates: Candidate[] }) {
+  const text = useText();
   const faces = candidates.flatMap(({ steps: [first] }) => (first.type === "discard" ? [first] : []));
   return (
     <strong>
       {faces.map(({ tile, riichi }, i) => (
-        <Fragment key={i}>{i > 0 && "・"}<Inlines inlines={[{ t: "tile", face: tile }]} />{riichi && "リーチ"}<wbr /></Fragment>
+        <Fragment key={i}>{i > 0 && text.listDot}<Inlines inlines={[{ t: "tile", face: tile }]} />{riichi && text.answer.riichiSuffix}<wbr /></Fragment>
       ))}
     </strong>
   );
@@ -258,6 +265,7 @@ function GroupTitle({ candidates }: { candidates: Candidate[] }) {
 
 type HeadlineProps = Pick<Props, "onPoint"> & { line: RankedLine; study: Study; isRisk: boolean };
 function Headline({ line, study: { advice, hints }, isRisk, onPoint }: HeadlineProps) {
+  const text = useText();
   const candidate = candidateOf(advice, line);
   const { headline } = line;
   const isAbout = (codes: readonly ReasonCode[]) => headline.code !== null && codes.includes(headline.code);
@@ -265,7 +273,7 @@ function Headline({ line, study: { advice, hints }, isRisk, onPoint }: HeadlineP
     <p className="headline">
       <span className={hints[line.candidateId]!.noYaku ? "noYaku" : undefined}><SentenceText sentence={headline} onPoint={onPoint} hasLabel /></span>
       {!isRisk && candidate.plan !== "win" && !isAbout(UKEIRE_CODES) && (
-        <span className="ui-sub">{candidate.shanten === 0 ? "待ち" : "受け入れ"}{candidate.ukeire.total}枚</span>
+        <span className="ui-sub">{candidate.shanten === 0 ? text.waits : text.ukeire}{text.wordGap}{text.tileCount(candidate.ukeire.total)}</span>
       )}
       {(candidate.danger.length > 1 || !isAbout(SAFETY_CODES)) && <SafetySummary candidates={[candidate]} dealer={advice.dealer} />}
     </p>
@@ -274,20 +282,21 @@ function Headline({ line, study: { advice, hints }, isRisk, onPoint }: HeadlineP
 
 /** リーチした人ごとの安全度。同じ順位でも根拠は違うことがあるので、種類ごとに並べる */
 function SafetySummary({ candidates, dealer }: { candidates: Candidate[]; dealer: PlayerIndex }) {
+  const text = useText();
   const [first] = candidates;
   return first!.danger.map(({ player }) => {
     const dangers = candidates.flatMap(({ danger }) => danger.filter((each) => each.player === player));
     return (
       <span key={player} className="ui-sub">
-        {first!.danger.length > 1 && <><Inlines inlines={[seatName(player, dealer)]} />に</>}
+        {first!.danger.length > 1 && <><Inlines inlines={[seatName(player, dealer)]} />{text.answer.againstSuffix}</>}
         {[...new Set(dangers.map(({ label }) => label))].map((label, i) => {
           const counts = dangers.filter((each) => each.label === label).map(({ combinations }) => combinations);
           const [min, max] = [Math.min(...counts), Math.max(...counts)];
           return (
             <Fragment key={label}>
-              {i > 0 && "、"}
+              {i > 0 && text.listComma}
               <Inlines inlines={[{ t: "term", id: SAFETY_TERMS[label] }]} />
-              {label !== "genbutsu" && `${min === max ? min : `${min}〜${max}`}通り`}
+              {label !== "genbutsu" && text.answer.combinations(min, max)}
             </Fragment>
           );
         })}
@@ -298,12 +307,13 @@ function SafetySummary({ candidates, dealer }: { candidates: Candidate[]; dealer
 
 type CardProps = Pick<Props, "onPoint"> & { card: Study["explanation"]["cards"][string]; base: ForecastLine[] | null };
 function Card({ card, base, onPoint }: CardProps) {
+  const text = useText();
   return (
     <>
-      <CardLines title="メリット" sentences={card.merits} onPoint={onPoint} />
-      <CardLines title="デメリット" sentences={card.demerits} onPoint={onPoint} />
+      <CardLines title={text.merits} sentences={card.merits} onPoint={onPoint} />
+      <CardLines title={text.demerits} sentences={card.demerits} onPoint={onPoint} />
       <FullForecast lines={card.forecast} base={base} />
-      <CardLines title="安全度" sentences={card.safety} onPoint={onPoint} />
+      <CardLines title={text.safety} sentences={card.safety} onPoint={onPoint} />
     </>
   );
 }

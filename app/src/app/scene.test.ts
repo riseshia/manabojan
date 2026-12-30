@@ -10,7 +10,7 @@ describe("sceneOf", () => {
   it("rotates winds and keeps all other hands concealed", () => {
     const view = { ...newGame().view, me: 0 as const };
     const seats = sceneOf({ ...view, me: 2 }).seats;
-    expect(SIDES.map((s) => seats[s].wind)).toEqual(["西", "北", "東", "南"]);
+    expect(SIDES.map((s) => seats[s].wind)).toEqual([2, 3, 0, 1]);
     expect(seats.across.isDealer).toBe(true);
     for (const side of ["left", "right", "across"] as const) {
       expect(seats[side].hand).toHaveLength(13);

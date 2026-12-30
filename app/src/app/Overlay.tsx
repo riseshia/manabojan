@@ -4,7 +4,8 @@ import type { ScreenBox, TableHandle, TableScene } from "../table/types";
 import { absentTiles, evidenceKeys, sideOf } from "./marks";
 import type { TileRef } from "../advisor/index";
 import { useIsCompact, useIsPortrait, uiUnit } from "../ui/device";
-import { faceOf, term, tileName } from "./Tile";
+import { useText } from "../i18n/LangProvider";
+import { faceOf, TileName } from "./Tile";
 
 const COMPACT_BADGE_HEIGHT = 16;
 const PORTRAIT_BADGE_GAP = 1;
@@ -51,6 +52,7 @@ type Props = {
 export function Overlay({ table, view, scene, ranks, selected, evidence, from }: Props) {
   const [drawn, setDrawn] = useState<Drawn>({ badges: [], lines: [], absent: [] });
   const [resized, setResized] = useState(0);
+  const text = useText();
   const isCompact = useIsCompact();
   const isPortrait = useIsPortrait();
 
@@ -99,12 +101,12 @@ export function Overlay({ table, view, scene, ranks, selected, evidence, from }:
       {drawn.absent.map(({ box, kinds }, i) => (
         <div key={i} className="absent" style={box}>
           <span className="ui-badge is-advice">
-            {kinds.map((kind, j) => <span key={j}>{j > 0 && "・"}{term(...tileName(faceOf(kind)))}</span>)}なし
+            {kinds.map((kind, j) => <span key={j}>{j > 0 && text.listDot}<TileName face={faceOf(kind)} /></span>)}{text.overlay.absentSuffix}
           </span>
         </div>
       ))}
       {drawn.badges.map(({ left, top, rank }) => (
-        <span key={left} className={`rank ui-badge ${rank === 1 ? "is-advice" : ""}`} style={{ left, top }}>{!isCompact && "推奨"}<b>{rank}位</b></span>
+        <span key={left} className={`rank ui-badge ${rank === 1 ? "is-advice" : ""}`} style={{ left, top }}>{!isCompact && text.overlay.recommended}<b>{isCompact ? text.overlay.shortRank(rank) : text.answer.rank(rank)}</b></span>
       ))}
     </div>
   );

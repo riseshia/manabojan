@@ -1,0 +1,43 @@
+import { expect, it } from "vitest";
+import { ja } from "./ja";
+import { ko } from "./ko";
+
+/** 値を入れる文も、その場の値で組んで調べる */
+const SAMPLES: Record<string, unknown[][]> = {
+  round: [[0, 1], [1, 4]],
+  tileCount: [[3]], points: [[1000]], ruby: [[true], [false]],
+  discard: [["9s", false], ["0m", true], ["1z", false]],
+  askUse: [["chi"], ["pon"], ["kan"]], tilesName: [[["4p", "0p"]]],
+  rank: [[1]], shortRank: [[1]], combinations: [[2, 2], [2, 5]],
+  under: [[5]], about: [[10]], upTo: [[10]], between: [[5, 10]],
+  more: [[2]], chooseUse: [["치"], ["퐁"]], counts: [[true], [false]], withUse: [["치"]],
+  yakumanTimes: [[2]], allPay: [[4000]], split: [[2000, 4000]], fuHan: [[30, 2]], fu: [[30]], han: [[2]],
+  discarder: [["나"], ["CPU 2"]], pao: [["CPU 1"]], nagashi: [[["나", "CPU 1"]]], tenpaiCount: [[0], [2], [4]],
+  notenPayment: [[{ notenCount: 1, payment: 3000, tenpaiCount: 3, income: 1000 }], [{ notenCount: 2, payment: 1500, tenpaiCount: 2, income: 1500 }]],
+  hanAnswer: [[2]], fuAnswer: [[30]], calledHan: [[2]],
+  setReason: [[{ isQuad: true, isYaochu: true, isClosed: true, isRonFinish: false }], [{ isQuad: false, isYaochu: true, isClosed: false, isRonFinish: true }]],
+  pairReason: [[[]], [["dragon"]], [["round", "seat"]]],
+  waitReason: [["ryanmen", false], ["shanpon", false], ["kanchan", true], ["penchan", true], ["tanki", true]],
+  fuRoundUp: [[40]], yakumanBase: [[2]], hanLimit: [[5, "만관"]], capped: [[2000]], times: [[1000, 1], [1000, 2]],
+  hanRange: [[5, 5], [6, 7], [13, null]], shareReason: [[true, true], [true, false], [false, true], [false, false]],
+  honbaDetail: [[1, true], [1, false]], depositsDetail: [[1, true], [2, false]],
+  payers: [[[{ name: "CPU 1", hand: 1000, honba: 100 }, { name: "나", hand: 0, honba: 300 }]]],
+  paoReason: [["나", "다이산겐", true], ["CPU 1", "다이산겐", false]],
+  place: [[1]], deposits: [[1000]],
+};
+
+function textsOf(value: unknown, key = ""): string[] {
+  if (typeof value === "string") return [value];
+  if (typeof value === "function") return SAMPLES[key]!.map((args) => value(...args) as string);
+  return Object.entries(value as object).flatMap(([name, each]) => textsOf(each, name));
+}
+
+it("writes the Korean screen without kana, kanji, Japanese punctuation or unresolved particles", () => {
+  const texts = textsOf(ko);
+  expect(texts.length).toBeGreaterThan(200);
+  for (const text of texts) expect(text).not.toMatch(/[\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Han}ー、。〜「」（）：＋＝　[\]]|undefined|NaN/u);
+});
+
+it("keeps the Japanese screen free of Hangul", () => {
+  for (const text of textsOf(ja)) expect(text.replace(/치|퐁|나|만관|다이산겐/g, "")).not.toMatch(/\p{Script=Hangul}|undefined|NaN/u);
+});

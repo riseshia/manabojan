@@ -1,9 +1,15 @@
+import type { Lang } from "../i18n/lang.ts";
+import type { Text } from "../i18n/LangProvider.tsx";
 import type { Side, TableScene } from "../table/types.ts";
 import { SIDES } from "./layout.ts";
 
 export const PANEL_SIZE = 1024;
+/** 風の字は牌と同じ漢字なので、どの言語でも変えない */
+const WIND_GLYPHS = "東南西北";
 const SERIF = '"BIZ UDPMincho", "Yu Mincho", "IPAPMincho", serif';
 const SANS = '"BIZ UDPGothic", "Yu Gothic UI", "IPAPGothic", sans-serif';
+const ROUND_FONT: Record<Lang, string> = { ja: SERIF, ko: '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", sans-serif' };
+const REMAINING_FONT: Record<Lang, string> = { ...ROUND_FONT, ja: SANS };
 const IVORY = "#f3ecd9";
 const INK = "#1c2b27";
 const TURN_LIGHT = "#8fd694";
@@ -58,7 +64,7 @@ function drawSeat(c: CanvasRenderingContext2D, scene: TableScene, side: Side) {
   c.fill();
   c.fillStyle = isDealer ? INK : IVORY;
   c.font = `700 122px ${SERIF}`;
-  c.fillText(wind, 0, 360);
+  c.fillText(WIND_GLYPHS[wind]!, 0, 360);
   c.fillStyle = isTurn ? TURN_LIGHT : "#ffffff12";
   c.beginPath();
   c.roundRect(-330, 446, 660, 32, 16);
@@ -66,7 +72,9 @@ function drawSeat(c: CanvasRenderingContext2D, scene: TableScene, side: Side) {
   c.restore();
 }
 
-export function drawCenterPanel(c: CanvasRenderingContext2D, scene: TableScene) {
+type PanelText = Pick<Text, "round" | "table">;
+
+export function drawCenterPanel(c: CanvasRenderingContext2D, scene: TableScene, lang: Lang, text: PanelText) {
   const center = PANEL_SIZE / 2;
   const background = c.createRadialGradient(center, center, 80, center, center, 720);
   background.addColorStop(0, "#12302e");
@@ -85,10 +93,10 @@ export function drawCenterPanel(c: CanvasRenderingContext2D, scene: TableScene) 
   c.textAlign = "center";
   c.textBaseline = "middle";
   c.fillStyle = IVORY;
-  c.font = `700 164px ${SERIF}`;
-  c.fillText(scene.roundLabel, center, 430, 490);
-  c.font = `700 84px ${SANS}`;
-  c.fillText("残り", 392, 634);
+  c.font = `700 164px ${ROUND_FONT[lang]}`;
+  c.fillText(text.round(scene.roundWind, scene.roundNumber), center, 430, 490);
+  c.font = `700 84px ${REMAINING_FONT[lang]}`;
+  c.fillText(text.table.remaining, 392, 634);
   drawDigits(c, String(scene.wallCount), 500, 564, 142);
   SIDES.forEach((side) => drawSeat(c, scene, side));
 }
@@ -96,7 +104,8 @@ export function drawCenterPanel(c: CanvasRenderingContext2D, scene: TableScene) 
 /** 表示が変わらない更新ではテクスチャを送り直さないための値 */
 export const panelSignature = (scene: TableScene) =>
   JSON.stringify([
-    scene.roundLabel,
+    scene.roundWind,
+    scene.roundNumber,
     scene.wallCount,
     SIDES.map((side) => scene.seats[side]).map(({ wind, isDealer, isTurn }) => [wind, isDealer, isTurn]),
   ]);

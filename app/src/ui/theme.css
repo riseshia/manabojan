@@ -32,8 +32,6 @@
   --ui-line-soft: #ffffff1a;
   --ui-scrim: #021311b8;
 
-  --ui-sans: "BIZ UDPGothic", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", "IPAPGothic", sans-serif;
-  --ui-serif: "BIZ UDPMincho", "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", "IPAPMincho", serif;
   --ui-digits: "Segoe UI", Arial, sans-serif;
 
   --ui-size-ruby: calc(11 * var(--u));
@@ -54,6 +52,19 @@
 
   --ui-fast: 120ms ease-out;
   --ui-slow: 220ms cubic-bezier(0.2, 0.8, 0.3, 1);
+}
+
+:root, [lang="ja"] {
+  --ui-sans: "BIZ UDPGothic", "Yu Gothic UI", "Hiragino Sans", "Noto Sans JP", "IPAPGothic", sans-serif;
+  --ui-serif: "BIZ UDPMincho", "Yu Mincho", "Hiragino Mincho ProN", "Noto Serif JP", "IPAPMincho", serif;
+}
+
+/* 日本語の書体にハングルはない。明朝にあたる書体は端末ごとに差が大きいので、見出しも同じ書体にする */
+[lang="ko"] {
+  --ui-sans: "Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", sans-serif;
+  --ui-serif: var(--ui-sans);
+  word-break: keep-all;
+  overflow-wrap: anywhere;
 }
 
 /* スマホ。画面に合わせて縮めず、読める大きさのまま配置を変える。判定はdevice.tsにある */

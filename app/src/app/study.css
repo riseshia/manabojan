@@ -28,6 +28,8 @@
 .verdict { font-size: var(--ui-size-sub); line-height: 1.4; display: flex; flex-wrap: wrap; column-gap: var(--ui-space-3); }
 .ranking { display: grid; gap: calc(6 * var(--u)); }
 .study .ranking > li { padding: var(--ui-space-1) var(--ui-space-2); }
+/* 「5통 버리기」は「5筒切り」より長い */
+[lang="ko"] .study { --column: calc(372 * var(--u)); }
 .columns { display: grid; grid-template-columns: 1fr calc(66 * var(--u)) calc(80 * var(--u)); column-gap: var(--ui-space-1); align-items: center; padding: 0 var(--ui-space-2); line-height: 1.4; }
 .columns.is-risk { grid-template-columns: 1fr calc(92 * var(--u)); }
 .columns > :not(:first-child) { text-align: center; white-space: nowrap; }
@@ -148,3 +150,5 @@
 .is-portrait .answerBody { padding-top: 4px; }
 .is-portrait .ranking { gap: 3px; }
 .is-portrait .study .ranking > li { padding-block: 2px; }
+/* 「큐슈큐하이」が収まる幅にする */
+[lang="ko"].is-compact.is-portrait main .actions .ui-button { flex-basis: auto; padding: 0 8px; }

@@ -1,25 +1,19 @@
 import { useState, type ReactNode } from "react";
 import type { Action } from "@contract";
+import { useText, type Text } from "../i18n/LangProvider";
+import type { ActionKind } from "../table/types";
 import { isClickOfTouch, usePress } from "../ui/press";
-import { TileFaceImage, term, faceOf, tileName } from "./Tile";
+import { rich } from "../ui/ruby";
+import { TileFaceImage, faceOf } from "./Tile";
 
-export const LABELS = {
-  ron: "ロン",
-  tsumo: "ツモ",
-  pon: "ポン",
-  chi: "チー",
-  ankan: "カン",
-  kakan: "カン",
-  minkan: "カン",
-  kyuushu: "九種九牌",
-  pass: "スルー",
+const KINDS: Record<Exclude<Action["type"], "discard">, ActionKind> = {
+  ron: "ron", tsumo: "tsumo", pon: "pon", chi: "chi", ankan: "kan", kakan: "kan", minkan: "kan", kyuushu: "kyuushu", pass: "pass",
 };
 
 export const isRiichi = (action: Action) => action.type === "discard" && action.riichi;
 
-export function actionLabel(action: Action) {
-  if (action.type !== "discard") return LABELS[action.type];
-  return tileName(action.tile)[0] + "切り" + (action.riichi ? "リーチ" : "");
+export function actionLabel(action: Action, text: Text) {
+  return action.type === "discard" ? text.discard(action.tile, action.riichi) : text.actions[KINDS[action.type]];
 }
 
 function combination(action: Action) {
@@ -36,7 +30,7 @@ function combination(action: Action) {
   }
 }
 
-type Target = { label: string; actions: Action[] };
+type Target = { kind: ActionKind; actions: Action[] };
 
 type ActionButtonProps = {
   className: string;
@@ -74,9 +68,9 @@ function ActionButton({ className, name, target, onPress, onHover, onHold, child
 
 type Props = {
   legal: Action[];
-  mode: string | null;
+  mode: ActionKind | null;
   isFuriten: boolean;
-  onMode: (mode: string) => void;
+  onMode: (mode: ActionKind) => void;
   onCancel: () => void;
   onSubmit: (action: Action) => void;
   onHover: (target: Target | null) => void;
@@ -85,32 +79,32 @@ type Props = {
 };
 
 export function Actions({ legal, mode, isFuriten, onMode, onCancel, onSubmit, onHover, onHold }: Props) {
-  const groups = new Map<string, Action[]>();
+  const text = useText();
+  const groups = new Map<ActionKind, Action[]>();
   for (const action of legal) {
     if (action.type === "discard" || action.type === "pass") continue;
-    const label = LABELS[action.type];
-    groups.set(label, [...(groups.get(label) ?? []), action]);
+    const kind = KINDS[action.type];
+    groups.set(kind, [...(groups.get(kind) ?? []), action]);
   }
   const riichi = legal.filter(isRiichi);
   const pass = legal.find(({ type }) => type === "pass");
-  const peek = (label: string, actions: Action[]) => ({ target: { label, actions }, onHover, onHold });
-  const hai = term("牌", "ハイ");
+  const peek = (kind: ActionKind, actions: Action[]) => ({ target: { kind, actions }, onHover, onHold });
 
   return (
     <div className="actions">
-      {isFuriten && <strong className="ui-badge is-alert">フリテン</strong>}
+      {isFuriten && <strong className="ui-badge is-alert">{text.furiten}</strong>}
       {mode ? (
         <>
           <span className="actionsLead ui-panel">
-            {mode === "リーチ" ? <>どの{hai}を切りますか</> : <>どの{hai}で{mode}しますか</>}
+            {rich(mode === "riichi" ? text.askDiscard : text.askUse(mode))}
           </span>
-          {mode !== "リーチ" && groups.get(mode)?.map((action) => {
+          {mode !== "riichi" && groups.get(mode)?.map((action) => {
             const faces = combination(action);
             return (
               <ActionButton
                 key={faces.join()}
                 className="ui-button is-large is-main"
-                name={faces.map((face) => tileName(face)[0]).join("と")}
+                name={text.tilesName(faces)}
                 onPress={() => onSubmit(action)}
                 {...peek(mode, [action])}
               >
@@ -118,25 +112,25 @@ export function Actions({ legal, mode, isFuriten, onMode, onCancel, onSubmit, on
               </ActionButton>
             );
           })}
-          <ActionButton className="ui-button is-large" target={null} onPress={onCancel} onHover={onHover} onHold={onHold}>キャンセル</ActionButton>
+          <ActionButton className="ui-button is-large" target={null} onPress={onCancel} onHover={onHover} onHold={onHold}>{text.cancel}</ActionButton>
         </>
       ) : (
         <>
           {riichi.length > 0 && (
-            <ActionButton className="ui-button is-large is-main" onPress={() => onMode("リーチ")} {...peek("リーチ", riichi)}>リーチ</ActionButton>
+            <ActionButton className="ui-button is-large is-main" onPress={() => onMode("riichi")} {...peek("riichi", riichi)}>{text.actions.riichi}</ActionButton>
           )}
-          {[...groups].map(([label, actions]) => (
+          {[...groups].map(([kind, actions]) => (
             <ActionButton
-              key={label}
+              key={kind}
               className="ui-button is-large is-main"
-              onPress={() => (actions.length === 1 ? onSubmit(actions[0]!) : onMode(label))}
-              {...peek(label, actions)}
+              onPress={() => (actions.length === 1 ? onSubmit(actions[0]!) : onMode(kind))}
+              {...peek(kind, actions)}
             >
-              {label === "九種九牌" ? term(label, "キュウシュキュウハイ") : label}
+              {rich(text.actions[kind])}
             </ActionButton>
           ))}
           {pass && (
-            <ActionButton className="ui-button is-large" onPress={() => onSubmit(pass)} {...peek("スルー", [pass])}>スルー</ActionButton>
+            <ActionButton className="ui-button is-large" onPress={() => onSubmit(pass)} {...peek("pass", [pass])}>{text.actions.pass}</ActionButton>
           )}
         </>
       )}
