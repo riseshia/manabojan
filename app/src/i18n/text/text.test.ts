@@ -23,7 +23,7 @@ const SAMPLES: Record<string, unknown[][]> = {
   payers: [[[{ name: "CPU 1", hand: 1000, honba: 100 }, { name: "나", hand: 0, honba: 300 }]]],
   paoReason: [["나", "다이산겐", true], ["CPU 1", "다이산겐", false]],
   place: [[1]], deposits: [[1000]],
-  threat: [["CPU 1"]], from: [["CPU 1"]], footTiles: [[42]],
+  threat: [["CPU 1"]], from: [["CPU 1"]], footTiles: [[42]], ron: [["CPU 1", "나"]], tsumo: [["나"]],
 };
 
 function textsOf(value: unknown, key = ""): string[] {

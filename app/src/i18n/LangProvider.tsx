@@ -1,5 +1,6 @@
 import { createContext, useContext, useLayoutEffect, useMemo, useState, type ReactNode } from "react";
 import { DEFAULT_LANG, LANGS, type Lang } from "./lang";
+import { readSaved, writeSaved } from "../ui/storage";
 import { ja } from "./text/ja";
 import { ko } from "./text/ko";
 
@@ -10,17 +11,18 @@ export const TEXTS: Record<Lang, Text> = { ja, ko };
 
 const LangContext = createContext<{ lang: Lang; setLang: (lang: Lang) => void }>({ lang: DEFAULT_LANG, setLang: () => {} });
 
-const savedLang = (): Lang => LANGS.find((lang) => lang === localStorage.getItem(STORAGE_KEY)) ?? DEFAULT_LANG;
+const savedLang = (): Lang => LANGS.find((lang) => lang === readSaved(STORAGE_KEY)) ?? DEFAULT_LANG;
 
-export function LangProvider({ children }: { children: ReactNode }) {
-  const [lang, setLang] = useState(savedLang);
+/** initialは、保存した言語の代わりに使う */
+export function LangProvider({ initial, children }: { initial?: Lang; children: ReactNode }) {
+  const [lang, setLang] = useState(initial ?? savedLang);
   useLayoutEffect(() => {
     document.documentElement.lang = lang;
   }, [lang]);
   const value = useMemo(() => ({
     lang,
     setLang(next: Lang) {
-      localStorage.setItem(STORAGE_KEY, next);
+      writeSaved(STORAGE_KEY, next);
       setLang(next);
     },
   }), [lang]);

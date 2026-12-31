@@ -1,5 +1,6 @@
 import { core } from "@core";
 import type { Action, PlayerIndex, TileFace } from "@contract";
+import type { Move } from "../history/record";
 import { FIRST_ROUND, type RoundStart } from "../match/match";
 import { shuffledWall } from "../match/wall";
 import { sceneOf, type Hands, type Reveals, type Identity } from "./scene";
@@ -15,11 +16,16 @@ export function newGame(start: RoundStart = FIRST_ROUND, me: PlayerIndex = rando
   );
 }
 
+/** 打ち終えた局や、途中の局をそのまま開く */
+export const openGame = (state: Parameters<typeof frame>[0], me: PlayerIndex) => frame(state, me, { keys: Array.from({ length: 136 }, (_, i) => `open-${i}`) }, {});
+
 function frame(
   state: ReturnType<typeof core.createRound>["state"],
   me: PlayerIndex,
   identity: Identity,
   added: Record<number, TileFace>,
+  /** ここまでに全員が選んだ行動 */
+  moves: Move[] = [],
 ) {
   const view = core.viewFor(state, me);
   const result = core.resultOf(state);
@@ -38,7 +44,12 @@ function frame(
   const handsNow = (): Hands => ([0, 1, 2, 3] as const).map((player) => core.viewFor(state, player).hand.concealed);
   function play(action?: Action, selected?: string) {
     let next = state;
-    if (action) next = core.applyAction(next, me, action).state;
+    const played = [...moves];
+    function apply(player: PlayerIndex, action: Action) {
+      played.push({ player, action });
+      next = core.applyAction(next, player, action).state;
+    }
+    if (action) apply(me, action);
     // Resolve simultaneous CPU reactions together so passes don't add visible delays.
     while (!core.resultOf(next)) {
       const pending = core.pendingDecisions(next);
@@ -46,7 +57,7 @@ function frame(
       const player = pending[0]!.player;
       const cpu = core.viewFor(next, player);
       if (!cpu.respondingTo && (action || next !== state)) break;
-      next = core.applyAction(next, player, core.simpleCpu(cpu)).state;
+      apply(player, core.simpleCpu(cpu));
     }
     const additions = { ...added };
     core.viewFor(next, me).players.forEach((p, i) =>
@@ -58,7 +69,7 @@ function frame(
         additions[m.seq] = tiles[0]!;
       }),
     );
-    return frame(next, me, { keys: identity.keys, previous: scene, selected }, additions);
+    return frame(next, me, { keys: identity.keys, previous: scene, selected }, additions, played);
   }
-  return { view, result, scene, previous: identity.previous, handsNow, play };
+  return { view, result, scene, previous: identity.previous, handsNow, log: { wall: state.setup.wall, moves }, play };
 }

@@ -14,6 +14,9 @@ import { Table3D } from "../table3d/Table3D";
 import { useIsTouch } from "../ui/device";
 import { isClickOfTouch, usePress } from "../ui/press";
 import { Actions, isRiichi, KINDS, targetsOf, type Target } from "./Actions";
+import { newRecord, withRound } from "../history/record";
+import { saveMatch } from "../history/store";
+import { waitToDiscard } from "./autoDiscard";
 import { hasChoice, isDiscardForced } from "./choice";
 import { newGame } from "./game";
 import { type Kept, recall } from "./kept";
@@ -48,8 +51,21 @@ const REST_DISTANCE = 6;
 type Focus = { kind: ActionKind | null; actions: Action[]; key: string | null; isPicked?: boolean };
 type Hover = { kind: "tile"; key: string } | { kind: "actions"; view: PlayerView; target: Target };
 
+/** 新しい対局の代わりに開くもの。履歴の振り返りと、開発用の場面のページが渡す */
+export type Opened = {
+  game: ReturnType<typeof newGame>;
+  round: Round;
+  replayed: { round: Round; index: number } | null;
+  isAnswerOn?: boolean;
+  /** 解説で見ていたもの。turnはreplayedかgame.view */
+  kept?: Kept<Focus, CardState>;
+};
+
 type Props = {
   mode: MatchMode;
+  opened?: Opened;
+  /** メニューを開いている間。リーチ中の自動の打牌を待たせる */
+  isPaused: boolean;
   isRubyOn: boolean;
   /** 振り返りで相手の手を見るか。対局中の卓には使わない */
   areHandsOpen: boolean;
@@ -60,29 +76,31 @@ type Props = {
 };
 export type Snapshot = { read: () => string };
 
-export function App({ mode, isRubyOn, areHandsOpen, onToggleHands, onExit, snapshot }: Props) {
+export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHands, onExit, snapshot }: Props) {
   const lang = useLang();
   const text = useText();
   const { controls: say } = text;
-  const [game, setGame] = useState(() => newGame());
+  const [game, setGame] = useState(() => opened?.game ?? newGame());
   const [picked, select] = useState<string | null>(null);
   const [isPickingRiichi, setPickingRiichi] = useState(false);
   const [settledGame, setSettledGame] = useState<typeof game | null>(null);
-  const [rounds, setRounds] = useState(NEW_MATCH);
+  const [rounds, setRounds] = useState(opened ? [opened.round] : NEW_MATCH);
   const [isFinalShown, setFinalShown] = useState(false);
-  const [replayed, setReplayed] = useState<{ round: Round; index: number } | null>(null);
+  const [replayed, setReplayed] = useState(opened?.replayed ?? null);
   /** 一度開いたら、番や局が変わっても、プレイヤーが閉じるまで開いたままにする */
-  const [isAnswerOn, setAnswerOn] = useState(false);
-  const [isReplayAnswerOn, setReplayAnswerOn] = useState(true);
+  const [isAnswerOn, setAnswerOn] = useState(opened?.isAnswerOn ?? false);
+  const [isReplayAnswerOn, setReplayAnswerOn] = useState(opened?.isAnswerOn ?? true);
   const [hover, setHover] = useState<Hover | null>(null);
   /** 解説を開いている間に見ているもの。nullなら最初の1位 */
-  const [viewed, setViewed] = useState<Focus | null>(null);
+  const [viewed, setViewed] = useState<Focus | null>(opened?.kept?.viewed ?? null);
   /** 矢印キーか指で選んだもの。カーソルが牌やボタンを離れてしばらくたったら、ここへ戻る */
   const [pinned, setPinned] = useState<Focus | null>(null);
   const isTouch = useIsTouch();
   const table = useRef<TableHandle>(null);
   const card = useRef<CardHandle>(null);
-  const kept = useRef<Kept<Focus, CardState> | null>(null);
+  const kept = useRef<Kept<Focus, CardState> | null>(opened?.kept ?? null);
+  /** この対局の記録。終わった局だけを足していく */
+  const record = useRef(newRecord(mode, game.view.me));
   const viewedAt = useRef(0);
   const pointer = useRef({ x: 0, y: 0 });
   const restingAt = useRef({ x: 0, y: 0 });
@@ -210,6 +228,11 @@ export function App({ mode, isRubyOn, areHandsOpen, onToggleHands, onExit, snaps
     show(null);
     select(null);
   }
+  /** 履歴から開いたときは、戻る先の結果の窓がない */
+  function leaveReplay() {
+    if (opened) onExit();
+    else replay(null);
+  }
   function replayStep(offset: number) {
     const { round, index } = replayed!;
     if (round.decisions[index + offset]) replay({ round, index: index + offset });
@@ -223,7 +246,9 @@ export function App({ mode, isRubyOn, areHandsOpen, onToggleHands, onExit, snaps
   function restart() {
     setRounds(NEW_MATCH);
     setFinalShown(false);
-    setGame(newGame());
+    const next = newGame();
+    record.current = newRecord(mode, next.view.me);
+    setGame(next);
   }
 
   useEffect(() => {
@@ -232,6 +257,15 @@ export function App({ mode, isRubyOn, areHandsOpen, onToggleHands, onExit, snaps
     const timer = setTimeout(() => setGame(game.play()), CPU_DELAY_MS + (isRiichi ? RIICHI_HOLD_MS : 0));
     return () => clearTimeout(timer);
   }, [game, result, view.decisionId]);
+  const discardDrawn = useEffectEvent(() => discard(drawn!.key));
+  useEffect(() => {
+    if (!result && !isPaused) return waitToDiscard(game.view, discardDrawn);
+  }, [game, result, isPaused]);
+  useEffect(() => {
+    if (!result || opened) return;
+    record.current = withRound(record.current, game.log, result.scores);
+    saveMatch(record.current);
+  }, [game, result]);
   useEffect(() => {
     if (!game.previous) return;
     const landing = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : LANDING_MS;
@@ -253,7 +287,7 @@ export function App({ mode, isRubyOn, areHandsOpen, onToggleHands, onExit, snaps
       e.preventDefault();
       if (!e.repeat) toggleAnswer();
     } else if (past) {
-      if (e.key === "Escape") replay(null);
+      if (e.key === "Escape") leaveReplay();
       if (e.key === "ArrowLeft") replayStep(-1);
       if (e.key === "ArrowRight") replayStep(1);
     } else if (result) {
@@ -390,7 +424,7 @@ export function App({ mode, isRubyOn, areHandsOpen, onToggleHands, onExit, snaps
           />
         )}
       </div>
-      {!result && (
+      {!result && !past && (
         <Actions
           key={view.decisionId}
           legal={view.legalActions}
@@ -433,7 +467,7 @@ export function App({ mode, isRubyOn, areHandsOpen, onToggleHands, onExit, snaps
           <button className="ui-button" disabled={replayed!.index === 0} onClick={() => replayStep(-1)}>{say.previous}</button>
           <button className="ui-button" disabled={replayed!.index === replayed!.round.decisions.length - 1} onClick={() => replayStep(1)}>{say.next}</button>
           <button className="handsToggle ui-button" aria-pressed={areHandsOpen} onClick={onToggleHands}>{areHandsOpen ? say.hideHands : say.showHands}</button>
-          <button className="ui-button" onClick={() => replay(null)}>{say.backToResult}</button>
+          <button className="ui-button" onClick={leaveReplay}>{opened ? text.history.toRounds : say.backToResult}</button>
         </nav>
       )}
       {canStudy && isTouch && (
@@ -443,7 +477,7 @@ export function App({ mode, isRubyOn, areHandsOpen, onToggleHands, onExit, snaps
         <p className="keys ui-sub">
           {(past || isOpen) && <span><kbd className="ui-key">←</kbd><kbd className="ui-key">→</kbd> {past ? say.step : say.compare}</span>}
           {!past && (isOpen ? viewed?.isPicked : selected) && <span><kbd className="ui-key">Enter</kbd> {isOpen && !viewed?.key ? say.confirm : say.discard}</span>}
-          {(past || isChoosingRiichi || (selected && !isOpen)) && <span><kbd className="ui-key">Esc</kbd> {past ? say.backToResult : say.cancel}</span>}
+          {(past || isChoosingRiichi || (selected && !isOpen)) && <span><kbd className="ui-key">Esc</kbd> {past ? (opened ? text.history.toRounds : say.backToResult) : say.cancel}</span>}
           <button onPointerDown={(e) => e.preventDefault()} onClick={toggleAnswer}>
             <kbd className="ui-key">Space</kbd> {isOpen ? text.close : say.answer}
           </button>

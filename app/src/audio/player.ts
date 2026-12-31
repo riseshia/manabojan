@@ -1,4 +1,5 @@
 import type { Callout } from "../table3d/callouts";
+import { readSaved, writeSaved } from "../ui/storage";
 import { type Clip, measureVoice } from "./clip";
 
 export type EffectName = "discard" | "draw";
@@ -15,7 +16,7 @@ const EFFECT_GAIN: Record<EffectName, number> = { discard: 0.5, draw: 0.15 };
 const RATE_SPREAD = 0.03;
 
 const storageKey = (group: SoundGroup) => `majang.${group}`;
-const isSavedOn = (group: SoundGroup) => localStorage.getItem(storageKey(group)) !== "off";
+const isSavedOn = (group: SoundGroup) => readSaved(storageKey(group)) !== "off";
 const isOn: Record<SoundGroup, boolean> = { effects: isSavedOn("effects"), voice: isSavedOn("voice") };
 
 let context: AudioContext | null = null;
@@ -27,7 +28,7 @@ export const isSoundOn = (group: SoundGroup) => isOn[group];
 
 export function setSoundOn(group: SoundGroup, next: boolean) {
   isOn[group] = next;
-  localStorage.setItem(storageKey(group), next ? "on" : "off");
+  writeSaved(storageKey(group), next ? "on" : "off");
   wakeSound();
 }
 

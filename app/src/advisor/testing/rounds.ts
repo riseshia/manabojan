@@ -2,7 +2,7 @@ import { core } from "@core";
 import type { PlayerView, TileFace } from "@contract";
 
 /** 同じシードなら同じ数が出る(mulberry32) */
-function randomFrom(seed: number): () => number {
+export function randomFrom(seed: number): () => number {
   let state = seed;
   return () => {
     state = (state + 0x6d2b79f5) | 0;

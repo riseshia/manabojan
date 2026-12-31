@@ -1,0 +1,36 @@
+.historyPanel { position: relative; box-sizing: border-box; display: flex; flex-direction: column; gap: var(--ui-space-3); width: calc(920 * var(--u)); max-height: calc(600 * var(--u)); padding: var(--ui-space-4) var(--ui-space-5); }
+.historyPanel :is(h2, p, ol) { margin: 0; padding: 0; }
+/* タイトル画面の題字に付く余白を消す */
+.lobby .lobbyFelt .historyPanel h1.ui-title { margin: 0; }
+.historyPanel h2 { font-weight: 400; }
+.historyList { display: grid; gap: var(--ui-space-2); min-height: 0; overflow-y: auto; list-style: none; }
+.historyRow { display: grid; align-items: center; column-gap: var(--ui-space-4); width: 100%; min-height: calc(48 * var(--u)); padding: var(--ui-space-2) var(--ui-space-4); border: 0; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.historyRow:not(:disabled):hover { box-shadow: inset 0 0 0 1px var(--ui-line); }
+.historyRow:focus-visible { outline: calc(3 * var(--u)) solid var(--ui-pick); outline-offset: calc(-3 * var(--u)); }
+.historyRow:disabled { cursor: default; opacity: .6; }
+.historyRow, .historyHead { grid-template-columns: calc(230 * var(--u)) 1fr auto; }
+.historyHead { display: grid; align-items: center; column-gap: var(--ui-space-4); padding: 0 var(--ui-space-4); }
+.historyMode, .historyScore { display: flex; align-items: center; gap: var(--ui-space-3); }
+.historyScore .ui-digits { font-size: calc(24 * var(--u)); }
+.historyRow.is-round { grid-template-columns: calc(110 * var(--u)) 1fr auto; }
+.historyOutcome { display: grid; }
+.historyDeltas { display: grid; grid-template-columns: repeat(4, calc(84 * var(--u))); }
+.historyDeltas > span { display: grid; justify-items: end; line-height: 1.3; }
+.historyPanel .is-minus { color: var(--ui-alert-text); }
+.historyFoot { display: flex; }
+
+@media (pointer: coarse) {
+  .historyList { touch-action: pan-y; overscroll-behavior: contain; }
+}
+
+.is-compact .historyPanel { width: 100%; max-width: 660px; max-height: 100%; padding: 12px 14px; }
+.is-compact .historyRow { min-height: 48px; padding: 6px 12px; }
+.is-compact .historyScore .ui-digits { font-size: 20px; }
+.is-compact .historyRow:not(.is-round), .is-compact .historyHead { grid-template-columns: 170px 1fr auto; }
+.is-compact .historyRow.is-round { grid-template-columns: 92px 1fr auto; }
+.is-compact .historyDeltas { grid-template-columns: repeat(4, 62px); }
+
+.is-portrait .historyRow:not(.is-round), .is-portrait .historyHead { grid-template-columns: 1fr auto; }
+.is-portrait :is(.historyRow, .historyHead) > .ui-sub { grid-column: 1 / -1; }
+.is-portrait .historyRow.is-round { grid-template-columns: 92px 1fr; row-gap: 4px; }
+.is-portrait .historyDeltas { grid-column: 1 / -1; grid-template-columns: repeat(4, 1fr); }

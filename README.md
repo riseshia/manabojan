@@ -4,7 +4,7 @@
 
 - 東風戦と、東1局だけの一局戦。ルールは天鳳の段位戦に合わせる
 - 解説は、その時点で自分に見えている情報だけから計算する。相手の手牌や山は使わない
-- 局が終わると、点数の計算を符から順に見られ、自分の打牌を一つずつ振り返れる
+- 局が終わると、点数の計算を符から順に見られ、自分の打牌を一つずつ振り返れる。終わった対局は、新しい順に10件までブラウザーに残る
 - 日本語と韓国語。牌の名前と麻雀用語には読みを付けられる
 - PCとスマホのブラウザーだけで動き、サーバーはない
 
@@ -24,7 +24,16 @@ npm run dev        # http://127.0.0.1:5173
 | `npm run typecheck` | 型検査 |
 | `npm run build` | `app/dist/`に静的ファイルを作る |
 
-`npm run dev`の間は、`/table-demo.html`で卓の表示だけを確かめられる。
+`npm run dev`の間だけ、次のページを開ける。公開するビルドには入らない。
+
+- `/scene.html`：対局の画面を、決まった場面で開く。用意した場面を選ぶか、対局中にCキーで写したJSONを貼る。`/scene.html?scene=turn&lang=ko&answer=1&basis=1`のように、言語と、解説や根拠を開いておくかも指定できる。続きは打てない
+- `/table-demo.html`：卓の表示だけを確かめる
+
+場面をまとめて画像にするには、サーバーを動かしたまま次を実行する。JSONを保存したファイルも、場面の名前の代わりに渡せる。`playwright-core`は依存に入れていないので、別に用意する。入れた場所とブラウザーは、`PLAYWRIGHT`と`CHROMIUM`で指定できる。
+
+```sh
+node scripts/shoot.mjs --answer --lang ja,ko --size 1280x720,402x714 --out dist/shots turn call replay
+```
 
 GitHub Pagesへは、GitHub Actionsの「Deploy to GitHub Pages」を手で実行したときだけ配布する。
 
@@ -47,8 +56,10 @@ GitHub Pagesへは、GitHub Actionsの「Deploy to GitHub Pages」を手で実�
 | `advisor/` | 候補ごとの事実と評価を計算し、推奨と理由のデータを作る。Web Workerで動く |
 | `explain/` | 理由のデータを日本語と韓国語の文にする。用語と役の名前の表もここにある |
 | `match/` | 局をつないで対局にする。連荘、南入、終了の判定 |
+| `history/` | 終わった対局の保存と再現、履歴の画面 |
 | `table/`、`table3d/` | 卓に渡すデータの形と、3Dの描画 |
 | `lobby/`、`ui/`、`i18n/`、`audio/` | タイトル、共通の部品と色、画面の文、音 |
+| `dev/` | 開発用の場面のページ |
 
 `core`が作る「自分に見える情報」（`PlayerView`）だけを`advisor`とCPUが受け取り、`advisor`の結果を`explain`が文にする。画面はそれを表示するだけで、判断をしない。
 

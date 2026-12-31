@@ -274,4 +274,15 @@ export const ko: Text = {
     toTitle: "타이틀로",
     again: "한 판 더",
   },
+
+  history: {
+    title: "대국 기록",
+    empty: "끝난 대국은 여기에서 다시 볼 수 있어요.",
+    unfinished: "중간까지",
+    chooseRound: "국을 골라 복기하기",
+    tsumo: (winner) => `${winner} 쯔모`,
+    ron: (winner, from) => `${winner} 론 (${subject(from)} ${word("houjuu")})`,
+    back: "뒤로",
+    toRounds: "목록",
+  },
 };

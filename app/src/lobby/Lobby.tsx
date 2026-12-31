@@ -1,11 +1,13 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import type { Snapshot } from "../app/App";
+import type { Opened, Snapshot } from "../app/App";
 import { areHandsSavedOpen, saveHandsOpen } from "../app/replayHands";
+import { loadMatches } from "../history/store";
 import { MATCH_MODES, type MatchMode } from "../match/match";
 import { markCompact } from "../ui/device";
 import { isSoundOn, setSoundOn, type SoundGroup, wakeSound } from "../audio/player";
 import { LangPicker, LangProvider, useText } from "../i18n/LangProvider";
 import { rich } from "../ui/ruby";
+import { readSaved, writeSaved } from "../ui/storage";
 import "../ui/theme.css";
 import titleUrl from "./title.svg";
 import "./lobby.css";
@@ -15,14 +17,17 @@ markCompact();
 const gameModule = import("../app/App");
 const Game = lazy(async () => ({ default: (await gameModule).App }));
 
+const History = lazy(async () => ({ default: (await import("../history/History")).History }));
+
 const COPIED_MS = 1600;
 const SOURCE_URL = "https://github.com/riseshia/manabojan";
 const MODE_KEY = "majang.match";
-const savedMode = (): MatchMode => MATCH_MODES.find((mode) => mode === localStorage.getItem(MODE_KEY)) ?? "east";
+const savedMode = (): MatchMode => MATCH_MODES.find((mode) => mode === readSaved(MODE_KEY)) ?? "east";
 const RUBY_KEY = "majang.ruby";
-const isSavedRubyOn = () => localStorage.getItem(RUBY_KEY) !== "off";
+const isSavedRubyOn = () => readSaved(RUBY_KEY) !== "off";
 
-function Match({ mode }: { mode: MatchMode }) {
+/** 対局の画面。openedがあれば、打つ代わりにそれを見せる */
+export function Match({ mode, opened }: { mode: MatchMode; opened?: Opened }) {
   const container = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
@@ -32,7 +37,8 @@ function Match({ mode }: { mode: MatchMode }) {
   const [sounds, setSounds] = useState({ effects: isSoundOn("effects"), voice: isSoundOn("voice") });
   const snapshot = useRef<Snapshot>(null);
   const [copied, setCopied] = useState<{ isDone: boolean } | null>(null);
-  const { menu: say } = useText();
+  const text = useText();
+  const { menu: say } = text;
 
   async function copySnapshot() {
     try {
@@ -89,7 +95,7 @@ function Match({ mode }: { mode: MatchMode }) {
   }
 
   function toggleRuby() {
-    localStorage.setItem(RUBY_KEY, isRubyOn ? "off" : "on");
+    writeSaved(RUBY_KEY, isRubyOn ? "off" : "on");
     setRubyOn(!isRubyOn);
   }
 
@@ -111,7 +117,7 @@ function Match({ mode }: { mode: MatchMode }) {
 
   return (
     <div ref={container}>
-      <Game mode={mode} isRubyOn={isRubyOn} areHandsOpen={areHandsOpen} onToggleHands={toggleHands} onExit={() => history.back()} snapshot={snapshot} />
+      <Game mode={mode} opened={opened} isPaused={isMenuOpen} isRubyOn={isRubyOn} areHandsOpen={areHandsOpen} onToggleHands={toggleHands} onExit={() => history.back()} snapshot={snapshot} />
       {copied && !isMenuOpen && <p className="copied ui ui-panel" role="status">{copied.isDone ? say.copied : say.copyFailed}</p>}
       <button ref={menuButton} className="matchMenu ui-button is-icon" aria-label={say.title} aria-haspopup="dialog" onClick={openMenu}>
         <svg viewBox="0 0 22 22" aria-hidden="true">
@@ -119,7 +125,7 @@ function Match({ mode }: { mode: MatchMode }) {
         </svg>
       </button>
       <dialog ref={menu} className="matchDialog ui ui-panel" aria-label={say.title} onClose={onMenuClose}>
-        <button className="ui-button is-main" onClick={() => menu.current!.close()}>{say.resume}</button>
+        <button className="ui-button is-main" onClick={() => menu.current!.close()}>{opened ? text.close : say.resume}</button>
         <button className="ui-button" role="switch" aria-checked={isRubyOn} onClick={toggleRuby}>
           {say.ruby(isRubyOn)}
         </button>
@@ -136,16 +142,18 @@ function Match({ mode }: { mode: MatchMode }) {
         <p className="ui-sub" lang="ja">VOICEVOX:ずんだもん</p>
         <LangPicker />
         <button className="ui-button" onClick={copySnapshot}>{copied ? (copied.isDone ? say.copied : say.copyFailed) : say.copy}</button>
-        <button className="ui-button" onClick={() => history.back()}>{say.quit}</button>
-        <p className="ui-sub">{say.quitNote}</p>
+        <button className="ui-button" onClick={() => history.back()}>{opened ? text.history.toRounds : say.quit}</button>
+        {!opened && <p className="ui-sub">{say.quitNote}</p>}
         <a className="sourceLink ui-sub" href={SOURCE_URL} target="_blank" rel="noreferrer">{say.source}</a>
       </dialog>
     </div>
   );
 }
 
+type Screen = { kind: "title" | "play" } | { kind: "replay"; mode: MatchMode; opened: Opened } | { kind: "history"; startedAt: number | null };
+
 export function Lobby() {
-  const [isPlaying, setPlaying] = useState(false);
+  const [screen, setScreen] = useState<Screen>({ kind: "title" });
   const [mode, setMode] = useState(savedMode);
 
   useEffect(() => {
@@ -159,44 +167,65 @@ export function Lobby() {
 
   function start() {
     wakeSound();
-    history.pushState(null, "");
-    setPlaying(true);
+    enter({ kind: "play" });
+  }
+
+  /** ブラウザーの「戻る」で一つ前の画面へ戻れるようにする。対局と振り返りには、後から「進む」で入れない */
+  function enter(next: Screen) {
+    history.pushState(next.kind === "history" ? next : "once", "");
+    setScreen(next);
   }
 
   function chooseMode(next: MatchMode) {
-    localStorage.setItem(MODE_KEY, next);
+    writeSaved(MODE_KEY, next);
     setMode(next);
   }
 
   useEffect(() => {
-    function leave() {
-      setPlaying(false);
+    function move({ state }: PopStateEvent) {
+      if (state === "once") history.back();
+      else setScreen(state ?? { kind: "title" });
     }
-    function enter(event: KeyboardEvent) {
-      if (event.key === "Enter" && !(event.target instanceof Element && event.target.closest(".langPicker, .modePicker")) && !event.repeat && !event.altKey && !event.metaKey && !event.ctrlKey) {
+    window.addEventListener("popstate", move);
+    return () => window.removeEventListener("popstate", move);
+  }, []);
+  useEffect(() => {
+    if (screen.kind !== "title") return;
+    function onKeyDown(event: KeyboardEvent) {
+      if (event.key === "Enter" && !(event.target instanceof Element && event.target.closest(".langPicker, .modePicker, .historyOpen")) && !event.repeat && !event.altKey && !event.metaKey && !event.ctrlKey) {
         event.preventDefault();
         start();
       }
     }
-    if (isPlaying) window.addEventListener("popstate", leave);
-    else window.addEventListener("keydown", enter);
-    return () => {
-      window.removeEventListener("popstate", leave);
-      window.removeEventListener("keydown", enter);
-    };
-  }, [isPlaying]);
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [screen]);
 
   return (
     <LangProvider>
-      {isPlaying ? <Suspense fallback={null}><Match mode={mode} /></Suspense> : <Title mode={mode} onMode={chooseMode} onStart={start} />}
+      <Suspense fallback={null}>
+        {screen.kind === "title" && <Title mode={mode} onMode={chooseMode} onStart={start} onHistory={() => enter({ kind: "history", startedAt: null })} />}
+        {screen.kind === "play" && <Match mode={mode} />}
+        {screen.kind === "replay" && <Match mode={screen.mode} opened={screen.opened} />}
+        {screen.kind === "history" && (
+          <History
+            matches={loadMatches()}
+            isRubyOn={isSavedRubyOn()}
+            startedAt={screen.startedAt}
+            onMatch={(startedAt) => enter({ kind: "history", startedAt })}
+            onReplay={(mode, opened) => enter({ kind: "replay", mode, opened })}
+            onBack={() => history.back()}
+          />
+        )}
+      </Suspense>
     </LangProvider>
   );
 }
 
-type TitleProps = { mode: MatchMode; onMode: (mode: MatchMode) => void; onStart: () => void };
+type TitleProps = { mode: MatchMode; onMode: (mode: MatchMode) => void; onStart: () => void; onHistory: () => void };
 
-function Title({ mode, onMode, onStart }: TitleProps) {
-  const { menu } = useText();
+function Title({ mode, onMode, onStart, onHistory }: TitleProps) {
+  const { menu, history } = useText();
   return (
     <main className="lobby">
       <div className="lobbyFelt">
@@ -216,7 +245,10 @@ function Title({ mode, onMode, onStart }: TitleProps) {
           ))}
         </div>
         <button className="lobbyStart ui-button is-main" onClick={onStart}>{menu.start}</button>
-        <LangPicker />
+        <div className="lobbyFoot">
+          <button className="historyOpen ui-button" onPointerDown={(event) => event.preventDefault()} onClick={onHistory}>{history.title}</button>
+          <LangPicker />
+        </div>
       </div>
     </main>
   );

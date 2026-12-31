@@ -402,7 +402,7 @@ function Calculation({ step, onStep, ...props }: StepProps & { step: number; onS
   );
 }
 
-function drawSummary(outcome: Exclude<RoundResult["outcome"], { type: "win" }>, names: string[], say: Text["result"]): string {
+export function drawSummary(outcome: Exclude<RoundResult["outcome"], { type: "win" }>, names: string[], say: Text["result"]): string {
   if (outcome.type === "abort") return say.abort[outcome.reason];
   if (outcome.nagashi.length > 0) return say.nagashi(outcome.nagashi.map((player) => names[player]!));
   return say.tenpaiCount(outcome.tenpai.filter(Boolean).length);

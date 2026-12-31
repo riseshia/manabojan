@@ -267,4 +267,15 @@ export const ja = {
     toTitle: "タイトルへ",
     again: "もう一度対局する",
   },
+
+  history: {
+    title: "対局の履歴",
+    empty: "終わった対局は、ここから見返せます。",
+    unfinished: "途中まで",
+    chooseRound: "局を選んで振り返る",
+    tsumo: (winner: string) => `${winner}のツモ`,
+    ron: (winner: string, from: string) => `${winner}のロン（${from}が[放銃 ホウジュウ]）`,
+    back: "戻る",
+    toRounds: "一覧へ",
+  },
 };
