@@ -4,20 +4,21 @@ import { dangerOf, safeTurnsOf } from "./danger";
 import { exposureTo } from "./dealIn";
 import type { EvaluationInput } from "./evaluate";
 import { canStillRiichi, currentTurn, drawsLeft, outlineValue } from "./evaluate";
-import { type HandGraph, type HandNode, asDoubleRiichi, leavesOf, winContext } from "./handGraph";
+import { COMMON_YAKU } from "./constants";
+import { type HandGraph, type HandNode, type LeafValue, asDoubleRiichi, leavesOf, winContext } from "./handGraph";
 import { afterRiichi, placeOf, pointsFor, settleWin, totalPoints } from "./scoring";
 import { type Sight, heldTiles } from "./sight";
-import { PLAYERS, faceOf, kindOf, removeTiles, shifted, sortTiles, uniqueFaces } from "./tiles";
-import type { Callable, Candidate, DangerByOpponent, DiscardAction, Forecast, ScoreOutcome, ValueRange } from "./types";
+import { PLAYERS, countDora, faceOf, kindOf, removeTiles, shifted, sortTiles, tilesOf, uniqueFaces } from "./tiles";
+import type { Callable, Candidate, DangerByOpponent, DiscardAction, Forecast, HeldDora, ScoreOutcome, ValueRange } from "./types";
 
 type CallAction = Extract<Action, { type: "pon" | "chi" }>;
-/** 평가가 끝나면 채운다 */
-const PENDING_FORECAST: Forecast = { win: 0, dealIn: 0, dealInNow: 0, points: null, han: null, yaku: [], mangan: 0, haneman: 0, top: 0 };
-/** 방침, 예측, 이유를 채우기 전의 후보 */
+/** 評価が終わったら埋める */
+const PENDING_FORECAST: Forecast = { win: 0, dealIn: 0, dealInNow: 0, points: null, han: null, yaku: [], aims: [], mangan: 0, haneman: 0, top: 0 };
+/** 方針、予測、理由を埋める前の候補 */
 export type Draft = {
   candidate: Candidate;
   input: EvaluationInput;
-  /** 이 손으로 닿을 수 있는 가장 비싼 론과 쯔모. 목표를 노릴 만한지 볼 때 쓴다 */
+  /** この手で届く、最も高いロンとツモ。目標を狙えるかを見るのに使う */
   reach: { ron: number; tsumo: number };
 };
 
@@ -48,6 +49,22 @@ function winPointsRange(node: HandNode, isRiichi: boolean, isDealer: boolean, me
   };
 }
 
+function heldDora(node: HandNode, indicators: readonly TileFace[]): HeldDora | null {
+  const doraOf = (tiles: readonly TileFace[]) => tiles.filter((tile) => countDora([tile], indicators) > 0);
+  const held = doraOf(tilesOf(node.hand));
+  const count = countDora(held, indicators);
+  if (count === 0) return null;
+  if (node.shanten === 0) return { count, isFixed: true };
+  if (node.shanten > 1 || !node.draws) return { count, isFixed: false };
+  const isCommon = (value: LeafValue | null) => value !== null && value.yaku.length > 0 && value.yaku.every((id) => COMMON_YAKU.includes(id));
+  const kept = [...leavesOf(node)].filter(({ waits }) => waits.some(({ ron, tsumo }) => isCommon(ron) || isCommon(tsumo)))
+    .map(({ hand }) => {
+      const rest = tilesOf(hand);
+      return countDora(uniqueFaces(held).flatMap((tile) => [held, rest].map((tiles) => tiles.filter((each) => each === tile)).sort((a, b) => a.length - b.length)[0]!), indicators);
+    });
+  return kept.every((left) => left === 0) ? null : { count, isFixed: kept.every((left) => left === count) };
+}
+
 export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
   const { view } = sight;
   const { me, dealer, legalActions, respondingTo } = view;
@@ -70,7 +87,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
     }
     const value = outlineValue(node.hand, view);
     if (!value) return { min: 0, max: 0, yaku: [], riichi: false, noYaku: "all", basis: "outline" };
-    // 멘젠이면 쯔모로도 한 판이 붙는다.
+    // 門前なら、ツモでも1翻付く。
     const extra = method === "tsumo" && node.isMenzen ? 1 : 0;
     const at = (han: number) => totalPoints(pointsFor(han + extra, value.fu, isDealer, method, value.yakuman));
     return {
@@ -83,7 +100,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
     const standing = isRiichi && !isLocked ? afterRiichi(view) : view;
     const outcomes: ScoreOutcome[] = [];
     const add = (event: ScoreOutcome["event"], player: PlayerIndex | null, winner: PlayerIndex, points: WinValue["points"]) => {
-      // 선언패로 방총하면 리치봉을 내지 않는다.
+      // 宣言牌で放銃したら、リーチ棒は出さない。
       const { scores, endsGame } = settleWin(event === "dealIn" ? view : standing, winner, event === "dealIn" ? me : player, points);
       outcomes.push({ event, player, points: totalPoints(points), score: scores[me], place: placeOf(scores, me), endsGame });
     };
@@ -97,7 +114,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
     return outcomes;
   }
 
-  /** 타패까지 마친 손을 평가한다 */
+  /** 打牌まで済ませた手を評価する */
   function draft(steps: Candidate["steps"], hand: Hand, discard: DiscardAction | null, visibleFaces: TileFace[]): Draft {
     const isRiichi = discard?.riichi ?? false;
     const node = graph.nodeOf(hand);
@@ -137,6 +154,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
       ukeire: isTenpai ? tenpaiUkeire(waits) : graph.ukeireOf(hand),
       callable: respondingTo ? callables(node, hand) : [],
       value,
+      dora: heldDora(node, view.doraIndicators),
       waits,
       isFuriten,
       danger,
@@ -155,7 +173,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
     return isDeclaring && currentTurn(view) === 1 && view.players.every(({ melds }) => melds.length === 0);
   }
 
-  /** 울어서 샹텐이 줄어드는 유효패 */
+  /** 鳴くとシャンテンが進む有効牌 */
   function callables(node: HandNode, hand: Hand): Callable[] {
     if (node.shanten <= 0) return [];
     return graph.ukeireOf(hand).tiles.flatMap(({ kind }): Callable[] => {
@@ -208,6 +226,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
         min: points, max: points, yaku: evaluated.yaku.map(({ id: yaku }): YakuId => yaku),
         riichi: riichi.status !== "none", noYaku: "none", basis: "completions",
       },
+      dora: null,
       waits: [],
       isFuriten: false,
       danger: [],
@@ -270,7 +289,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
   }));
 }
 
-/** 가장 싼 화료와 가장 비싼 화료 */
+/** 最も安いアガリと最も高いアガリ */
 function extremes(values: (WinValue | NoWin)[]): WinValue["points"][] {
   const sorted = values.flatMap((value) => (value.ok ? [value.points] : [])).sort((a, b) => totalPoints(a) - totalPoints(b));
   const [first, last] = [sorted[0], sorted.at(-1)];
@@ -278,7 +297,7 @@ function extremes(values: (WinValue | NoWin)[]): WinValue["points"][] {
   return totalPoints(first) === totalPoints(last) ? [first] : [first, last];
 }
 
-/** 같은 패의 쯔모기리와 손에서 내기는 결과가 같으므로 쯔모기리 하나만 남긴다 */
+/** 同じ牌のツモ切りと手出しは結果が同じなので、ツモ切りだけを残す */
 function dedupeDiscards(actions: Action[]): Action[] {
   const isTsumogiriLegal = (tile: TileFace) =>
     actions.some((action) => action.type === "discard" && action.tsumogiri && action.tile === tile);
@@ -318,7 +337,7 @@ function tenpaiRange(waits: WaitValue[], riichi: boolean): ValueRange {
   };
 }
 
-/** 울고 바로 버릴 수 없는 종류: 같은 패와 스지 */
+/** 鳴いた直後に切れない種類。同じ牌とスジ */
 function forbiddenAfterCall(type: "pon" | "chi", called: TileKind, used: TileKind[]): TileKind[] {
   if (type === "pon") return [called];
   const isLow = called < Math.min(...used);

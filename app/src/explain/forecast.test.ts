@@ -9,7 +9,7 @@ vi.setConfig({ testTimeout: 120_000 });
 const advices = [...Object.values(EXAMPLES), ...[1, 2, 3, 4, 5, 6].flatMap((seed) => roundViews(seed).filter((_, i) => i % 6 === seed % 6))]
   .map((view) => advise(view)!);
 
-test("예측은 확률이고, 지금 국면의 값은 1위 행동의 값이다", () => {
+test("予測は確率で、今の局面の値は1位の行動の値になる", () => {
   for (const { candidates, ranking, forecast } of advices) {
     for (const { forecast: { win, dealIn, dealInNow, points, han, top, yaku } } of candidates) {
       for (const chance of [win, dealIn, dealInNow, top, ...yaku.map((each) => each.chance)]) {
@@ -25,7 +25,7 @@ test("예측은 확률이고, 지금 국면의 값은 1위 행동의 값이다",
   }
 });
 
-test("모든 값이 1위보다 좋은데 순위가 낮은 후보는 없다", () => {
+test("すべての値が1位より良いのに、順位が低い候補はない", () => {
   for (const { candidates, ranking } of advices) {
     const forecastOf = new Map(candidates.map(({ id, forecast }) => [id, forecast]));
     const best = forecastOf.get(ranking[0]!.candidateId)!;
@@ -37,7 +37,7 @@ test("모든 값이 1위보다 좋은데 순위가 낮은 후보는 없다", () 
   }
 });
 
-test("예측값은 정한 단위로만 나오고 힌트에는 나오지 않는다", () => {
+test("予測値は決めた刻みでだけ出て、ヒントには出ない", () => {
   for (const advice of advices) {
     const { cards, forecast, notices } = explain(advice);
     const lines = [forecast, ...Object.values(cards).map((card) => card.forecast)].flat();

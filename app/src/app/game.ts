@@ -2,7 +2,7 @@ import { core } from "@core";
 import type { Action, PlayerIndex, TileFace } from "@contract";
 import { FIRST_ROUND, type RoundStart } from "../match/match";
 import { shuffledWall } from "../match/wall";
-import { sceneOf, type Reveals, type Identity } from "./scene";
+import { sceneOf, type Hands, type Reveals, type Identity } from "./scene";
 
 const randomSeat = () => Math.floor(Math.random() * 4) as PlayerIndex;
 
@@ -34,6 +34,8 @@ function frame(
     }
   }
   const scene = sceneOf(view, result ? reveals : undefined, added, identity);
+  /** 振り返りで開く、いまの全員の手牌 */
+  const handsNow = (): Hands => ([0, 1, 2, 3] as const).map((player) => core.viewFor(state, player).hand.concealed);
   function play(action?: Action, selected?: string) {
     let next = state;
     if (action) next = core.applyAction(next, me, action).state;
@@ -58,5 +60,5 @@ function frame(
     );
     return frame(next, me, { keys: identity.keys, previous: scene, selected }, additions);
   }
-  return { view, result, scene, previous: identity.previous, play };
+  return { view, result, scene, previous: identity.previous, handsNow, play };
 }

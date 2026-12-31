@@ -1,10 +1,11 @@
 import type { Action, PlayerIndex, PlayerView } from "@contract";
 import type { RoundStart, Standing } from "../match/match";
 import { useText } from "../i18n/LangProvider";
+import type { Hands } from "./scene";
 import { rich } from "../ui/ruby";
 
-/** 終わった自分の決定。振り返りでも、そのとき見えていたものだけを使う */
-type Decision = { view: PlayerView; action: Action };
+/** 終わった自分の決定。解説はviewだけから作り、handsは振り返りで相手の手を開くときにだけ使う */
+type Decision = { view: PlayerView; action: Action; hands: Hands };
 export type Round = { start: RoundStart; decisions: Decision[] };
 
 type Props = {

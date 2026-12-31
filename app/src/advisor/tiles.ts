@@ -27,7 +27,7 @@ export function isYaochu(kind: TileKind): boolean {
   return isHonor(kind) || kind % 9 === 0 || kind % 9 === 8;
 }
 
-/** 같은 색에서 offset만큼 떨어진 종류. 색을 벗어나면 null */
+/** 同じ色でoffsetだけ離れた種類。色から外れればnull */
 export function shifted(kind: TileKind, offset: number): TileKind | null {
   const rank = (kind % 9) + offset;
   return isHonor(kind) || rank < 0 || rank > 8 ? null : kind + offset;

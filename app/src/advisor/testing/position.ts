@@ -8,23 +8,23 @@ export function parse(text: string): TileFace[] {
 }
 
 type Position = {
-  /** 동/남/서/북 순서. "*"는 바로 앞 패가 리치 선언패라는 뜻 */
+  /** 東/南/西/北の順。「*」は、直前の牌がリーチ宣言牌という意味 */
   rivers: [string, string, string, string];
   hand: string;
   me: "東" | "南" | "西" | "北";
   dora: string;
   roundNumber?: 1 | 2 | 3 | 4;
-  /** 동/남/서/북 순서 */
+  /** 東/南/西/北の順 */
   scores?: [number, number, number, number];
   deposits?: number;
   drawn?: TileFace;
-  /** 이 바람의 마지막 버림패에 응답한다 */
+  /** この風の最後の捨て牌に応答する */
   respondTo?: "東" | "南" | "西" | "北";
 };
 
 const WINDS = ["東", "南", "西", "北"] as const;
 
-/** 예문처럼 적은 국면을 PlayerView로 만든다. 울기가 없는 국면만 다룬다 */
+/** 例題のように書いた局面をPlayerViewにする。鳴きのない局面だけを扱う */
 export function positionView(position: Position): PlayerView {
   const { rivers, dora, roundNumber = 1, scores = [25000, 25000, 25000, 25000], deposits = 0, respondTo } = position;
   const dealer = (roundNumber - 1) as PlayerIndex;

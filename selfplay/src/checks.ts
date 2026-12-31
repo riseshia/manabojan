@@ -1,10 +1,10 @@
 import { isDeepStrictEqual } from "node:util";
-import { type RoundState, core } from "../../bakeoff/claude/index.ts";
-import { responseActions, turnActions } from "../../bakeoff/claude/legal.ts";
-import { type PlayerState, perPlayer } from "../../bakeoff/claude/state.ts";
-import { type Random, createRandom, shuffle } from "../../bakeoff/claude/testing/random.ts";
-import { PLAYERS } from "../../bakeoff/claude/tiles.ts";
-import type { PlayerIndex, TileFace } from "../../bakeoff/contract/types.ts";
+import { type RoundState, core } from "../../core/index.ts";
+import { responseActions, turnActions } from "../../core/legal.ts";
+import { type PlayerState, perPlayer } from "../../core/state.ts";
+import { type Random, createRandom, shuffle } from "../../core/testing/random.ts";
+import { PLAYERS } from "../../core/tiles.ts";
+import type { PlayerIndex, TileFace } from "../../core/contract.ts";
 import { decisionsOf, resultOf } from "./decisions.ts";
 import { matchToMjai } from "./mjaiExport.ts";
 import type { MjaiEvent } from "./mjaiFormat.ts";

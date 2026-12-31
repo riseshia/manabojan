@@ -1,8 +1,8 @@
-import { type RoundState, core } from "../../bakeoff/claude/index.ts";
-import { waits } from "../../bakeoff/claude/shape.ts";
-import { furitenOf, handOf, playerAfter, winContextOf } from "../../bakeoff/claude/state.ts";
-import { faceOf, isHonor } from "../../bakeoff/claude/tiles.ts";
-import type { PlayerIndex, TileFace, TileKind } from "../../bakeoff/contract/types.ts";
+import { type RoundState, core } from "../../core/index.ts";
+import { waits } from "../../core/shape.ts";
+import { furitenOf, handOf, playerAfter, winContextOf } from "../../core/state.ts";
+import { faceOf, isHonor } from "../../core/tiles.ts";
+import type { PlayerIndex, TileFace, TileKind } from "../../core/contract.ts";
 import type { Counts } from "./checks.ts";
 import { type Decision, decisionsOf, resultOf } from "./decisions.ts";
 import type { MatchRecord, RoundRecord } from "./record.ts";

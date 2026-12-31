@@ -2,12 +2,12 @@ import type { PlayerIndex, PlayerView, TileFace, TileKind } from "@contract";
 import type { TileRef } from "./types";
 import { PLAYERS, countKinds, kindOf } from "./tiles";
 
-/** 내 자리에서 보이는 패를 정리한 것 */
+/** 自分の席から見える牌をまとめたもの */
 export type Sight = {
   view: PlayerView;
-  /** 내 손을 뺀, 보이는 패 */
+  /** 自分の手を除いた、見えている牌 */
   visibleFaces: TileFace[];
-  /** 종류마다 안 보이는 장수. 내가 무엇을 버려도 바뀌지 않는다 */
+  /** 種類ごとの見えない枚数。自分が何を切っても変わらない */
   unseen: number[];
   unseenTotal: number;
   threats: PlayerIndex[];
@@ -36,7 +36,7 @@ export function sightOf(view: PlayerView): Sight {
   };
 }
 
-/** 그 사람에게 론당하지 않는 종류와 근거 패: 본인의 버림패, 리치 뒤에 통과한 패 */
+/** その人にロンされない種類と、根拠の牌。本人の捨て牌と、リーチ後に通った牌 */
 export function genbutsuOf({ view }: Sight, player: PlayerIndex): Map<TileKind, TileRef> {
   const safe = new Map<TileKind, TileRef>();
   const add = (tile: TileFace, ref: TileRef) => {
@@ -59,8 +59,8 @@ export function genbutsuOf({ view }: Sight, player: PlayerIndex): Map<TileKind, 
 }
 
 /**
- * 그 사람의 손이 마지막으로 바뀐 뒤(손에서 내거나 운 뒤)에 남이 버렸는데 론하지 않은 종류.
- * 손이 그대로이니 지금도 론하지 못한다. 리치하지 않은 사람에게도 통한다.
+ * その人の手が最後に変わったあと(手出しか鳴きのあと)に、ほかの人が捨ててロンされなかった種類。
+ * 手がそのままなので、今もロンされない。リーチしていない人にも使える。
  */
 export function passedSinceChange({ view }: Sight, player: PlayerIndex): Set<TileKind> {
   const others = PLAYERS.filter((other) => other !== player).flatMap((other) => view.players[other].river);
@@ -72,7 +72,7 @@ export function passedSinceChange({ view }: Sight, player: PlayerIndex): Set<Til
   return new Set(others.filter(({ seq }) => seq > changedAt).map(({ tile }) => kindOf(tile)));
 }
 
-/** 어떤 종류가 보이는 자리 전부. 벽의 근거로 쓴다 */
+/** ある種類が見えている場所のすべて。壁の根拠に使う */
 export function locationsOf({ view }: Sight, kind: TileKind): TileRef[] {
   const isKind = (tile: TileFace) => kindOf(tile) === kind;
   return [

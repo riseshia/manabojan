@@ -3,16 +3,16 @@ import type { PlayerView, TileFace, WinContext } from "@contract";
 import { improvingKinds, shantenOf } from "./fastHand";
 
 /**
- * 리치가 없는 멘젠 국면에서 타패 하나하나의 실제 가치를 재는 몬테카를로.
- * 엔진의 평가식과 상수는 쓰지 않는다. 역과 점수만 코어의 규칙 계산을 쓴다.
+ * リーチのない門前の局面で、打牌一つ一つの実際の価値を測るモンテカルロ。
+ * エンジンの評価式と定数は使わない。役と点数だけは、コアのルール計算を使う。
  *
- * 타패 뒤 안 보이는 패를 섞어 끝까지 둔다. 후보끼리 같은 패산을 쓰므로 차이만 남는다.
- * 울기와 수비는 넣지 않았다. 따라서 "멘젠으로 손을 만드는 능력"만 비교한다.
+ * 打牌のあと、見えない牌を混ぜて最後まで打つ。候補どうしで同じ山を使うので、差だけが残る。
+ * 鳴きと守備は入れていない。そのため「門前で手を作る力」だけを比べる。
  */
 export type Pilot = "speed" | "value";
-/** 남이 버린 당첨패로 실제 론하는 비율. 숨기거나 접는 사람을 어림한 값 */
+/** ほかの人が捨てた当たり牌で実際にロンする割合。待ち牌を止める人やオリる人を見込んだ値 */
 const RON_RATE = 0.5;
-/** 내 n번째 순에 남이 국을 끝내는 비율. simpleCpu 넷의 800국에서 쟀다(run.mjs hazard) */
+/** 自分のn巡目に、ほかの人が局を終わらせる割合。simpleCpu4人の800局で測った(run.mjs hazard) */
 export const OTHERS_END_BY_TURN = [
   0, 0, 0, 0.004, 0.014, 0.018, 0.038, 0.047, 0.071, 0.08, 0.131, 0.14, 0.152, 0.169, 0.191, 0.194, 0.22, 0.24,
 ];
@@ -69,7 +69,7 @@ function unseenTiles(view: PlayerView): TileFace[] {
   return all;
 }
 
-export type CandidateResult = { tile: TileFace; /** 앞 절반과 뒤 절반 표본의 국당 평균 득점 */ halves: [number, number]; winRate: number; averageWin: number };
+export type CandidateResult = { tile: TileFace; /** 前半と後半の標本の、1局あたりの平均得点 */ halves: [number, number]; winRate: number; averageWin: number };
 
 export function measureDiscards(view: PlayerView, samples: number, seed: number): CandidateResult[] {
   const held = [...view.hand.concealed, view.drawn!.tile];
@@ -89,7 +89,7 @@ export function measureDiscards(view: PlayerView, samples: number, seed: number)
     chankan: false, lastTile: false, firstTurn: false, doraIndicators: view.doraIndicators, uraIndicators: [],
   };
 
-  /** 14장에서 버릴 종류. 샹텐 최소 → 유효패(가치 우선이면 도라·역패·탕야오를 함께) 최다 */
+  /** 14枚から切る種類。シャンテン最小 → 受け入れ(価値優先なら、ドラ・役牌・タンヤオも合わせて)最多 */
   function choose(counts: Uint8Array, pilot: Pilot): number {
     const key = pilot + counts.join("");
     const known = plans.get(key);
@@ -120,7 +120,7 @@ export function measureDiscards(view: PlayerView, samples: number, seed: number)
     return factor;
   }
 
-  /** 이 손이 이 패로 화료할 때의 평균 점수. 뒷도라는 가능한 표시패 전부를 평균한다. 역이 없으면 0 */
+  /** この手がこの牌でアガるときの平均の点数。裏ドラは、ありうる表示牌のすべてで平均する。役がなければ0 */
   function winPoints(sorted: TileFace[], tile: TileFace, method: "ron" | "tsumo", ippatsu: boolean): number {
     const result = core.evaluateWin({ concealed: sorted, melds: [] }, tile, { ...context, method, ippatsu });
     if (!result.ok) return 0;
@@ -135,7 +135,7 @@ export function measureDiscards(view: PlayerView, samples: number, seed: number)
   }
 
   type Tail = { kinds: number[]; ron: number; tsumo: number; ippatsuRon: number; ippatsuTsumo: number };
-  /** 텐파이한 손의 대기와, 대기패 한 장당 평균 점수 */
+  /** テンパイした手の待ちと、待ち牌1枚あたりの平均の点数 */
   function tailOf(tiles: TileFace[], counts: Uint8Array): Tail {
     const sorted = [...tiles].sort();
     const key = sorted.join("");
@@ -156,8 +156,8 @@ export function measureDiscards(view: PlayerView, samples: number, seed: number)
   const othersEnd = (turn: number) => OTHERS_END_BY_TURN[Math.min(startTurn + turn - 1, OTHERS_END_BY_TURN.length - 1)]!;
 
   /**
-   * 텐파이할 때까지만 패를 실제로 뽑고, 그 뒤의 화료는 확률로 더한다.
-   * 드문 화료를 직접 뽑아 세면 표본이 수십 배 더 필요하다.
+   * テンパイするまでだけ牌を実際に引き、そのあとのアガリは確率で足す。
+   * まれなアガリを実際に引いて数えると、標本が数十倍必要になる。
    */
   function play(discard: TileFace, order: TileFace[], pilot: Pilot): { gain: number; win: number } {
     const tiles = [...held];
@@ -216,11 +216,11 @@ export function measureDiscards(view: PlayerView, samples: number, seed: number)
     }));
   }
   return discards.map((tile, i) => {
-    // 같은 타패 뒤에 더 잘 두는 쪽의 결과를 그 타패의 가치로 본다.
+    // 同じ打牌のあと、うまく打つほうの結果をその打牌の価値と見る。
     const better = totals[i]!.reduce((a, b) => (b.halves[0] + b.halves[1] > a.halves[0] + a.halves[1] ? b : a));
     const halves: [number, number] = [better.halves[0] / (samples / 2), better.halves[1] / (samples / 2)];
     const winRate = better.win / samples;
-    // 빗나간 리치봉까지 넣은 평균이라 실제 화료 점수보다 조금 낮다.
+    // アガれなかったリーチ棒まで入れた平均なので、実際のアガリの点数より少し低い。
     return { tile, halves, winRate, averageWin: winRate > 0 ? (halves[0] + halves[1]) / 2 / winRate : 0 };
   });
 }

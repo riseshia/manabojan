@@ -28,7 +28,7 @@ function Demo() {
     const key = intent.kind === "clear" ? null : intent.key;
     setLog(`${JSON.stringify(intent)} ${JSON.stringify(key && tableRef.current?.boxOf(key))}`);
     if (intent.kind === "clear") setSelectedKey(null);
-    if (intent.kind !== "select") return;
+    if (intent.kind !== "select" && intent.kind !== "click") return;
     if (intent.key !== selectedKey) return setSelectedKey(intent.key);
     setScene(discardStep(scene, intent.key));
     setSelectedKey(null);

@@ -1,5 +1,5 @@
-import { type RoundState, core } from "../../bakeoff/claude/index.ts";
-import type { Action, PlayerIndex, PlayerView, RoundResult, WinValue, YakuId } from "../../bakeoff/contract/types.ts";
+import { type RoundState, core } from "../../core/index.ts";
+import type { Action, PlayerIndex, PlayerView, RoundResult, WinValue, YakuId } from "../../core/contract.ts";
 import { decisionsOf, resultOf } from "./decisions.ts";
 import type { MatchRecord } from "./record.ts";
 

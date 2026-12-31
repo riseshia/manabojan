@@ -2,9 +2,10 @@ import { useSyncExternalStore } from "react";
 
 /** 指が主な操作の端末。マウスもある触れるノートPCは、主な操作がマウスなので当てはまらない */
 const TOUCH_QUERY = "(pointer: coarse)";
-// PCの配置は高さ560pxで本文が14pxになる。それより小さいと読めないので、専用の配置にする
-const COMPACT_QUERY = "(pointer: coarse) and (max-height: 559px), (pointer: coarse) and (max-width: 559px)";
-const PORTRAIT_QUERY = "(pointer: coarse) and (max-width: 559px) and (orientation: portrait)";
+const PORTRAIT_QUERY = "(pointer: coarse) and (max-width: 899px) and (orientation: portrait)";
+// PCの配置は高さ560pxで本文が14pxになる。それより小さいと読めないので、専用の配置にする。
+// 縦に持ったタブレットは、PCの配置だと幅に合わせて縮み、下の半分が空くので、縦のスマホの配置を広げて使う
+const COMPACT_QUERY = `(pointer: coarse) and (max-height: 559px), ${PORTRAIT_QUERY}`;
 const COMPACT_UNIT = 0.8;
 
 function createMediaHook(query: string) {
@@ -17,13 +18,13 @@ function createMediaHook(query: string) {
 }
 
 export const useIsTouch = createMediaHook(TOUCH_QUERY);
-/** スマホの大きさ */
+/** スマホの配置。縦に持ったタブレットも入る */
 export const useIsCompact = createMediaHook(COMPACT_QUERY);
 
-/** 縦に持ったスマホ */
+/** 縦に持ったスマホとタブレット */
 export const useIsPortrait = createMediaHook(PORTRAIT_QUERY);
 
-/** CSSがスマホの大きさを.is-compactで、縦向きを.is-portraitで見分けられるようにする */
+/** CSSがスマホの配置を.is-compactで、縦向きを.is-portraitで見分けられるようにする */
 export function markCompact() {
   for (const [name, query] of [["is-compact", COMPACT_QUERY], ["is-portrait", PORTRAIT_QUERY]] as const) {
     const media = matchMedia(query);

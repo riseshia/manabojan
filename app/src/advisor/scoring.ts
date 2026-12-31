@@ -9,7 +9,7 @@ export type Points = WinValue["points"];
 const RIICHI_STICK = 1000;
 const RETURN_SCORE = 30000;
 
-/** 국의 점수 상황. PlayerView에서 필요한 것만 뽑아, 조건을 바꿔 다시 평가하기 쉽게 한다 */
+/** 局の点数状況。PlayerViewから必要なものだけを取り出し、条件を変えて評価し直しやすくする */
 export type Standing = Pick<PlayerView, "scores" | "dealer" | "honba" | "deposits" | "roundWind" | "roundNumber" | "me">;
 
 export type Settlement = { scores: Scores; endsGame: boolean; roundsLeft: number };
@@ -29,7 +29,6 @@ export function placeOf(scores: Scores, player: PlayerIndex): Place {
   return (above.length + 1) as Place;
 }
 
-/** 리치봉을 낸 뒤의 상황 */
 export function afterRiichi(standing: Standing): Standing {
   const { scores, me, deposits } = standing;
   return {
@@ -79,8 +78,8 @@ export function totalPoints(points: Points): number {
 }
 
 /**
- * 판과 부에서 점수를 구한다. CoreApi에는 이 표만 따로 묻는 함수가 없고,
- * 역전 조건과 "1판 더 붙으면"은 실제 손 없이 표만으로 계산해야 한다.
+ * 翻と符から点数を求める。CoreApiにはこの表だけを引く関数がなく、
+ * 逆転の条件や見積もった翻数の点数は、実際の手がないまま表だけで計算する必要がある。
  */
 export function pointsFor(han: number, fu: number, isDealer: boolean, method: "ron" | "tsumo", yakuman = 0): Points {
   const up = (value: number) => Math.ceil(value / 100) * 100;
@@ -93,7 +92,7 @@ export function pointsFor(han: number, fu: number, isDealer: boolean, method: "r
 
 const FU_STEPS = [25, 30, 40, 50, 60, 70, 80, 90, 100, 110];
 
-/** 실제로 나올 수 있는 점수 전부. 싼 것부터 */
+/** 実際にありうる点数のすべて。安い順 */
 export function pointSteps(isDealer: boolean, method: "ron" | "tsumo"): Points[] {
   const steps = new Map<string, Points>();
   const add = (points: Points) => steps.set(JSON.stringify(points), points);
@@ -113,10 +112,10 @@ function placeValues(style: Style): number[] {
   return [second + (first - second) * FIRST_PLACE_DRIVE[style.firstPlaceDrive], second, third, fourth];
 }
 
-/** 1등부터 4등까지로 끝날 확률. 끝난 대국은 실제 순위, 아니면 점수 차로 어림한다 */
+/** トップから4着までのそれぞれで終わる確率。終わった対局は実際の着順、続く対局は点差から見積もる */
 export function placeChances(scores: Scores, me: PlayerIndex, roundsLeft: number): number[] {
   if (roundsLeft === 0) return [1, 2, 3, 4].map((place) => (place === placeOf(scores, me) ? 1 : 0));
-  // 점수가 높을수록 앞서기 쉬운 제비뽑기를 1등부터 차례로 한다. 넷이 동점이면 어느 등수든 25%다.
+  // 点数が高いほど当たりやすいくじを、トップから順に引く。4人が同点なら、どの着順も25%になる。
   const spread = SCORE_SPREAD * Math.sqrt(roundsLeft);
   const highest = Math.max(...scores);
   const weights = scores.map((score) => Math.exp((score - highest) / spread));
@@ -144,7 +143,7 @@ export function settledTopChance({ scores, endsGame, roundsLeft }: Settlement, m
   return placeChances(scores, me, endsGame ? 0 : roundsLeft)[0]!;
 }
 
-/** 이번 국이 아직 끝나지 않은 지금 상황의 가치 */
+/** この局がまだ終わっていない、今の状況の価値 */
 export function currentValue(standing: Standing, style: Style): number {
   return standingValue(standing.scores, standing.me, roundsAfter(standing) + CURRENT_ROUND_WEIGHT, style);
 }

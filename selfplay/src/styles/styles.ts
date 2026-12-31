@@ -1,6 +1,6 @@
-import { core } from "../../../bakeoff/claude/index.ts";
-import { isMenzen, kindOf, removeTiles } from "../../../bakeoff/claude/tiles.ts";
-import type { Action, Hand, PlayerIndex, PlayerView } from "../../../bakeoff/contract/types.ts";
+import { core } from "../../../core/index.ts";
+import { isMenzen, kindOf, removeTiles } from "../../../core/tiles.ts";
+import type { Action, Hand, PlayerIndex, PlayerView } from "../../../core/contract.ts";
 import type { Player } from "../players.ts";
 import { type Forecast, type Option, optionsOf } from "./engine.ts";
 

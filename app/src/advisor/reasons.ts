@@ -17,7 +17,7 @@ type Component = "attack" | "risk" | "keep";
 
 type Input = { sight: Sight; graph: HandGraph; drafts: Draft[]; judgement: Judgement };
 
-/** 큰 것부터 보여줄 차례. 순위 계산에는 쓰지 않는다 */
+/** 大きいものから見せる順番。順位の計算には使わない */
 const WEIGHT: Record<ReasonCode, number> = {
   WIN_NOW: 100, CALL_NO_YAKU: 98, WIN_ENDS_FIRST: 90, FURITEN: 85, SHANTEN_BACK: 80, WORTH_COST: 79, SHANTEN_ADVANCED: 78,
   YAKU_CONFIRMED: 76, YAKU_KEPT: 37, GENBUTSU: 74, WAIT: 72, UKEIRE: 70, UKEIRE_LESS: 68, UKEIRE_LOST: 68, UKEIRE_MORE: 68, WAIT_LESS: 68,
@@ -28,7 +28,7 @@ const WEIGHT: Record<ReasonCode, number> = {
   WAIT_VALUES: 30, DRAW_TENPAI: 32, VALUE_RANGE: 28, ISOLATED: 26, ALMOST_EQUAL: 0,
 };
 
-/** 1위보다 나쁜 후보의 한 줄 이유로 고르는 순서 */
+/** 1位より劣る候補の、一行の理由を選ぶ順番 */
 const LOSS_ORDER: Record<Component, readonly ReasonCode[]> = {
   risk: ["SAFETY_BY_PLAYER", "MUSUJI", "KATASUJI", "OPEN_HAND_DANGER", "HONOR_DANGER", "SUJI", "KABE"],
   attack: [
@@ -38,7 +38,7 @@ const LOSS_ORDER: Record<Component, readonly ReasonCode[]> = {
   ],
   keep: ["DORA_LOST", "TILE_USEFUL", "SAFE_TILE_LATER", "SHAPE_BROKEN"],
 };
-/** 1위 후보의 한 줄 이유로 고르는 순서 */
+/** 1位の候補の、一行の理由を選ぶ順番 */
 const TOP_ORDER: Record<"win" | "threat" | "quiet", readonly ReasonCode[]> = {
   win: ["WIN_NOW"],
   threat: ["CALL_COMPARED", "SAFETY_BY_PLAYER", "GENBUTSU", "KABE", "SUJI", "HONOR_DANGER", "WORTH_COST", "WAIT", "RIICHI_RAISES_VALUE", "DAMA_RON", "SHANTEN_KEPT", "UKEIRE"],
@@ -49,7 +49,7 @@ const TOP_ORDER: Record<"win" | "threat" | "quiet", readonly ReasonCode[]> = {
 };
 const LOW_COMBINATIONS = 6;
 const MIN_VALUE_GAP = 1000;
-/** 울고 나서 버틸 수 있는 순이 이보다 많이 남으면 수비가 약해진다고 말하지 않는다 */
+/** 鳴いたあとにしのげる巡数がこれより多く残るなら、守りが弱くなるとは言わない */
 const FEW_SAFE_TURNS = 3;
 
 export function discardOf({ steps }: Pick<Candidate, "steps">): DiscardAction | null {
@@ -58,7 +58,7 @@ export function discardOf({ steps }: Pick<Candidate, "steps">): DiscardAction | 
 }
 
 const isCall = ({ steps }: Candidate) => steps[0].type === "pon" || steps[0].type === "chi";
-/** 1위가 치르는 대가. 요약에서 숨기지 않는다 */
+/** 1位が払う代償。要約で隠さない */
 export const COST_CODES: readonly ReasonCode[] = ["SHANTEN_BACK", "SHAPE_BROKEN"];
 const callKey = ({ steps: [first] }: Candidate) => (first.type === "pon" || first.type === "chi" ? `${first.type}:${first.use.join()}` : first.type);
 const isRiichi = (candidate: Candidate) => discardOf(candidate)?.riichi ?? false;
@@ -71,18 +71,18 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
   const evaluationOf = new Map(evaluations.map((evaluation) => [evaluation.id, evaluation]));
   const top = draftOf.get(evaluations[0]!.id)!.candidate;
   const isTurn = view.respondingTo === null;
-  /** 울기 결정이면 지금 손, 내 차례면 가장 좋은 타패 뒤의 샹텐 */
+  /** 鳴きの判断なら今の手、自分の番なら最も良い打牌のあとのシャンテン */
   const baseShanten = isTurn
     ? Math.min(...drafts.map(({ candidate }) => candidate.shanten))
     : graph.shantenOf(view.hand);
 
   const canCall = view.legalActions.some(({ type }) => type === "pon" || type === "chi");
-  /** 버리기 전의 손이 받을 수 있는 패: 샹텐을 유지하는 타패들의 유효패를 모두 합친 것 */
+  /** 切る前の手が受け入れる牌。シャンテンを保つ打牌の有効牌をすべて合わせたもの */
   const accepted = new Map(drafts
     .filter(({ candidate }) => isTurn && candidate.shanten === baseShanten)
     .flatMap(({ candidate }) => candidate.ukeire.tiles.map(({ kind, count }) => [kind, count] as const)));
 
-  /** rival은 견줄 1위. null이면 이 후보만의 사실을 낸다 */
+  /** rivalは比べる相手の1位。nullなら、この候補だけの事実を出す */
   function reasonsOf(draft: Draft, rival: Candidate | null): Reason[] {
     const { candidate } = draft;
     const reasons: Reason[] = [];
@@ -114,7 +114,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     return withoutRepeats(reasons).sort((a, b) => b.weight - a.weight);
   }
 
-  /** 울기를 견준 말이 이미 담고 있는 이유는 따로 말하지 않는다 */
+  /** 鳴きを比べた文にすでに入っている理由は、別に言わない */
   function withoutRepeats(reasons: Reason[]): Reason[] {
     const compared = reasons.find((reason) => reason.code === "CALL_COMPARED");
     if (compared?.code !== "CALL_COMPARED") return reasons;
@@ -132,7 +132,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     if (outcome!.endsGame && outcome!.place === 1) add("pro", { code: "WIN_ENDS_FIRST", points: outcome!.points });
   }
 
-  /** 대가를 치르지 않는 후보 가운데 가장 좋은 것보다 무엇이 나은가 */
+  /** 代償を払わない候補のうち最も良いものより、何が良いか */
   function worthOf({ candidate, input }: Draft, reasons: Reason[]): ReasonBody | null {
     const isBack = reasons.some(({ code }) => code === "SHANTEN_BACK");
     const found = evaluations.map(({ id }) => draftOf.get(id)!).find((draft) => {
@@ -181,9 +181,9 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     const { value, shanten } = candidate;
     if (value.noYaku === "all") return;
     const isOutline = value.basis === "outline";
-    // 멀리 있는 손의 어림값은 다른 후보와 비교할 만큼 정확하지 않다.
+    // 遠い手の見積もりは、ほかの候補と比べられるほど正確ではない。
     if (isOutline) return;
-    // 남은 쯔모로는 텐파이할 수 없으면 화료했을 때의 점수는 뜻이 없다. 후리텐이면 론 타점을 말하지 않는다.
+    // 残りのツモではテンパイできないなら、アガったときの点数に意味はない。フリテンならロンの打点は言わない。
     if (candidate.isFuriten || shanten > drawsLeft(view, discardOf(candidate) === null)) return;
     if (shanten > 0) {
       add("pro", { code: "VALUE_RANGE", min: value.min, max: value.max, riichi: value.riichi, isOutline }, { isEstimated: isOutline });
@@ -239,7 +239,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
 
   function addCall(draft: Draft, isRanked: boolean, add: Add): void {
     const { candidate, reach } = draft;
-    if (!canCall) return; // 론을 넘길지만 정하는 자리다
+    if (!canCall) return; // ロンを見逃すかだけを決める場面
     addComparison(draft, isRanked, add);
     if (!isCall(candidate)) {
       if (view.legalActions.some(({ type }) => type === "pon")) {
@@ -264,7 +264,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     } else add("con", { code: "CALL_YAKU_UNSURE", isTsumoOnly: false }, { level: "summary" });
   }
 
-  /** 울 때와 울지 않을 때를 견준다. 순위를 아는 자리면 1위에는 유리한 쪽을, 나머지에는 불리한 쪽을 앞세운다 */
+  /** 鳴くときと鳴かないときを比べる。順位を言える場面なら、1位には有利な面を、ほかには不利な面を先に出す */
   function addComparison({ candidate }: Draft, isRanked: boolean, add: Add): void {
     const isCalling = isCall(candidate);
     const pass = drafts.find(({ candidate: { steps } }) => steps[0].type === "pass");
@@ -281,7 +281,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     add((lead === "gain") === isCalling ? "pro" : "con", { code: "CALL_COMPARED", lead, ...comparison }, { level: "summary" });
   }
 
-  /** 스루와 견줄 울기. 순위를 말하면 안 되는 자리에서는 텐파이에 가장 가까운 것으로 고른다 */
+  /** スルーと比べる鳴き。順位を言えない場面では、テンパイに最も近いものを選ぶ */
   function callToCompare(isRanked: boolean): Draft | undefined {
     const calls = drafts.filter(({ candidate }) => isCall(candidate));
     if (isRanked) return evaluations.map(({ id }) => draftOf.get(id)!).find(({ candidate }) => isCall(candidate));
@@ -305,14 +305,14 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     };
   }
 
-  /** 울기 전부터 석 장을 갖춘 역패인가 */
+  /** 鳴く前から3枚そろっている役牌か */
   function isYakuHeld(id: YakuId): boolean {
     const seat = 27 + ((me - view.dealer + 4) % 4);
     const kind = { yakuhaiHaku: 31, yakuhaiHatsu: 32, yakuhaiChun: 33, yakuhaiSeat: seat, yakuhaiRound: 27 + view.roundWind }[id as string];
     return kind !== undefined && countKinds(tilesOf(view.hand))[kind]! >= 3;
   }
 
-  /** 이 패를 버려서 받을 수 없게 되는 것 */
+  /** この牌を切ると受け入れられなくなるもの */
   function addLost({ candidate, input }: Draft, tile: TileFace, hasBroken: boolean, add: Add): void {
     if (candidate.shanten !== baseShanten) return;
     const own = new Set(candidate.ukeire.tiles.map(({ kind }) => kind));
@@ -320,7 +320,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     if (lost.length === 0) return;
     const count = lost.reduce((sum, [, left]) => sum + left, 0);
     add("con", { code: "UKEIRE_LOST", kinds: lost.map(([kind]) => kind), count, isWait: candidate.shanten === 0 }, { level: "summary" });
-    // 4566처럼 슌쯔에 붙은 또이쯔는 짜임새 점수로는 드러나지 않는다.
+    // 4566のように順子に付いた対子は、形の点数には表れない。
     if (hasBroken || isKokushiHand(input.node.hand) || countKinds(heldTiles(view))[kindOf(tile)] !== 2) return;
     add("con", { code: "SHAPE_BROKEN", shape: "pair", tiles: [tile, tile] }, { evidence: [{ at: "hand", tile }] });
   }
@@ -331,7 +331,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     const handRef: TileRef = { at: "hand", tile };
     const dora = countDora([tile], view.doraIndicators);
     const isYakuman = isYakumanHand(input.node, view);
-    // 역만은 도라가 줄어도 점수가 그대로다.
+    // 役満はドラが減っても点数が変わらない。
     if (dora > 0 && !isYakuman) {
       const indicators = view.doraIndicators.flatMap((face, index): TileRef[] =>
         countDora([tile], [face]) > countDora([tile], []) ? [{ at: "indicator", index }] : [],
@@ -343,7 +343,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     if (broken) add("con", broken, { evidence: broken.tiles.map((face): TileRef => ({ at: "hand", tile: face })) });
     if (!isIsolated(rest, tile)) return;
     add("pro", { code: "ISOLATED", tile }, { evidence: [handRef] });
-    // 역패의 쓸모는 두 장이 더 남아 있어야 말할 수 있다.
+    // 役牌の使いみちは、あと2枚残っていないと言えない。
     if (candidate.shanten < 2) {
       if (isHonor(kind) && sight.threats.length === 0) addSafeTile(tile, kind, add);
       return;
@@ -392,7 +392,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
     }
   }
 
-  /** 조심할 사람마다 안전한 정도가 갈리는지. 말했으면 true */
+  /** 警戒する相手ごとに安全の度合いが分かれるか。理由に出したらtrue */
   function addSafetyByPlayer({ candidate, input }: Draft, tile: TileFace, add: Add): boolean {
     const isNotable = ({ player, rate }: Draft["input"]["exposures"][number]) =>
       rate >= NOTABLE_OPEN_DANGER && meldCount(player) > 0 && !sight.threats.includes(player);
@@ -461,12 +461,12 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
   }
 
   function headlineOf(candidate: Candidate, reasons: Reason[], used: Set<ReasonCode>, ranks: Map<string, number>): Reason {
-    // 같은 울기에서 버릴 패만 다른 후보는 울기의 득실이 같다. 가장 나은 하나에만 말하고, 나머지는 버리는 패로 견준다.
+    // 同じ鳴きで切る牌だけが違う候補は、鳴きの損得が同じ。最も良い一つでだけ言い、残りは切る牌で比べる。
     const first = evaluations.find(({ id }) => callKey(draftOf.get(id)!.candidate) === callKey(candidate));
     const usable = first!.id === candidate.id ? reasons : reasons.filter(({ code }) => code !== "CALL_COMPARED");
     const find = (codes: readonly ReasonCode[], side?: Side) =>
       codes.flatMap((code) => usable.find((reason) => reason.code === code && (!side || reason.side === side)) ?? [])[0];
-    // 화료할 수 없게 된다는 사실은 순위와 상관없이 가장 먼저 보여야 한다.
+    // アガれなくなるという事実は、順位にかかわらず最初に見せる。
     const noYaku = find(["CALL_NO_YAKU"]);
     if (noYaku) return noYaku;
     const isTenpai = candidate.shanten === 0;
@@ -478,7 +478,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
         if (isTenpai) used.add(found.code);
         return found;
       }
-      // 내세울 이유가 없어도 1위를 자기 자신과 견주지 않는다. 지금 손의 사실만 말한다.
+      // 挙げる理由がなくても、1位を自分自身と比べない。今の手の事実だけを言う。
       const { shanten, ukeire } = candidate;
       return {
         code: "UKEIRE", shanten, kinds: ukeire.tiles.map(({ kind }) => kind), count: ukeire.total,
@@ -523,7 +523,7 @@ export function explainReasons({ sight, graph, drafts, judgement }: Input): { ca
 
 const MIN_DEFICIT = 0.02;
 
-/** 1위에 뒤지는 요소를 많이 뒤지는 순으로 */
+/** 1位に劣る要素を、差の大きい順に */
 function deficits(evaluation: Evaluation, best: Evaluation): Component[] {
   const components: Component[] = ["attack", "risk", "keep"];
   return components
@@ -538,7 +538,7 @@ function pointsOf({ waits }: Candidate, { event, points }: Candidate["outcomes"]
   return value.points;
 }
 
-/** 리치봉을 내면 2위가 나를 넘는 데 필요한 점수가 얼마나 줄어드는가 */
+/** リーチ棒を出すと、2着が自分を逆転するのに必要な点数がどれだけ減るか */
 function reversalAfterRiichi(standing: Standing, scores: Scores) {
   const { me, dealer } = standing;
   const rival = PLAYERS.find((player) => placeOf(scores, player) === 2)!;

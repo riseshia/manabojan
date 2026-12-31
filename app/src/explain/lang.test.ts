@@ -13,7 +13,7 @@ import { YAKU_RUBIES } from "./yaku";
 vi.setConfig({ testTimeout: 120_000 });
 
 const CAUTIOUS: Style = { firstPlaceDrive: "low", bigLossAversion: "high" };
-/** 문장 틀을 하나도 빠짐없이 쓰게 되는 국면들. 틀을 늘렸는데 여기서 안 쓰이면 국면을 더한다 */
+/** 文の型を一つ残らず使う局面。型を増やしてここで使われなければ、局面を足す */
 const COVERING: [seed: number, index: number][] = [
   [50158, 37], [50083, 56], [50159, 5], [50066, 49], [50119, 66], [50008, 65], [50085, 51], [50013, 58], [50065, 34], [50095, 37],
   [50011, 60], [50004, 45], [27, 37],
@@ -26,7 +26,7 @@ const say = (advice: Advice, lang: Lang) => ({ explanation: explain(advice, lang
 
 const unreachable = (lang: Lang) => bookOf(lang).goal.unreachable({ target: 1, cheap: { type: "stays", place: 3 } });
 
-test.each(LANGS)("%s: 모든 문장 틀이 실제 국면에서 쓰인다", (lang) => {
+test.each(LANGS)("%s: すべての文の型が実際の局面で使われる", (lang) => {
   const { basis: _, ...sections } = bookOf(lang);
   const spies = Object.entries(sections).flatMap(([section, phrases]) =>
     Object.entries(phrases).filter(([, phrase]) => typeof phrase === "function")
@@ -34,33 +34,33 @@ test.each(LANGS)("%s: 모든 문장 틀이 실제 국면에서 쓰인다", (lang
   for (const advice of covering) say(advice, lang);
   const unused = spies.filter(({ spy }) => spy.mock.calls.length === 0).map(({ name }) => name);
   for (const { spy } of spies) spy.mockRestore();
-  // 한 번의 화료로 어디에도 닿지 않는 국면은 드물어서 아래에서 따로 읽는다.
+  // 一度のアガリではどこにも届かない局面はまれなので、下で別に読む。
   expect(unused).toEqual(["goal.unreachable"]);
 });
 
-test("언어를 주지 않으면 일본어다", () => {
+test("言語を渡さなければ日本語になる", () => {
   for (const advice of covering) {
     expect(explain(advice)).toEqual(explain(advice, "ja"));
     expect(explainHints(advice)).toEqual(explainHints(advice, "ja"));
   }
 });
 
-test("두 언어는 같은 이유를 같은 순서로 말하고, 같은 패와 숫자를 댄다", () => {
+test("二つの言語は、同じ理由を同じ順番で伝え、同じ牌と数字を挙げる", () => {
   for (const advice of advices) expect(skeletonOf(say(advice, "ko"))).toEqual(skeletonOf(say(advice, "ja")));
 });
 
-test("한국어에는 가나와 한자가 섞이지 않고, 조사가 앞말에 맞는다", () => {
+test("韓国語に仮名と漢字が混ざらず、助詞が前の語に合う", () => {
   expect(advices.flatMap((advice) => koreanProblems(say(advice, "ko")))).toEqual([]);
   expect(plainText(unreachable("ko"), "ko")).toBe("목표: 1위로 끝내기 — 싼 화료로는 3위 그대로 끝나요. 한 번의 화료로는 닿지 않아요.");
   expect(plainText(unreachable("ja"))).toBe("目標：トップ終了 — 安いアガリでは3着のまま終わります。一度のアガリでは届きません。");
 });
 
-test("조사 검사는 어긋난 조사를 찾아낸다", () => {
+test("助詞の検査は、合わない助詞を見つける", () => {
   const after = (face: string, s: string) => wrongJosa([{ t: "tile", face }, { t: "text", s }]);
   expect([after("9p", "를 버려요"), after("3z", "은 현물"), after("6z", "으로"), after("9p", "을 버려요")]).toEqual([["9통를 버려요"], ["서은 현물"], ["발으로"], []]);
 });
 
-test("남은 대기가 없으면 패 이름 자리를 비워 두지 않는다", () => {
+test("残りの待ちがなければ、牌の名前の場所を空けておかない", () => {
   const bodyIn = (lang: Lang) =>
     plainText(bookOf(lang).reasons.waitLess({ kinds: [], count: 0, diff: 6, top: [{ t: "tile", face: "5m" }] }).body, lang);
   expect(bodyIn("ko")).toBe("남은 대기는 0장으로, 5만보다 6장 적어요.");
@@ -83,11 +83,11 @@ test("韓国語の用語、役の名前、読みにも日本語の文字がな�
   expect(rubyOf({ t: "num", value: 1, unit: "翻" }, "ko")).toEqual({ text: "1판", reading: null });
 });
 
-test("먼 샹텐도 숫자가 아니라 소리로 적는다", () => {
+test("遠いシャンテンも、数字ではなく音で書く", () => {
   expect([1, 3, 4, 6].map((shanten) => plainText(shantenName(shanten, "ko"), "ko"))).toEqual(["이샹텐", "산샹텐", "스샹텐", "로샹텐"]);
 });
 
-test("한국어 후보 이름과 요약", () => {
+test("韓国語の候補の名前と要約", () => {
   const { explanation } = say(advise(EXAMPLES.five)!, "ko");
   expect(plainText(explanation.ranking[0]!.headline.inlines, "ko")).toBe("서가의 현물이고, 이샹텐을 지킬 수 있다");
   expect(plainText(explanation.planVerdict!, "ko")).toBe("공수판단: 돌리기");

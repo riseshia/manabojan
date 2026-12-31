@@ -9,25 +9,25 @@ export type LeafWait = {
   count: number;
   ron: LeafValue | null;
   tsumo: LeafValue | null;
-  /** 리치하지 않았을 때. 후로한 손이면 위와 같다 */
+  /** リーチしなかったとき。鳴いた手なら上と同じ */
   damaRon: LeafValue | null;
   damaTsumo: LeafValue | null;
 };
 export type HandDraw = { kind: TileKind; count: number; by: ("pon" | "chi")[]; children: HandNode[] };
-/** 샹텐은 그대로지만 손이 넓어지는 쯔모. width는 넓어진 뒤의 유효패 장수 */
+/** シャンテンはそのままで、手が広がるツモ。widthは広がったあとの受け入れの枚数 */
 export type Widening = { count: number; width: number };
-/** 13장 손 하나와, 거기서 쯔모로 나아갈 수 있는 손들 */
+/** 13枚の手一つと、そこからツモで進める手 */
 export type HandNode = {
   hand: Hand;
   shanten: number;
   ukeire: number;
   isMenzen: boolean;
   waits: LeafWait[];
-  /** 전개하지 않은 손이면 null */
+  /** 展開していない手ならnull */
   draws: HandDraw[] | null;
 };
 
-/** full = 샹텐을 유지하는 타패 전부, narrow = 가장 넓은 것 하나만 */
+/** full = 進んだシャンテンを保つ打牌のすべて、narrow = そのうち最も広い一つだけ */
 type Breadth = "full" | "narrow";
 
 export type HandGraph = {
@@ -50,7 +50,7 @@ function leafValue(value: WinValue | NoWin): LeafValue | null {
   };
 }
 
-/** 리치 한 판을 뺀다. 리치 말고 역이 없으면 화료할 수 없다. points는 다시 구하지 않으므로 han과 fu만 쓴다 */
+/** リーチの翻を引く。リーチのほかに役がなければアガれない。pointsは求め直さないので、hanとfuだけを使う */
 function withoutRiichi(value: LeafValue | null): LeafValue | null {
   if (!value || value.yakuman > 0) return value;
   const yaku = value.yaku.filter((id) => id !== "riichi" && id !== "doubleRiichi");
@@ -67,7 +67,7 @@ export function winContext(sight: Sight, change: Partial<WinContext>): WinContex
   };
 }
 
-/** 5에만 있는 적5의 표기 */
+/** 5だけにある赤5の表記 */
 function redFaceOf(kind: TileKind): TileFace | null {
   const face = faceOf(kind);
   return face[0] === "5" && face[1] !== "z" ? `0${face[1]}` : null;
@@ -80,11 +80,11 @@ export function asDoubleRiichi(node: HandNode): HandNode {
   return { ...node, waits: node.waits.map((wait) => ({ ...wait, ron: raise(wait.ron), tsumo: raise(wait.tsumo) })) };
 }
 
-/** 한 번의 분석에서만 쓰고 버리는 그래프. 같은 손은 한 번만 계산한다 */
+/** 1回の分析だけで使い捨てるグラフ。同じ手は一度だけ計算する */
 export function createHandGraph(sight: Sight, canRiichi: boolean): HandGraph {
   const { unseen, view } = sight;
   const held = countKinds([...heldTiles(view), ...view.hand.melds.flatMap((meld) => meld.tiles)]);
-  /** 이미 보이는 적5는 대기로 남아 있지 않다 */
+  /** すでに見えている赤5は、待ちに残っていない */
   const seenFaces = new Set([
     ...sight.visibleFaces, ...heldTiles(view), ...view.hand.melds.flatMap((meld) => meld.tiles),
     ...(view.respondingTo ? [view.respondingTo.tile] : []),
@@ -105,10 +105,10 @@ export function createHandGraph(sight: Sight, canRiichi: boolean): HandGraph {
 
   const shantenOf = (hand: Hand) => remember(shantens, keyOf(hand), () => core.shanten(hand).min);
 
-  /** 아직 뽑을 수 있는 장수. 전개하면서 가상으로 뽑은 패는 뺀다 */
+  /** まだツモれる枚数。展開しながら仮に引いた牌は除く */
   function availableOf(hand: Hand): number[] {
     const own = countKinds(tilesOf(hand));
-    // 울어 온 패는 강에서 이미 보였으므로 새로 뽑은 패로 세지 않는다.
+    // 鳴いて取った牌は河ですでに見えているので、新しく引いた牌には数えない。
     const hasCalled = hand.melds.length > view.hand.melds.length;
     const called = hasCalled ? kindOf(view.respondingTo!.tile) : null;
     return unseen.map((count, kind) => {
@@ -212,7 +212,7 @@ export function createHandGraph(sight: Sight, canRiichi: boolean): HandGraph {
   return { nodeOf: (hand) => create(hand, "full"), wideningsOf, ukeireOf, shantenOf, availableOf };
 }
 
-/** 그래프에서 닿는 텐파이 전부 */
+/** グラフから届くテンパイのすべて */
 export function leavesOf(node: HandNode, found = new Set<HandNode>()): Set<HandNode> {
   if (found.has(node)) return found;
   if (node.shanten <= 0) found.add(node);

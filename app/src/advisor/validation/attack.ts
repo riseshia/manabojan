@@ -9,22 +9,22 @@ export type AttackRecord = {
   seed: number;
   hand: string;
   turn: number;
-  /** 가장 좋은 타패 뒤의 샹텐 */
+  /** 最も良い打牌のあとのシャンテン */
   shanten: number;
   best: TileFace;
   engine: Choice;
   simple: Choice;
   results: { tile: TileFace; ev: number; winRate: number; averageWin: number; isShantenBack: boolean }[];
-  /** 샹텐을 되돌리지 않는 타패 가운데 최선. 후퇴가 정말 필요한 국면이 얼마나 있는지 본다 */
+  /** シャンテンを戻さない打牌のうちの最善。戻すことが本当に必要な局面がどれだけあるかを見る */
   bestForward: Choice;
   elapsed: number;
 };
-/** loss는 최선 대신 이 타패를 골라 잃는 국당 평균 득점 */
+/** lossは、最善の代わりにこの打牌を選んで失う、1局あたりの平均得点 */
 type Choice = { tile: TileFace; loss: number; isShantenBack: boolean };
 
 /**
- * 표본 절반으로 최선을 고르고 나머지 절반으로 차이를 잰다. 같은 표본으로 고르고 재면
- * 우연히 높게 나온 후보가 최선이 되어 손실이 부풀려진다.
+ * 標本の半分で最善を選び、残りの半分で差を測る。同じ標本で選んで測ると、
+ * たまたま高く出た候補が最善になり、損失がふくらむ。
  */
 function lossOf(results: CandidateResult[], tile: TileFace): number {
   const chosen = results.find((result) => result.tile === tile)!;
@@ -45,7 +45,7 @@ function shantenAfter(view: PlayerView, tile: TileFace): number {
 
 export type Truth = { seed: number; results: CandidateResult[] };
 
-/** 엔진과 무관한 측정이라 파일에 남겨 두고 여러 번 채점에 쓴다 */
+/** エンジンと関係のない測定なので、ファイルに残して何度も採点に使う */
 export function measureTruth(seed: number, samples: number): Truth | null {
   const view = quietPosition(seed);
   return view && { seed, results: measureDiscards(view, samples, seed) };

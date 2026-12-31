@@ -1,4 +1,4 @@
-import { core } from "../../bakeoff/claude/index.ts";
+import { core } from "../../core/index.ts";
 import type { Sample, SampleInput, SampleLabel } from "./samples.ts";
 
 export type Cell = {

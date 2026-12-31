@@ -17,12 +17,12 @@ export const MASK_FRAGMENT = `#version 300 es
 precision mediump float; flat in vec4 vGlow; out vec4 frag;
 void main() { frag = vec4(vGlow.rgb * vGlow.a, step(.001, vGlow.a)); }`;
 
-/** vData: 図柄の層（-1は無地）、暗さ、不透明度。vGlow: 強調の色と強さ */
+/** vData: 図柄の層（-1は無地）、暗さ、不透明度、ドラなら1。uSheenは光の帯の位置。vGlow: 強調の色と強さ */
 export const LIT_FRAGMENT = `#version 300 es
 precision highp float; precision highp sampler2DShadow; precision highp sampler2DArray;
 in vec3 vPos, vNor, vLocal, vLocalNor; flat in vec4 vData, vGlow;
 uniform int uMat; uniform vec3 uEye, uLight, uHalf; uniform mat4 uLightVP;
-uniform sampler2DShadow uShadow; uniform sampler2DArray uTiles; uniform sampler2D uPanel; uniform bool uIsEven;
+uniform sampler2DShadow uShadow; uniform sampler2DArray uTiles; uniform sampler2D uPanel; uniform bool uIsEven; uniform float uSheen;
 out vec4 frag;
 
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
@@ -94,6 +94,14 @@ void main() {
   vec3 c = base * (ambient + vec3(1.02, .96, .86) * nl * sh * 1.02) * pool;
   float F = .04 + .96 * pow(1. - max(dot(N, V), 0.), 5.);
   c += spec * F * env(reflect(-V, N), rough) * mix(.45, 1., sh) * pool + glow;
+  if (uMat == 0 && vData.w > 0. && vLocalNor.y > .5) {
+    // 斜めの白い光の帯。ふだんは左上に留まり、uSheenが進むと右へ抜けて左から戻る
+    float travel = smoothstep(0., 1., uSheen) * 2.3, across = vLocal.x + vLocal.z * .58, aa = fwidth(across);
+    float from = across + .52 - (travel > 1.45 ? travel - 2.3 : travel);
+    float band = smoothstep(-aa, aa, from) * (1. - smoothstep(.46 - aa, .46 + aa, from));
+    // 地はもともと白に近いので、帯の外を沈めて際立たせる。足さずに掛けて、図柄を白く飛ばさない
+    c = mix(c * .66, c * 1.9 + .12, band);
+  }
   if (uMat == 0) {
     c *= 1. - vData.y;
     // 図柄の面は縁だけ、側面と背は全体を光らせる。図柄には色を掛けない

@@ -27,7 +27,7 @@ const ronOf = (candidate: Candidate) => Object.fromEntries(candidate.waits.map((
 const reason = <C extends ReasonCode>(candidate: Candidate, code: C) =>
   candidate.reasons.find((each): each is Extract<typeof each, { code: C }> => each.code === code);
 
-test("① 완전 이샹텐: 유효패 20 / 16 / 12장", () => {
+test("① 完全イーシャンテン: 受け入れは20 / 16 / 12枚", () => {
   const advice = adviceOf("one");
   expect(ukeire(find(advice, "1z"))).toEqual(["5m 8m 4p 5p 7p 9p", 20]);
   expect(ukeire(find(advice, "5p"))).toEqual(["5m 8m 4p 7p", 16]);
@@ -36,7 +36,7 @@ test("① 완전 이샹텐: 유효패 20 / 16 / 12장", () => {
   expect(rankOf(advice, "1z")).toBe(1);
 });
 
-test("② 대기와 타점: 화료패마다 리치와 다마를 나눈다", () => {
+test("② 待ちと打点: アガリ牌ごとにリーチとダマを分ける", () => {
   const advice = adviceOf("two");
   expect(ukeire(find(advice, "5m:riichi"))).toEqual(["6m 9m", 6]);
   expect(ronOf(find(advice, "5m:riichi"))).toEqual({ "6m": [3900, 30, 3], "9m": [2000, 30, 2] });
@@ -50,7 +50,7 @@ test("② 대기와 타점: 화료패마다 리치와 다마를 나눈다", () =
   expect(ranks[2]).toBeGreaterThan(ranks[1]!);
 });
 
-test("③ 접는 순서: 현물 두 장으로 2순, 스지 7통에도 남는 대기가 있다", () => {
+test("③ オリる順番: 現物2枚で2巡しのげ、スジの7筒にも残る待ちがある", () => {
   const advice = adviceOf("three");
   const fold = find(advice, "4p");
   expect(rankOf(advice, "4p")).toBe(1);
@@ -69,15 +69,15 @@ test("③ 접는 순서: 현물 두 장으로 2순, 스지 7통에도 남는 대
   ]));
 });
 
-test("④ 현물이 없을 때: 벽 3, 끝 스지 3, 자패 6, 안쪽 스지 26가지", () => {
+test("④ 現物がないとき: 壁3、端のスジ3、字牌6、内側のスジ26通り", () => {
   const advice = adviceOf("four");
   const danger = (key: string) => find(advice, key).danger[0]!;
   expect(danger("9s")).toMatchObject({ label: "kabe", combinations: 3 });
   expect(danger("1m")).toMatchObject({ label: "suji", combinations: 3 });
   expect(danger("7z")).toMatchObject({ label: "honor", combinations: 6 });
   expect(danger("3m")).toMatchObject({ label: "suji", combinations: 26 });
-  // 기획은 9삭이 1위, 7z가 그 아래였다. CPU 1만 2천 국에서 쏘인 비율은 자패 6가지 1.4±0.2%, 끝 스지 3가지 1.5±0.3%,
-  // 벽 3가지 3.2±1.2%로 순서를 가를 수 없어, 셋이 나머지보다 앞선다는 것까지만 확인한다.
+  // 企画では9索が1位で、7zはその下だった。CPUの1万2千局で放銃した割合は、字牌6通りが1.4±0.2%、端のスジ3通りが1.5±0.3%、
+  // 壁3通りが3.2±1.2%で順番を分けられないので、この三つがほかより上であることだけを確かめる。
   expect(find(advice, "9s").plan).toBe("fold");
   const safest = ["9s", "1m", "7z"].map((key) => rankOf(advice, key));
   expect(Math.min(...safest)).toBe(1);
@@ -86,7 +86,7 @@ test("④ 현물이 없을 때: 벽 3, 끝 스지 3, 자패 6, 안쪽 스지 26�
   }
 });
 
-test("④ 근거 패 4만을 없애면 1만의 스지도 사라진다", () => {
+test("④ 根拠の4萬をなくすと、1萬のスジも消える", () => {
   const river = "3z9p1s4m2z6m4z9m1p4p*";
   const others = ["4z2z1m8s3z5z6z7m3s9p", "1z6z9m2z4z1p5z9m2s", "3z1z6z8s1p9p2z7p8m"] as const;
   const view = (dealer: string) => positionView({
@@ -100,7 +100,7 @@ test("④ 근거 패 4만을 없애면 1만의 스지도 사라진다", () => {
   expect(reason(without4m, "MUSUJI")!.evidence).toEqual([{ at: "absent", player: 0, kind: kindOf("4m") }]);
 });
 
-test("⑤ 돌아가기: 현물 6삭으로 이샹텐을 유지한다", () => {
+test("⑤ 回し打ち: 現物の6索でイーシャンテンを保つ", () => {
   const advice = adviceOf("five");
   const detour = find(advice, "6s");
   expect(rankOf(advice, "6s")).toBe(1);
@@ -113,7 +113,7 @@ test("⑤ 돌아가기: 현물 6삭으로 이샹텐을 유지한다", () => {
   expect([advice.discardConfidence, advice.planConfidence]).toEqual(["clear", "clear"]);
 });
 
-test("⑥ 점수 상황: 아무 화료나 1위이므로 다마, 동1국이면 리치", () => {
+test("⑥ 点数状況: どのアガリでもトップなのでダマ、東1局ならリーチ", () => {
   const advice = adviceOf("six");
   expect(advice.goal).toMatchObject({ kind: "final", target: 1, reach: "any" });
   expect(rankOf(advice, "5m")).toBe(1);
@@ -125,7 +125,7 @@ test("⑥ 점수 상황: 아무 화료나 1위이므로 다마, 동1국이면 �
   expect(even?.candidateId).toBe(find(advice, "5m:riichi").id);
 });
 
-test("⑦ 애매한 국면: 타점, 위험, 점수의 사실", () => {
+test("⑦ 迷う局面: 打点、危険、点数の事実", () => {
   const advice = adviceOf("seven");
   const riichi = find(advice, "8s:riichi");
   const dama = find(advice, "8s");
@@ -135,7 +135,7 @@ test("⑦ 애매한 국면: 타점, 위험, 점수의 사실", () => {
   const tsumo = (candidate: Candidate) => candidate.outcomes.find(({ event }) => event === "tsumo")!.points;
   expect([tsumo(riichi), tsumo(dama)]).toEqual([5200, 2700]);
   expect(riichi.danger[0]!.combinations).toBe(30);
-  // 리치 론 3900점: 친(2)과 북가(1)에게서는 30900점으로 1위에 100점 모자란다.
+  // リーチのロン3900点: 親(2)と北家(1)からでは30900点で、トップに100点足りない。
   const wins = riichi.reasons.filter((each) => each.code === "WIN_PLACE" && each.method === "ron" && each.points === 3900);
   expect(wins).toEqual(expect.arrayContaining([
     expect.objectContaining({ from: [1, 2], score: 30900, gapToFirst: 100, place: 2 }),
@@ -149,14 +149,14 @@ test("⑦ 애매한 국면: 타점, 위험, 점수의 사실", () => {
   expect(fold.ukeire.tiles).toHaveLength(3);
 });
 
-test("⑦ 8삭 리치가 1위다", () => {
-  // 기획의 의도는 2통, 8삭 다마까지 셋이 공동 1위다. 순위 확률과 방총률을 CPU 대국에 맞춘 뒤로는 리치가 앞선다.
+test("⑦ 8索切りリーチが1位になる", () => {
+  // 企画では、2筒と8索のダマも入れた三つが同じ1位だった。着順の確率と放銃率をCPUの対局に合わせてからは、リーチが上に来る。
   const advice = adviceOf("seven");
   expect(rankOf(advice, "8s:riichi")).toBe(1);
   expect(rankOf(advice, "8s")).toBe(2);
 });
 
-test("⑧ 우는 쪽: 백 퐁은 역이 확정되고 이샹텐이 된다", () => {
+test("⑧ 鳴くほう: 白をポンすると役が確定し、イーシャンテンになる", () => {
   const advice = adviceOf("eight");
   const best = find(advice, "5z5z>9m");
   expect(rankOf(advice, "5z5z>9m")).toBe(1);
@@ -165,7 +165,7 @@ test("⑧ 우는 쪽: 백 퐁은 역이 확정되고 이샹텐이 된다", () =>
   expect(best.callable.map(({ kind, keepsYaku }) => [faceOf(kind), keepsYaku]))
     .toEqual(["5p", "6p", "8p", "4s", "8s"].map((face) => [face, true]));
   expect(ukeire(find(advice, "5z5z>6p"))).toEqual(["5p 8p 4s", 12]);
-  // 남은 적5통으로 화료하면 한 판이 더 붙는다.
+  // 残りの赤5筒でアガると、もう1翻付く。
   expect(find(advice, "5z5z>6p").value).toMatchObject({ min: 3900, max: 7700 });
   const pass = find(advice, "pass");
   expect(ukeire(pass)).toEqual(["5p 6p 8p 4s 8s 5z", 17]);
@@ -174,7 +174,7 @@ test("⑧ 우는 쪽: 백 퐁은 역이 확정되고 이샹텐이 된다", () =>
   expect(advice.limits).toContainEqual({ code: "CALL_RANKING_PROVISIONAL" });
 });
 
-test("⑨ 스루하는 쪽: 치하면 텐파이지만 역이 없다", () => {
+test("⑨ スルーするほう: チーするとテンパイだが、役がない", () => {
   const advice = adviceOf("nine");
   expect(rankOf(advice, "pass")).toBe(1);
   expect(ukeire(find(advice, "pass"))).toEqual(["1p 4p 7p", 11]);
@@ -191,7 +191,7 @@ test("⑨ 스루하는 쪽: 치하면 텐파이지만 역이 없다", () => {
   expect(wide.ukeire.tiles).toHaveLength(9);
 });
 
-test("추가 회귀: 4삭은 1300점, 1삭은 8000점이고 다마로는 1삭만 론할 수 있다", () => {
+test("追加の回帰: 4索は1300点、1索は8000点で、ダマでは1索だけロンできる", () => {
   const advice = advise(positionView({
     rivers: ["1z", "9m", "1z", "9m"], hand: "123m789m123p55z235s", me: "南", dora: "6z",
   }))!;
@@ -202,7 +202,7 @@ test("추가 회귀: 4삭은 1300점, 1삭은 8000점이고 다마로는 1삭만
   expect(reason(dama, "DAMA_NO_YAKU")).toMatchObject({ kinds: [kindOf("4s")], isAll: false });
 });
 
-test("4.4 목표: 8000점 4위는 1위에 닿지 않고, 3위는 직격 5800점 이상이다", () => {
+test("4.4 目標: 8000点の4着はトップに届かず、3着には直撃5800点以上が要る", () => {
   const view = { ...EXAMPLES.six, me: 3 as const, dealer: 0 as const, scores: [40000, 33000, 19000, 8000] as [number, number, number, number], deposits: 0, honba: 0 };
   const from = (place: 1 | 3, player: number | null) => requirementsFor(view, place).find((route) => route.from === player)!.points;
   expect(from(1, 0)).toBeGreaterThan(12000);
@@ -212,8 +212,8 @@ test("4.4 목표: 8000점 4위는 1위에 닿지 않고, 3위는 직격 5800점 
   expect(from(3, 0)).toBeLessThanOrEqual(12000);
 });
 
-test("후리텐은 이번에 버리는 패도 본다", () => {
-  // 23456m에서 7만을 버리면 1·4·7만 대기인데 7만이 내 버림패가 된다.
+test("フリテンでは、この打牌で捨てる牌も見る", () => {
+  // 23456mから7萬を切ると1・4・7萬待ちになるが、7萬が自分の捨て牌になる。
   const advice = advise(positionView({ rivers: ["", "", "", ""], hand: "234567m234p55s678s", me: "南", dora: "1z", drawn: "7m" }))!;
   const waiting = find(advice, "7m");
   expect(ukeire(waiting)[0]).toBe("1m 4m 7m");

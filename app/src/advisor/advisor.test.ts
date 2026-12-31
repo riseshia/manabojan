@@ -6,19 +6,19 @@ import { EXAMPLES } from "./testing/examples";
 import { roundViews } from "./testing/rounds";
 import type { Advice } from "./types";
 
-// 국면을 수백 번 평가하므로 기본 5초로는 바쁜 기계에서 모자란다.
+// 局面を何百回も評価するので、既定の5秒では混んだマシンで足りない。
 vi.setConfig({ testTimeout: 120_000 });
 
 const LEVELS: Level[] = ["low", "mid", "high"];
 const sampled = [1, 2, 3, 4, 5, 6].flatMap((seed) => roundViews(seed).filter((_, index) => index % 9 === seed % 9));
 
-test("PlayerView 말고는 상태, 이벤트, 패산, 난수에 닿지 않는다", () => {
+test("PlayerViewのほかには、状態、イベント、牌山、乱数に触れない", () => {
   const files = readdirSync(import.meta.dirname).filter((name) => name.endsWith(".ts") && !name.endsWith(".test.ts"));
-  const banned = /createRound|applyAction|replay|viewFor|pendingDecisions|resultOf|auditTiles|simpleCpu|RoundState|CoreEvent|Math\.random|Date\.now|bakeoff/;
+  const banned = /createRound|applyAction|replay|viewFor|pendingDecisions|resultOf|auditTiles|simpleCpu|RoundState|CoreEvent|Math\.random|Date\.now|\.\.\/core\//;
   for (const name of files) expect([name, banned.exec(readFileSync(`${import.meta.dirname}/${name}`, "utf8"))]).toEqual([name, null]);
 });
 
-test("입력을 바꾸지 않고, 같은 입력이면 답이 같다", () => {
+test("入力を変えず、同じ入力なら答えも同じになる", () => {
   for (const view of Object.values(EXAMPLES)) {
     const before = structuredClone(view);
     const first = advise(view);
@@ -27,14 +27,14 @@ test("입력을 바꾸지 않고, 같은 입력이면 답이 같다", () => {
   }
 });
 
-test("숨은 CPU 유형은 답에 영향을 주지 않는다", () => {
+test("隠れたCPUの種類は答えに影響しない", () => {
   for (const view of Object.values(EXAMPLES)) {
     const other: PlayerView = { ...view, opponentStyles: ["hidden", "hidden", "hidden", "hidden"] };
     expect(advise(other)).toEqual(advise({ ...view, opponentStyles: [null, null, null, null] }));
   }
 });
 
-test("성향은 사실을 바꾸지 않는다", () => {
+test("打ち方の設定は事実を変えない", () => {
   const facts = (advice: Advice) => advice.candidates.map(({ plan, reasons, forecast, ...rest }) => rest);
   for (const name of ["two", "seven", "eight"] as const) {
     const base = facts(advise(EXAMPLES[name])!);
@@ -46,7 +46,7 @@ test("성향은 사실을 바꾸지 않는다", () => {
   }
 });
 
-test("성향 때문에 1위가 바뀌면 표준 설정의 1위를 함께 낸다", () => {
+test("打ち方の設定で1位が変わったら、標準の設定での1位も一緒に出す", () => {
   for (const view of Object.values(EXAMPLES)) {
     for (const level of LEVELS) {
       const styled = advise(view, { firstPlaceDrive: level, bigLossAversion: level })!;
@@ -56,8 +56,8 @@ test("성향 때문에 1위가 바뀌면 표준 설정의 1위를 함께 낸다"
   }
 });
 
-describe("실제 대국의 국면", () => {
-  test("모든 합법 타패와 울기를 순위에 넣는다", () => {
+describe("実際の対局の局面", () => {
+  test("合法な打牌と鳴きをすべて順位に入れる", () => {
     expect(sampled.length).toBeGreaterThan(30);
     for (const view of sampled) {
       const { candidates, ranking, unrated } = advise(view)!;
@@ -72,7 +72,7 @@ describe("실제 대국의 국면", () => {
     }
   });
 
-  test("순위는 1부터 빈틈없이 이어진다", () => {
+  test("順位は1から抜けなく続く", () => {
     for (const view of sampled) {
       const ranks = advise(view)!.ranking.map(({ rank }) => rank);
       expect(ranks[0]).toBe(1);
@@ -80,7 +80,7 @@ describe("실제 대국의 국면", () => {
     }
   });
 
-  test("화료할 수 있으면 화료를 추천한다", () => {
+  test("アガれるなら、アガリを推奨する", () => {
     const wins = Array.from({ length: 12 }, (_, seed) => roundViews(seed + 1)).flat()
       .filter(({ legalActions }) => legalActions.some(({ type }) => type === "ron" || type === "tsumo"));
     expect(wins.length).toBeGreaterThan(5);

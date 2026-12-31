@@ -1,0 +1,9 @@
+{
+  "name": "majang-forecast",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "test": "node --test forecast.test.ts",
+    "typecheck": "../core/node_modules/.bin/tsc --noEmit"
+  }
+}

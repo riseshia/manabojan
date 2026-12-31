@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { core } from "../../bakeoff/claude/index.ts";
-import type { RoundResult } from "../../bakeoff/contract/types.ts";
+import { core } from "../../core/index.ts";
+import type { RoundResult } from "../../core/contract.ts";
 import { checkHiddenInfo, checkRoundTrip } from "./checks.ts";
 import { resultOf } from "./decisions.ts";
 import { playMatch } from "./playMatch.ts";

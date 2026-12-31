@@ -1,11 +1,13 @@
 import type { PlayerView } from "@contract";
+import { briefOf } from "./brief";
 import { createDrafts } from "./candidates";
 import { MIN_WALL_FOR_RIICHI, SOURCE } from "./constants";
 import { createEvaluator } from "./evaluate";
 import { goalOf } from "./goal";
-import { guideOf } from "./guide";
 import { createHandGraph } from "./handGraph";
-import { calmTop, flipsOf, judge, limitsOf, topUnder } from "./ranking";
+import { kansOf } from "./kan";
+import { opinionsOf } from "./opinion";
+import { flipsOf, judge, limitsOf, topUnder } from "./ranking";
 import { explainReasons } from "./reasons";
 import { sightOf } from "./sight";
 import { type Advice, NORMAL_STYLE, type Style } from "./types";
@@ -17,7 +19,7 @@ function alignRanks(ranks: Map<string, number>, opinions: Advice["opinions"]): M
   return new Map([...ranks].map(([id, rank]) => [id, isFirst(id) ? 1 : levels.indexOf(rank) + 2]));
 }
 
-/** 내가 결정할 차례가 아니면 null */
+/** 自分が決める番でなければnull */
 export function advise(view: PlayerView, style: Style = NORMAL_STYLE): Advice | null {
   if (view.decisionId === null) return null;
   const sight = sightOf(view);
@@ -30,9 +32,9 @@ export function advise(view: PlayerView, style: Style = NORMAL_STYLE): Advice | 
   const standardTop = topUnder(evaluator, drafts, view, NORMAL_STYLE);
   const goal = goalOf(view, drafts);
   const { candidates, rankBy } = explainReasons({ sight, graph, drafts, judgement });
-  const handFirstId = view.respondingTo ? topId : calmTop(sight, drafts);
-  const { guide, opinions } = guideOf({ sight, handFirstId, drafts, candidates, judgement, goal });
+  const { opinions, compare } = opinionsOf({ sight, drafts, candidates, judgement });
   const ranking = rankBy(alignRanks(judgement.ranks, opinions));
+  const ordered = ranking.map(({ candidateId }) => candidates.find(({ id }) => id === candidateId)!);
   return {
     decisionId: view.decisionId,
     kind: view.respondingTo ? "call" : "turn",
@@ -48,12 +50,15 @@ export function advise(view: PlayerView, style: Style = NORMAL_STYLE): Advice | 
     discardConfidence: judgement.discardConfidence,
     lead: judgement.lead,
     planConfidence: judgement.planConfidence,
-    guide,
+    brief: briefOf({ sight, drafts, candidates: ordered, compare }),
     opinions,
     limits: limitsOf(sight, drafts),
     isProvisional: SOURCE === "provisional",
     unrated: view.legalActions.filter(({ type }) => ["ankan", "kakan", "minkan", "kyuushu"].includes(type)),
+    kans: kansOf(sight, candidates),
+    wallCount: view.wallCount,
   };
 }
 
+export { aimsOf, isFar, shownPoints, shownWin } from "./brief";
 export * from "./types";

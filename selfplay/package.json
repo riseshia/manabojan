@@ -5,6 +5,6 @@
   "scripts": {
     "selfplay": "node src/cli.ts",
     "test": "node --test --test-concurrency=4 'src/*.test.ts'",
-    "typecheck": "../bakeoff/node_modules/.bin/tsc --noEmit"
+    "typecheck": "../core/node_modules/.bin/tsc --noEmit"
   }
 }

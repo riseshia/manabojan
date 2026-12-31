@@ -1,8 +1,8 @@
-// 사용법: 정답을 먼저 재고, 그 파일로 엔진을 채점한다
-//   node src/advisor/validation/run.mjs truth --from 1 --count 80 --samples 400 --out <파일>
-//   node src/advisor/validation/run.mjs attack --from 1 --count 80 --truth <파일>
-// 대국: node src/advisor/validation/run.mjs match --from 1 --count 400 --players engine,simple,cpu --out <파일>
-// 저장한 결과 합치기: node src/advisor/validation/run.mjs match --merge <파일>,<파일>
+// 使い方: 先に正解を測り、そのファイルでエンジンを採点する
+//   node src/advisor/validation/run.mjs truth --from 1 --count 80 --samples 400 --out <ファイル>
+//   node src/advisor/validation/run.mjs attack --from 1 --count 80 --truth <ファイル>
+// 対局: node src/advisor/validation/run.mjs match --from 1 --count 400 --players engine,simple,cpu --out <ファイル>
+// 保存した結果を合わせる: node src/advisor/validation/run.mjs match --merge <ファイル>,<ファイル>
 import { spawn } from "node:child_process";
 import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";

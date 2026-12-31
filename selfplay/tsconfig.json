@@ -10,9 +10,9 @@
     "noUncheckedIndexedAccess": true,
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
-    "typeRoots": ["../bakeoff/node_modules/@types"],
+    "typeRoots": ["../core/node_modules/@types"],
     "types": ["node"],
-    "paths": { "@contract": ["../bakeoff/contract/types.ts"] },
+    "paths": { "@contract": ["../core/contract.ts"] },
     "noEmit": true
   },
   "include": ["src"]

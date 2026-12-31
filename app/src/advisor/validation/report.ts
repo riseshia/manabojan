@@ -148,7 +148,7 @@ function reportDanger(records: DangerRecord[]): void {
 
 const BUCKETS = [0, 0.02, 0.05, 0.1, 0.15, 0.2, 0.3, 0.4, 0.5, 0.6, 0.8, 1.01];
 
-/** "20~30%라고 했을 때 실제로 몇 %였나" */
+/** 「20〜30%と言ったとき、実際は何%だったか」 */
 function reportBuckets(name: string, pairs: { predicted: number; actual: number }[]): void {
   console.log(`${name}: n=${pairs.length}, 예측 평균 ${(mean(pairs.map(({ predicted }) => predicted)) * 100).toFixed(1)}%, 실제 ${(mean(pairs.map(({ actual }) => actual)) * 100).toFixed(1)}%`);
   for (let i = 1; i < BUCKETS.length; i++) {

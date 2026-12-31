@@ -35,7 +35,7 @@ const DEAD_WALL_GAP = 0.2;
 
 const HAND_GAP = 0.32;
 const MELD_GAP = 0.22;
-const HAND_LEAN = 0.72;
+const HAND_LEAN = 0.9;
 
 type RowStyle = { row: number; height: number; scale: number; step: number; handStart: number; meldEnd: number; meldScale: number; lean: number };
 // 自分の手牌だけは卓から浮かせて手前に置く。大きく見せても上家の山や副露に当たらず、画面の下端にも収まる
@@ -69,7 +69,7 @@ const PORTRAIT_STEP = 1.005;
 /** 縦に持ったスマホ用。左右の家の手牌は画面の外に切れるので、3人の副露を河と河の間の角へ移す */
 export const PORTRAIT_STYLE: TableStyle = {
   ...COMPACT_STYLE,
-  myRow: { ...COMPACT_STYLE.myRow, step: PORTRAIT_STEP, handStart: -(PORTRAIT_STEP * 14 + HAND_GAP) / 2, lean: 0.98 },
+  myRow: { ...COMPACT_STYLE.myRow, step: PORTRAIT_STEP, handStart: -(PORTRAIT_STEP * 14 + HAND_GAP) / 2, lean: 1.16 },
   areMeldsInCorner: true,
 };
 // 角のうち、3段の河と山の間

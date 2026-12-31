@@ -1,7 +1,7 @@
-import { core } from "../../../bakeoff/claude/index.ts";
-import { ownKindCounts } from "../../../bakeoff/claude/shape.ts";
-import { countKinds, isYaochu } from "../../../bakeoff/claude/tiles.ts";
-import type { Hand, ShantenResult, UkeireResult } from "../../../bakeoff/contract/types.ts";
+import { core } from "../../../core/index.ts";
+import { ownKindCounts } from "../../../core/shape.ts";
+import { countKinds, isYaochu } from "../../../core/tiles.ts";
+import type { Hand, ShantenResult, UkeireResult } from "../../../core/contract.ts";
 
 /**
  * エンジンが最も長く使うシャンテンと有効牌だけを、一色の計算を記憶する方式に替えたコア。値はコアと同じ(styles.test.ts)。

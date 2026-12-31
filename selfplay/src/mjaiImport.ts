@@ -1,8 +1,8 @@
 import { isDeepStrictEqual } from "node:util";
 import { standingsOf } from "../../app/src/match/match.ts";
-import { type CoreEvent, type RoundState, core } from "../../bakeoff/claude/index.ts";
-import { FULL_SET, kindOf, removeTiles } from "../../bakeoff/claude/tiles.ts";
-import type { Action, PlayerIndex, RoundSetup, TileFace } from "../../bakeoff/contract/types.ts";
+import { type CoreEvent, type RoundState, core } from "../../core/index.ts";
+import { FULL_SET, kindOf, removeTiles } from "../../core/tiles.ts";
+import type { Action, PlayerIndex, RoundSetup, TileFace } from "../../core/contract.ts";
 import { resultOf } from "./decisions.ts";
 import { type MjaiEvent, fromPai } from "./mjaiFormat.ts";
 import type { MatchRecord, RoundRecord } from "./record.ts";

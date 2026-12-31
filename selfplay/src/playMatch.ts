@@ -1,8 +1,8 @@
 import { FIRST_ROUND, afterRound } from "../../app/src/match/match.ts";
 import { shuffledWall } from "../../app/src/match/wall.ts";
-import { type CoreEvent, core } from "../../bakeoff/claude/index.ts";
-import { createRandom } from "../../bakeoff/claude/testing/random.ts";
-import type { RoundResult, RoundSetup } from "../../bakeoff/contract/types.ts";
+import { type CoreEvent, core } from "../../core/index.ts";
+import { createRandom } from "../../core/testing/random.ts";
+import type { RoundResult, RoundSetup } from "../../core/contract.ts";
 import type { Player } from "./players.ts";
 import type { MatchRecord, RoundRecord } from "./record.ts";
 

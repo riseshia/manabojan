@@ -5,10 +5,10 @@ import { ja } from "./ja";
 import { ko } from "./ko";
 import type { ForecastLine, Inline } from "./types";
 
-/** line은 라벨용 짧은 말, body는 본문용 문장 */
+/** lineはラベル用の短い言葉、bodyは本文用の文 */
 export type Phrase = { line: Inline[]; body: Inline[] };
 
-/** 양면이 사라진 뒤 남는 대기. pairOnly = 샨퐁과 단기뿐 */
+/** 両面が消えたあとに残る待ち。pairOnly = シャンポンと単騎だけ */
 export type Rest = { level: "none" | "pairOnly" | "some"; shapes: DangerShape[]; combinations: number };
 
 type Compared = { kindCount: number; count: number; diff: number; top: Inline[] };
@@ -16,8 +16,8 @@ type BrokenShape = Extract<ReasonBody, { code: "SHAPE_BROKEN" }>["shape"];
 type Yaku = { yaku: Inline[][] };
 
 /**
- * 이유마다 문장 틀이 받는 사실. 무엇을 말할지는 phrases.ts가 정하고, 언어별 파일은 말하는 법만 정한다.
- * null은 "말하지 않는다"는 뜻이다.
+ * 理由ごとに、文の型が受け取る事実。何を言うかはphrases.tsで決め、言語ごとのファイルは言い方だけを決める。
+ * nullは「言わない」という意味。
  */
 export type ReasonFacts = {
   ukeire: { kinds: TileKind[] | null; kindCount: number; count: number };
@@ -30,7 +30,7 @@ export type ReasonFacts = {
   worthGrowth: { other: Inline[]; count: number; otherCount: number };
   worthWidth: { other: Inline[]; count: number; otherCount: number; backTo: number | null };
   shantenKept: { shanten: number };
-  /** 쯔모 화료를 넘기고 버린다 */
+  /** ツモアガリを見送って切る */
   winPassed: { to: number };
   tenpaiBroken: { to: number };
   shantenBack: { from: number; to: number };
@@ -59,7 +59,7 @@ export type ReasonFacts = {
   usefulConnect: { tile: TileFace };
   safeTileLater: { tile: TileFace; discarded: number };
   almostEqual: { top: Inline[] };
-  genbutsu: { tile: TileFace; seat: Inline; isPassed: boolean; /** 이 샹텐을 지킨 채 돌아갈 수 있다 */ keptShanten: number | null };
+  genbutsu: { tile: TileFace; seat: Inline; isPassed: boolean; /** このシャンテンを保ったまま回せる */ keptShanten: number | null };
   suji: { tile: TileFace; seat: Inline; by: TileKind[]; blocked: TileKind[][]; rest: Rest };
   kabe: { wall: TileKind[]; blocked: TileKind[][]; rest: Rest };
   katasuji: { seat: Inline; by: TileKind; blocked: TileKind[][]; open: TileKind[][]; combinations: number };
@@ -91,7 +91,7 @@ export type PlanVerdict = Exclude<Candidate["plan"], "build"> | "split";
 export type RouteFacts = Pick<PlaceRoute, "method" | "payment"> & { seat: Inline | null; points: number };
 export type CheapWin = { type: "stays"; place: Place } | { type: "dealerContinues" } | { type: "continues" };
 
-/** 언어 하나가 갖춰야 하는 문장 틀 전부. 하나라도 빠지면 타입 오류가 난다 */
+/** 一つの言語がそろえるべき文の型のすべて。一つでも欠ければ型エラーになる */
 export type Phrasebook = {
   reasons: { [K in keyof ReasonFacts]: (facts: ReasonFacts[K]) => Phrase };
   basis: Record<Reason["basis"], string>;
@@ -104,7 +104,7 @@ export type Phrasebook = {
   };
   summary: {
     conclusion: (facts: { confidence: "split" | "tied" | "close" | "clear"; titles: Inline[][] }) => Inline[];
-    /** 공동 1위에서 어느 후보의 이야기인지 */
+    /** 同率1位のうち、どの候補の話か */
     lead: (title: Inline[]) => Inline[];
     but: () => Inline[];
     still: () => Inline[];
@@ -130,7 +130,7 @@ export type Phrasebook = {
     evenScores: () => Inline[];
   };
   goal: {
-    /** toFourth는 내가 4등이면 null */
+    /** toFourthは、自分が4着ならnull */
     early: (facts: { place: Place; toNext: number; toFourth: number | null }) => Inline[];
     anyWin: (target: Place) => Inline[];
     unreachable: (facts: { target: Place; cheap: CheapWin | null }) => Inline[];

@@ -1,4 +1,4 @@
 node_modules/
 dist/
-bakeoff/harness/output/
+core/harness/output/
 selfplay/data/

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { core } from "../../bakeoff/claude/index.ts";
-import { createRandom, shuffle } from "../../bakeoff/claude/testing/random.ts";
-import type { RoundSetup } from "../../bakeoff/contract/types.ts";
+import { core } from "../../core/index.ts";
+import { createRandom, shuffle } from "../../core/testing/random.ts";
+import type { RoundSetup } from "../../core/contract.ts";
 import { shuffleHidden } from "./checks.ts";
 import { decisionsOf, resultOf } from "./decisions.ts";
 import { playMatch } from "./playMatch.ts";

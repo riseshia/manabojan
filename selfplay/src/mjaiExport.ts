@@ -1,6 +1,6 @@
-import type { CoreEvent, RoundState } from "../../bakeoff/claude/index.ts";
-import { kindOf, removeTiles } from "../../bakeoff/claude/tiles.ts";
-import type { RoundSetup } from "../../bakeoff/contract/types.ts";
+import type { CoreEvent, RoundState } from "../../core/index.ts";
+import { kindOf, removeTiles } from "../../core/tiles.ts";
+import type { RoundSetup } from "../../core/contract.ts";
 import { stateAfter } from "./decisions.ts";
 import { type MjaiEvent, toPai } from "./mjaiFormat.ts";
 import type { MatchRecord, RoundRecord } from "./record.ts";

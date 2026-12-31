@@ -26,7 +26,7 @@ function patterns(combinations: number): Inline[] {
   return line`当たるパターンは${num(combinations, "通り")}です${PATTERN_NOTE}。`;
 }
 
-/** 스지나 벽으로 양면이 사라진 뒤 남는 대기를 알려준다 */
+/** スジや壁で両面が消えたあとに残る待ちを伝える */
 function stillDangerous({ level, shapes, combinations }: Rest): Inline[] {
   if (level === "none") return line`残る待ちの形もありません。`;
   if (level === "pairOnly") return line`当たるのは${remainingList(shapes)}だけです。${patterns(combinations)}`;

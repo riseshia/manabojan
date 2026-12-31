@@ -1,7 +1,7 @@
 import { core } from "@core";
 import type { PlayerView, TileFace } from "@contract";
 
-/** 같은 씨앗이면 같은 수가 나온다 (mulberry32) */
+/** 同じシードなら同じ数が出る(mulberry32) */
 function randomFrom(seed: number): () => number {
   let state = seed;
   return () => {
@@ -25,7 +25,7 @@ function shuffledWall(random: () => number): TileFace[] {
   return wall;
 }
 
-/** simpleCpu 넷이 한 국을 두는 동안 나온 결정 시점의 PlayerView 전부 */
+/** simpleCpuの4人が1局を打つあいだの、判断する時点のPlayerViewすべて */
 export function roundViews(seed: number): PlayerView[] {
   const random = randomFrom(seed);
   const roundNumber = ((seed % 4) + 1) as 1 | 2 | 3 | 4;

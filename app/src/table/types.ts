@@ -65,6 +65,9 @@ export type TableWin = { side: Side; kind: "ron" | "tsumo" };
 
 export type TableIntent =
   | { kind: "hover"; key: string | null }
+  /** マウスで押した */
+  | { kind: "click"; key: string }
+  /** 指で押した */
   | { kind: "select"; key: string }
   /** 指を当てたまま横へ滑らせたか、長く押してから離した。選ぶだけで、切らない */
   | { kind: "pick"; key: string }

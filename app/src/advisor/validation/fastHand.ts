@@ -1,17 +1,17 @@
 import type { TileKind } from "@contract";
 
 /**
- * 시뮬레이션 전용의 빠른 샹텐. 엔진과 코어의 코드를 쓰지 않고 따로 계산한다.
- * 한 색에서 "멘쯔 m개(+머리)를 만들려면 몇 장이 모자란가"를 구해 네 색을 합친다.
+ * シミュレーション専用の速いシャンテン計算。エンジンとコアのコードを使わず、別に計算する。
+ * 一色で「メンツm個(+雀頭)を作るには何枚足りないか」を求め、4色を合わせる。
  */
 const IMPOSSIBLE = 99;
 const SETS = 4;
-/** [머리 없음 0~4멘쯔, 머리 있음 0~4멘쯔] */
+/** [雀頭なし 0〜4メンツ, 雀頭あり 0〜4メンツ] */
 type Needs = Uint8Array;
 const needsCache = new Map<number, Needs>();
 
 function computeNeeds(counts: readonly number[], isHonor: boolean): Needs {
-  // 상태: 바로 앞에서 시작한 슌쯔 수, 그 앞에서 시작한 슌쯔 수, 멘쯔 수, 머리
+  // 状態: 一つ前から始めた順子の数、その前から始めた順子の数、メンツの数、雀頭
   let states = new Map<number, number>([[0, 0]]);
   const length = isHonor ? 7 : 9;
   for (let rank = 0; rank < length; rank++) {
@@ -95,17 +95,17 @@ export function shantenOf(counts: Uint8Array): number {
   return Math.min(combine(half, other)[9]! - 1, specialShanten(counts));
 }
 
-/** a와 b를 합쳐 멘쯔 4개와 머리를 만들 때 모자란 장수 */
+/** aとbを合わせてメンツ4個と雀頭を作るときに、足りない枚数 */
 function finish(a: Needs, b: Needs): number {
   let least = IMPOSSIBLE;
   for (let m = 0; m <= SETS; m++) least = Math.min(least, a[m + 5]! + b[SETS - m]!, a[m]! + b[SETS - m + 5]!);
   return least;
 }
 
-/** 샹텐을 줄이는 종류. counts는 13장이다 */
+/** シャンテンが進む種類。countsは13枚 */
 export function improvingKinds(counts: Uint8Array, shanten: number): TileKind[] {
   const suits = [0, 1, 2, 3].map((suit) => needsOf(counts, suit));
-  // 한 장으로 줄어드는 샹텐은 1이므로, 치또이와 국사가 더 멀면 볼 필요가 없다.
+  // 1枚で進むシャンテンは1なので、七対子と国士無双のほうが遠ければ見なくてよい。
   const isSpecialNear = specialShanten(counts) <= shanten;
   const kinds: TileKind[] = [];
   for (let suit = 0; suit < 4; suit++) {

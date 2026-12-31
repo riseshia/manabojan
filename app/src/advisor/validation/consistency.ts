@@ -3,7 +3,7 @@ import { type Explanation, explain, plainText } from "../../explain/index";
 import { type Advice, type Candidate, type ReasonCode, advise } from "../index";
 import { roundViews } from "../testing/rounds";
 
-/** 서로 어긋나거나 규칙에 어긋나는 말. 국면마다 어긋난 후보의 수를 센다 */
+/** 互いに食い違う文や、ルールに合わない文。局面ごとに、食い違った候補の数を数える */
 export type ConsistencyRecord = { at: string; seen: number; found: Record<string, number> };
 
 const YAKUMAN: readonly YakuId[] = [
@@ -14,7 +14,7 @@ const YAKUHAI: Partial<Record<YakuId, string>> = { yakuhaiHaku: "5z", yakuhaiHat
 const SHOWN_WIN = 0.025;
 const DECLARABLE_WALL = 4;
 
-/** 앞으로 내가 뽑을 때마다의 남은 패산 */
+/** これから自分がツモるごとの、残りの山 */
 function wallsAtDraws({ wallCount, respondingTo, me }: PlayerView, isPass: boolean): number[] {
   const first = isPass && respondingTo ? (me - respondingTo.from + 4) % 4 : 4;
   const walls: number[] = [];
@@ -48,7 +48,7 @@ function flawsOf(view: PlayerView, advice: Advice, { goal, cards }: Explanation,
     if (card.forecast.some(({ id }) => id === "han")) flaws.push("역만인데 판수");
     if (has("DORA_LOST")) flaws.push("역만인데 도라로 판이 준다");
   }
-  // 텐파이까지 필요한 쯔모를 뽑은 순간에 패산이 넉넉해야 리치할 수 있다.
+  // テンパイまでに必要な牌をツモった時点で、山が十分残っていなければリーチできない。
   const wallAtTenpai = walls[Math.max(1, shanten) - 1];
   const isDeclaring = steps.some((action) => action.type === "discard" && action.riichi);
   if (!isDeclaring && !isLocked && (wallAtTenpai === undefined || wallAtTenpai < DECLARABLE_WALL)) {
@@ -64,7 +64,7 @@ function flawsOf(view: PlayerView, advice: Advice, { goal, cards }: Explanation,
   return flaws;
 }
 
-/** 한 국에서 다섯 번에 한 번과, 론할 수 있는 때와 종반을 전부 본다 */
+/** 1局のうち5回に1回と、アガれるとき、終盤のすべてを見る */
 export function measureConsistency(seed: number): ConsistencyRecord[] {
   return roundViews(seed).flatMap((view, index): ConsistencyRecord[] => {
     const canWin = view.legalActions.some(({ type }) => type === "ron" || type === "tsumo");

@@ -12,9 +12,9 @@ type SafetyCode = Extract<Reason["code"], "GENBUTSU" | "SUJI" | "KABE" | "KATASU
 const SAFETY_CODES: readonly Reason["code"][] =
   ["SAFETY_BY_PLAYER", "GENBUTSU", "SUJI", "KABE", "KATASUJI", "MUSUJI", "HONOR_DANGER", "OPEN_HAND_DANGER"] satisfies SafetyCode[];
 
-/** 결론 뒤에 붙이는 결정적 이유의 수 */
+/** 結論のあとに付ける、決め手になる理由の数 */
 const DECISIVE_REASONS = 2;
-/** 이유까지 말하는 공동 1위의 수. 나머지는 이름만 부른다 */
+/** 理由まで伝える同率1位の数。残りは名前だけを挙げる */
 const EXPLAINED_TOPS = 3;
 
 function toSentence(reason: Reason, context: PhraseContext, tone: "line" | "body"): Sentence {
@@ -28,7 +28,7 @@ function toSentence(reason: Reason, context: PhraseContext, tone: "line" | "body
   };
 }
 
-/** 후보 id → 힌트 카드. 순위와 방침을 읽지 않으므로 추천이 새지 않는다 */
+/** 候補id → ヒントのカード。順位と方針を読まないので、推奨が漏れない */
 export function explainHints(advice: Advice, lang: Lang = DEFAULT_LANG): Record<Candidate["id"], HintCard> {
   return Object.fromEntries(advice.candidates.map((candidate) => {
     const say = (tone: "line" | "body") => (reason: Reason) => toSentence(reason, { advice, candidate, lang, isHint: true }, tone);
@@ -97,7 +97,7 @@ export function explain(advice: Advice, lang: Lang = DEFAULT_LANG): Explanation 
     const shown = tops.slice(0, EXPLAINED_TOPS);
     for (const top of shown) {
       const candidate = candidateOf.get(top.candidateId)!;
-      // 접으라고 할 때는 왜 손을 포기하는지를 먼저 말하고, 속도는 말하지 않는다.
+      // オリを勧めるときは、なぜ手を諦めるかを先に伝え、速さは言わない。
       const isFold = candidate.plan === "fold";
       const giveUp = isFold ? candidate.reasons.filter(({ code }) => code === "FAR_FROM_WIN") : [];
       const skipped: Reason["code"][] = [top.headline.code, "SHANTEN_KEPT", ...(isFold ? ["UKEIRE", "VALUE_RANGE"] as const : [])];
@@ -152,7 +152,7 @@ export function explain(advice: Advice, lang: Lang = DEFAULT_LANG): Explanation 
 
 const concat = (...parts: Inline[][]): Inline[] => join(parts, "");
 
-/** 울기는 어느 패로 우는지, 타패는 리치하는지가 행동이다 */
+/** 鳴きはどの牌で鳴くか、打牌はリーチするかを行動と見る */
 function actionKey({ steps }: Candidate): string {
   const [first] = steps;
   if (first.type === "pon" || first.type === "chi") return `${first.type}:${first.use.join("")}`;
@@ -201,7 +201,8 @@ function goalPhrase(goal: Goal, { me, dealer }: Advice, lang: Lang): Inline[] {
 }
 
 export * from "./types";
-export { type GuideLine, type GuideOption, type GuideText, type MoveNote, explainGuide } from "./guide";
+export { type GuideLine, type GuideOption, type GuideText, explainGuide, isSameKan } from "./guide";
+export { aimName, figure } from "./figures";
 export { DEFAULT_LANG, LANGS, type Lang } from "../i18n/lang";
-export { GLOSSARY, type TermId, glossaryOf } from "./glossary";
+export { GLOSSARY, TERM_FACTS, type TermId, glossaryOf } from "./glossary";
 export { numberReading, plainText, rubyOf } from "./inline";

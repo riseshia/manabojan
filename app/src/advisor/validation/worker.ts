@@ -7,7 +7,7 @@ import { measureHazard } from "./hazard";
 import { measureRound } from "./match";
 import { measureShape } from "./shape";
 
-/** run.mjs가 조각마다 프로세스 하나로 띄운다. 결과는 한 줄에 하나씩 JSON으로 낸다 */
+/** run.mjsが、分けた分ごとに一つのプロセスとして起動する。結果は1行に一つずつJSONで出す */
 export function run(mode: string, seeds: number[], options: Record<string, string>): void {
   const truths = mode === "attack" ? (JSON.parse(readFileSync(options.truth!, "utf8")) as Truth[]) : [];
   const measure = (seed: number): unknown => {

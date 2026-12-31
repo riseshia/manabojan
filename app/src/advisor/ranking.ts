@@ -2,19 +2,19 @@ import type { Level, PlayerView } from "@contract";
 import { BASE_WOBBLE, CLOSE_GAP, DANGER_GAP, NOTABLE_POINTS, NOTABLE_POINT_RATIO, NOTABLE_WIN, SAFER_GAP, SAME_HAND_GAP, SAME_POINTS_GAP, SAME_WIN_GAP, TIE_GAP, WOBBLES } from "./constants";
 import type { Draft } from "./candidates";
 import { type Evaluation, type Scenario, createEvaluator } from "./evaluate";
-import { type Sight, sightOf } from "./sight";
+import type { Sight } from "./sight";
 import { PLAYERS } from "./tiles";
-import { type Confidence, type FlipCondition, type Forecast, type Lead, type Limit, NORMAL_STYLE, type Style } from "./types";
+import { type Confidence, type FlipCondition, type Forecast, type Lead, type Limit, type Style } from "./types";
 
 type Evaluator = ReturnType<typeof createEvaluator>;
 
 export type Judgement = {
-  evaluations: Evaluation[]; // 좋은 순
-  /** 후보 id → 예측. 순위를 매긴 것과 같은 조건에서 구한다 */
+  evaluations: Evaluation[]; // 良い順
+  /** 候補id → 予測。順位を付けたときと同じ条件で求める */
   forecasts: Map<string, Forecast>;
-  /** 후보 id → 순위 */
+  /** 候補id → 順位 */
   ranks: Map<string, number>;
-  /** 가중치를 흔들면 1위가 되는 후보. 갈리지 않으면 1위 하나뿐 */
+  /** 重みを揺らすと、ほかの候補が1位になるか */
   isSplit: boolean;
   discardConfidence: Confidence;
   lead: Lead | null;
@@ -25,8 +25,8 @@ const LEVELS: readonly Level[] = ["low", "mid", "high"];
 const WAIT_SHIFT = 2;
 
 /**
- * 좋은 순. 다만 샹텐을 되돌리는 후보가 오차 안에서만 앞서면 나아가는 후보를 1위로 올린다.
- * 그 차이로는 되돌리는 이유를 말할 수 없기 때문이다.
+ * 良い順。ただし、シャンテンを戻す候補が誤差の範囲で上にいるだけなら、進む候補を1位に上げる。
+ * その差では、戻す理由を説明できないため。
  * 同じように、誤差の範囲で上にいるだけの牌がずっと危なく、代わりに得るものもないなら、安全な牌を1位にする
  */
 export function evaluateAll(evaluator: Evaluator, drafts: Draft[], scenario: Scenario): Evaluation[] {
@@ -54,7 +54,7 @@ export function isNeedlessRisk(a: Forecast, b: Forecast): boolean {
   return !isFaster && !isBigger;
 }
 
-/** 이 조건에서 지금의 1위를 분명히 앞지르는 후보. 없으면 null */
+/** この条件で、今の1位をはっきり上回る候補。なければnull */
 function overtaking(evaluations: Evaluation[], topId: string): string | null {
   const [best] = evaluations;
   const top = evaluations.find(({ id }) => id === topId)!;
@@ -137,15 +137,6 @@ export function judge(evaluator: Evaluator, drafts: Draft[], view: PlayerView, s
 
 export function topUnder(evaluator: Evaluator, drafts: Draft[], view: PlayerView, style: Style): string {
   return evaluateAll(evaluator, drafts, { style, standing: view, wobble: BASE_WOBBLE, extraWaits: 0 })[0]!.id;
-}
-
-/** 他家の立直も副露も気にしないときの1位。推奨が守りのために変わったかどうかを、これと比べて知る */
-export function calmTop({ view }: Sight, drafts: Draft[]): string {
-  const players = view.players.map((player, index) =>
-    index === view.me ? player : { ...player, riichi: { ...player.riichi, status: "none" as const } }) as PlayerView["players"];
-  const calm = { ...view, players };
-  const alone = drafts.map((draft) => ({ ...draft, input: { ...draft.input, danger: [], exposures: [] } }));
-  return topUnder(createEvaluator(sightOf(calm)), alone, calm, NORMAL_STYLE);
 }
 
 export function flipsOf(

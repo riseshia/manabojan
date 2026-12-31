@@ -12,7 +12,7 @@ const SAMPLES: Record<string, unknown[][]> = {
   yakumanTimes: [[2]], allPay: [[4000]], split: [[2000, 4000]], fuHan: [[30, 2]], fu: [[30]], han: [[2]],
   discarder: [["나"], ["CPU 2"]], pao: [["CPU 1"]], nagashi: [[["나", "CPU 1"]]], tenpaiCount: [[0], [2], [4]],
   notenPayment: [[{ notenCount: 1, payment: 3000, tenpaiCount: 3, income: 1000 }], [{ notenCount: 2, payment: 1500, tenpaiCount: 2, income: 1500 }]],
-  hanAnswer: [[2]], fuAnswer: [[30]], calledHan: [[2]],
+  yakuHan: [[1, null], [2, 1], [2, 2]], hanAnswer: [[2]], fuAnswer: [[30]], calledHan: [[2]],
   setReason: [[{ isQuad: true, isYaochu: true, isClosed: true, isRonFinish: false }], [{ isQuad: false, isYaochu: true, isClosed: false, isRonFinish: true }]],
   pairReason: [[[]], [["dragon"]], [["round", "seat"]]],
   waitReason: [["ryanmen", false], ["shanpon", false], ["kanchan", true], ["penchan", true], ["tanki", true]],
@@ -22,6 +22,7 @@ const SAMPLES: Record<string, unknown[][]> = {
   payers: [[[{ name: "CPU 1", hand: 1000, honba: 100 }, { name: "나", hand: 0, honba: 300 }]]],
   paoReason: [["나", "다이산겐", true], ["CPU 1", "다이산겐", false]],
   place: [[1]], deposits: [[1000]],
+  threat: [["CPU 1"]], footTiles: [[42]],
 };
 
 function textsOf(value: unknown, key = ""): string[] {

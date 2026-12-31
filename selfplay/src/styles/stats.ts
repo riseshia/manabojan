@@ -1,7 +1,7 @@
 import { readdirSync } from "node:fs";
 import { join } from "node:path";
-import { isMenzen } from "../../../bakeoff/claude/tiles.ts";
-import type { PlayerIndex, WinRecord, YakuId } from "../../../bakeoff/contract/types.ts";
+import { isMenzen } from "../../../core/tiles.ts";
+import type { PlayerIndex, WinRecord, YakuId } from "../../../core/contract.ts";
 import { stateAfter } from "../decisions.ts";
 import { type RoundRecord, readJsonLines } from "../record.ts";
 import { core } from "./fastCore.ts";

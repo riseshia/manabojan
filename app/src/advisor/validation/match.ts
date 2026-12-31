@@ -10,7 +10,7 @@ import { NORMAL_STYLE, type Plan } from "../types";
 import { randomFrom } from "./rollout";
 import { shuffledWall } from "./walls";
 
-/** 리치자가 있거나 누가 많이 운 자리의 타패마다, 엔진이 예측한 방총률과 실제 결과 */
+/** リーチ者がいるか、誰かが多く鳴いた場面の打牌ごとの、エンジンが予測した放銃率と実際の結果 */
 type Exposure = { plan: Plan; riichi: number; melds: number; predicted: number; actual: number };
 export type RoundRecord = {
   player: string; seed: number; gain: number; won: number; dealtIn: number; winPoints: number; lostPoints: number;
@@ -20,7 +20,7 @@ type Decision = { action: Action; exposure: Omit<Exposure, "actual"> | null };
 
 const MANY_MELDS = 3;
 
-/** advise의 1위와 같은 행동. 이유와 조건 계산을 빼서 빠르다(match.test가 둘이 같은지 본다) */
+/** adviseの1位と同じ行動。理由と条件の計算を省くので速い(二つが同じかはmatch.testで見る) */
 export function recommend(view: PlayerView, wobble: Wobble = BASE_WOBBLE): Decision {
   const [only, ...others] = view.legalActions;
   if (others.length === 0) return { action: only!, exposure: null };
@@ -40,7 +40,7 @@ export function recommend(view: PlayerView, wobble: Wobble = BASE_WOBBLE): Decis
   };
 }
 
-/** 단순 추천: 샹텐 최소 → 유효패 최다, 되면 리치, 울지 않는다. 울기까지 하는 것이 simpleCpu다 */
+/** 単純な推奨: シャンテン最小 → 受け入れ最多、できればリーチ、鳴かない。鳴きまでするのがsimpleCpu */
 function playSimply(view: PlayerView): Action {
   const isCall = view.legalActions.some(({ type }) => type === "pon" || type === "chi");
   return core.simpleCpu(isCall ? { ...view, legalActions: view.legalActions.filter(({ type }) => type !== "pon" && type !== "chi") } : view);
@@ -51,12 +51,12 @@ const PLAYERS: Record<string, (view: PlayerView) => Decision> = {
   engine: recommend,
   simple: plain(playSimply),
   cpu: plain(core.simpleCpu),
-  // 방총을 얼마나 겁내는 것이 맞는지 보려고, 엔진의 방총 예측만 바꾼 쪽
+  // 放銃をどれだけ恐れるのが正しいかを見るため、エンジンの放銃の予測だけを変えたもの
   bolder: (view) => recommend(view, { ...BASE_WOBBLE, dealIn: 0.5 }),
   timid: (view) => recommend(view, { ...BASE_WOBBLE, dealIn: 2 }),
 };
 
-/** 같은 패산, 같은 자리에서 한 사람만 바꿔 둔다. 나머지 셋은 simpleCpu */
+/** 同じ山、同じ席で、1人だけを替えて打つ。残りの3人はsimpleCpu */
 export function measureRound(seed: number, names: string[]): RoundRecord[] {
   const hero = (seed % 4) as PlayerIndex;
   return names.map((player): RoundRecord => {
@@ -74,7 +74,7 @@ export function measureRound(seed: number, names: string[]): RoundRecord[] {
         state = core.applyAction(state, turn, core.simpleCpu(view)).state;
         continue;
       }
-      // 다시 내 차례가 왔으니 앞의 타패는 통과했다.
+      // また自分の番が来たので、前の打牌は通った。
       if (pending && view.respondingTo === null) {
         exposures.push({ ...pending, actual: 0 });
         pending = null;

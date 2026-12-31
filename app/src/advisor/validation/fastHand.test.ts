@@ -6,10 +6,10 @@ import { randomFrom } from "./rollout";
 
 const kindOf = (face: TileFace) => "mpsz".indexOf(face[1]!) * 9 + Number(face[0]) - 1;
 
-test("따로 만든 샹텐과 유효패가 코어와 같다", () => {
+test("別に作ったシャンテンと有効牌がコアと一致する", () => {
   const random = randomFrom(7);
   for (let round = 0; round < 400; round++) {
-    // 한 색으로 몰린 손도 나오게 종류의 폭을 바꿔 가며 뽑는다.
+    // 一色に寄った手も出るように、種類の幅を変えながら引く。
     const width = [34, 18, 9][round % 3]!;
     const wall = Array.from({ length: width * 4 }, (_, i): TileFace => `${(Math.floor(i / 4) % 9) + 1}${"mpsz"[Math.floor(i / 36)]}`);
     const concealed = Array.from({ length: 13 }, () => wall.splice(Math.floor(random() * wall.length), 1)[0]!);

@@ -11,7 +11,7 @@
     "verbatimModuleSyntax": true,
     "skipLibCheck": true,
     "types": ["vite/client", "node"],
-    "paths": { "@core": ["../bakeoff/claude/index.ts"], "@contract": ["../bakeoff/contract/types.ts"] },
+    "paths": { "@core": ["../core/index.ts"], "@contract": ["../core/contract.ts"] },
     "noEmit": true
   },
   "include": ["src", "vite.config.ts"]

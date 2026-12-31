@@ -5,9 +5,9 @@ import type { Lang } from "../i18n/lang";
 import { candidateTitle, seatName, yakuName } from "./names";
 import { type Phrase, type Rest, bookOf } from "./phrasebook";
 
-export type PhraseContext = { advice: Advice; candidate: Candidate; lang: Lang; /** 방침이 드러나는 말을 붙이지 않는다 */ isHint?: boolean };
+export type PhraseContext = { advice: Advice; candidate: Candidate; lang: Lang; /** 方針が分かる言葉を付けない */ isHint?: boolean };
 
-/** 이보다 종류가 많으면 유효패를 하나하나 적지 않는다 */
+/** 種類がこれより多ければ、有効牌を一つずつ書かない */
 const MAX_LISTED_UKEIRE = 8;
 const MAX_LISTED_LOST = 6;
 
@@ -24,7 +24,7 @@ function restOf({ remaining, combinations }: { remaining: DangerShape[]; combina
   return { level: remaining.length === 0 ? "none" : isPairOnly ? "pairOnly" : "some", shapes: remaining, combinations };
 }
 
-/** 이유에서 무엇을 말할지 정한다. 말하는 법은 언어별 문장 틀에 있다 */
+/** 理由から何を言うかを決める。言い方は言語ごとの文の型にある */
 export function phraseOf(reason: Reason, { advice, candidate, lang, isHint = false }: PhraseContext): Phrase {
   const say = bookOf(lang).reasons;
   const seat = (player: PlayerIndex) => seatName(player, advice.dealer);
@@ -145,7 +145,7 @@ export function phraseOf(reason: Reason, { advice, candidate, lang, isHint = fal
 
     case "YAKU_CONFIRMED": return say.yakuConfirmed({ yaku: yakuNames(reason.yaku) });
     case "YAKU_KEPT": return say.yakuKept({ yaku: yakuNames(reason.yaku), tile: reason.tile, type: reason.type });
-    // 손을 바꾸면 역이 붙을 수도 있으므로, 살펴본 범위를 넘어 화료할 수 없다고 단정하지 않는다.
+    // 手を変えれば役が付くこともあるので、調べた範囲を超えてアガれないとは言い切らない。
     case "CALL_NO_YAKU": return candidate.shanten === 0 ? say.callNoYaku(candidate) : say.callNoYakuYet(candidate);
     case "DRAW_TENPAI": return say.drawTenpai({});
     case "CALL_YAKU_UNSURE": return reason.isTsumoOnly ? say.callYakuTsumoOnly({}) : say.callYakuUnsure({});
@@ -158,7 +158,7 @@ export function phraseOf(reason: Reason, { advice, candidate, lang, isHint = fal
   }
 }
 
-/** 현물을 버리고도 가장 앞선 샹텐을 지키는가. 접는 중이면 말하지 않는다 */
+/** 現物を切っても、最も進んだシャンテンを保つか。オリているなら言わない */
 function keptShanten({ shanten, plan }: Candidate, { candidates }: Advice): number | null {
   if (plan === "fold") return null;
   const best = Math.min(...candidates.map((candidate) => candidate.shanten));

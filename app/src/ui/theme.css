@@ -76,6 +76,12 @@
 .is-compact .ui-button.is-icon { width: 44px; }
 .is-compact .ui-button.is-large { min-width: 88px; height: 48px; padding: 0 14px; font-size: 18px; }
 
+/* 横に持ったタブレットはPCの配置を縮めて使うので、指で押せる大きさだけを守る */
+@media (pointer: coarse) {
+  html:not(.is-compact) .ui-button { min-height: 44px; }
+  html:not(.is-compact) .ui-button.is-icon { min-width: 44px; }
+}
+
 /* 引っぱって再読み込み、2回押して拡大、長押しの選択とメニューが対局のじゃまをしないようにする */
 html { overscroll-behavior: none; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; -webkit-tap-highlight-color: transparent; }
 @media (pointer: coarse) {

@@ -1,0 +1,24 @@
+/* 金は推奨、水色は選択の色なので、用語の目印には文字の色を使う */
+.term { white-space: nowrap; border-bottom: 1px dotted var(--ui-text-dim); cursor: help; }
+.term.is-open { border-bottom: 1px solid var(--ui-text); }
+.term:focus-visible { outline: calc(2 * var(--u)) solid var(--ui-pick); }
+/* hiddenだと、隠れた語へTabで移ったときに中身がずれて、戻らなくなる */
+.card :is(.cardMain, .winShape) { overflow: clip; }
+
+/* 読んでいる文と.cardMainの切り取りを避けて、カードの外に出す。クリックは後ろのボタンや牌へ通す */
+.termNote { --noteWidth: calc(320 * var(--u)); position: absolute; z-index: 1; left: clamp(0px, var(--x) - var(--noteWidth) / 2, 100% - var(--noteWidth)); bottom: calc(100% + 6px); box-sizing: border-box; width: var(--noteWidth); padding: var(--ui-space-2) var(--ui-space-3); font-size: calc(15 * var(--u)); line-height: 1.45; pointer-events: none; }
+/* 文の上をカーソルが横切っただけでは、見えないうちに消える */
+.termNote:not([hidden]) { animation: termNoteIn var(--ui-fast) 120ms backwards; }
+@keyframes termNoteIn { from { opacity: 0; } }
+.termNote.is-near { top: var(--y); bottom: auto; }
+.termName { display: flex; flex-wrap: wrap; align-items: baseline; column-gap: var(--ui-space-2); color: var(--ui-text-dim); font-size: calc(13 * var(--u)); }
+.termName strong { font-size: calc(17 * var(--u)); color: var(--ui-text); }
+.termExample { display: flex; align-items: center; flex-wrap: wrap; gap: var(--ui-space-2); }
+.study .termExample { margin-top: var(--ui-space-1); }
+.termExample .ui-tile { margin-bottom: calc(3 * var(--u)); }
+
+.is-compact .termNote { --noteWidth: 300px; font-size: 14px; }
+.is-compact .termName { font-size: 12px; }
+.is-compact .termName strong { font-size: 16px; }
+/* 横の画面では、カードの上に空きがない */
+.is-compact:not(.is-portrait) .termNote { --noteWidth: 260px; top: auto; bottom: 0; left: auto; right: calc(100% + 6px); }

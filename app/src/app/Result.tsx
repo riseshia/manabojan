@@ -10,7 +10,7 @@ import { tileImageUrl } from "../table3d/tileImages";
 import { rich } from "../ui/ruby";
 import { SIDES } from "./scene";
 import {
-  CLOSED_HAN, LIMITS, MANGAN_BASE, changeOf, fuStepsOf, incomeOf, notenSharesOf, payersOf, pointStepsOf,
+  CLOSED_HAN, LIMITS, MANGAN_BASE, changeOf, doraTilesOf, fuStepsOf, incomeOf, notenSharesOf, payersOf, pointStepsOf,
   type FuLine, type PointSteps, type Seating,
 } from "./settlement";
 import { faceOf } from "./Tile";
@@ -119,16 +119,22 @@ function Points({ win }: { win: WinRecord }) {
   );
 }
 
-function yakuRowsOf({ value, hand }: WinRecord, { yaku, dora }: Text) {
+function yakuRowsOf(win: WinRecord, indicators: string[], { yaku, dora }: Text) {
+  const { value, hand } = win;
+  const tiles = doraTilesOf(win, indicators);
   return [
-    ...value.yaku.map(({ id, han }) => ({ name: yaku[id], han, closedHan: isMenzen(hand) ? undefined : CLOSED_HAN[id] })),
+    ...value.yaku.map(({ id, han }) => ({ name: yaku[id], tiles: [], han, closedHan: isMenzen(hand) ? undefined : CLOSED_HAN[id] })),
     // 役満にはドラが加算されないので、点数の理由として並べない
     ...[
-      { name: dora.dora, han: value.dora.dora },
-      { name: dora.red, han: value.dora.red },
-      { name: dora.ura, han: value.dora.ura },
+      { name: dora.dora, tiles: tiles.dora, han: value.dora.dora },
+      { name: dora.red, tiles: tiles.red, han: value.dora.red },
+      { name: dora.ura, tiles: tiles.ura, han: value.dora.ura },
     ].filter(({ han }) => han > 0 && value.yakuman === 0).map((row) => ({ ...row, closedHan: undefined })),
   ];
+}
+
+function YakuName({ name, tiles }: { name: string; tiles: string[] }) {
+  return <>{rich(name)}{tiles.length > 0 && <span className="result-meld">{tiles.map((face, i) => <ResultTile key={i} face={face} />)}</span>}</>;
 }
 
 type Seat = SeatScene & { name: string };
@@ -165,9 +171,9 @@ function WinHand({ win, seats, indicators, children }: WinProps) {
   );
 }
 
-function Win({ win, tabs }: { win: WinRecord; tabs: ReactNode }) {
+function Win({ win, indicators, tabs }: { win: WinRecord; indicators: string[]; tabs: ReactNode }) {
   const text = useText();
-  const yaku = yakuRowsOf(win, text);
+  const yaku = yakuRowsOf(win, indicators, text);
   return (
     <div className="result-body">
       <div>
@@ -175,7 +181,7 @@ function Win({ win, tabs }: { win: WinRecord; tabs: ReactNode }) {
         <dl className={`result-rows ${yaku.length > MAX_YAKU_ROWS ? "is-split" : ""}`}>
           {yaku.map((item, i) => (
             <div key={i}>
-              <dt>{rich(item.name)}</dt>
+              <dt><YakuName {...item} /></dt>
               <dd>{item.han > 0 && rich(text.result.han(item.han))}</dd>
             </div>
           ))}
@@ -228,18 +234,18 @@ function StepRows({ rows }: { rows: StepRow[] }) {
   );
 }
 
-function HanStep({ win }: { win: WinRecord }) {
+function HanStep({ win, indicators }: { win: WinRecord; indicators: string[] }) {
   const { han, yakuman } = win.value;
   const text = useText();
   const { calc: say, result: { han: hanText } } = text;
-  const rows = yakuRowsOf(win, text);
+  const rows = yakuRowsOf(win, indicators, text);
   return (
     <>
       <p>{rich(yakuman > 0 ? say.yakumanHan : say.addHan)}</p>
       <dl className={`result-rows ${rows.length > MAX_YAKU_ROWS ? "is-split" : ""}`}>
         {rows.map((row, i) => (
           <div key={i}>
-            <dt>{rich(row.name)}{row.closedHan && <span className="ui-sub">{rich(say.calledHan(row.closedHan))}</span>}</dt>
+            <dt><YakuName {...row} />{row.closedHan && <span className="ui-sub">{rich(say.calledHan(row.closedHan))}</span>}</dt>
             <dd>{row.han > 0 && rich(hanText(row.han))}</dd>
           </div>
         ))}
@@ -333,7 +339,7 @@ function PointStep({ win, seating }: { win: WinRecord; seating: Seating }) {
   );
 }
 
-type StepProps = { win: WinRecord; wins: WinRecord[]; seats: Seat[]; seating: Seating };
+type StepProps = { win: WinRecord; wins: WinRecord[]; seats: Seat[]; seating: Seating; indicators: string[] };
 
 function IncomeStep({ win, wins, seats, seating }: StepProps) {
   const { calc: say, result, yaku, points: pointsText } = useText();
@@ -454,7 +460,7 @@ export function Result({ me, result, scene, indicators, step: matchStep, onTable
         <section className="result is-calculation ui-panel" aria-label={say.calculation}>
           <WinHand win={win} seats={seats} indicators={indicators}>
             <CalculationBoundary key={winIndex} message={calc.failed}>
-              <Calculation win={win} wins={wins} seats={seats} seating={seating} step={step} onStep={setStep} />
+              <Calculation win={win} wins={wins} seats={seats} seating={seating} indicators={indicators} step={step} onStep={setStep} />
             </CalculationBoundary>
           </WinHand>
           <div className="result-foot">
@@ -469,7 +475,7 @@ export function Result({ me, result, scene, indicators, step: matchStep, onTable
   return (
     <div className="result-scrim ui-scrim ui">
       <section className="result ui-panel" aria-label={say.title}>
-        {win && <WinHand win={win} seats={seats} indicators={indicators}><Win win={win} tabs={tabs} /></WinHand>}
+        {win && <WinHand win={win} seats={seats} indicators={indicators}><Win win={win} indicators={indicators} tabs={tabs} /></WinHand>}
         {outcome.type !== "win" && (
           <div className="result-head">
             <h2 className="ui-hero">{rich(say.draw)}</h2>

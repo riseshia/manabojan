@@ -1,4 +1,4 @@
-import type { PlayerIndex, TileFace } from "../../bakeoff/contract/types.ts";
+import type { PlayerIndex, TileFace } from "../../core/contract.ts";
 
 export type MjaiEvent =
   | { type: "start_game"; names?: string[] }

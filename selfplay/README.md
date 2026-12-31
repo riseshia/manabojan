@@ -1,7 +1,7 @@
 # selfplay: サンプル牌譜生成器
 
 CPU同士で東風戦を打たせて牌譜を残した後、学習用のサンプル（入力とラベル）を抽出する。
-Node 26以上はTypeScriptをそのまま実行するので、ビルドと追加のインストールは不要である。型検査だけ`bakeoff/node_modules`の`tsc`を使う。
+Node 26以上はTypeScriptをそのまま実行するので、ビルドと追加のインストールは不要である。型検査だけ`core/node_modules`の`tsc`を使うので、先に`core/`で`npm ci`をする。
 
 ## 実行
 
@@ -148,7 +148,7 @@ mjai形式は、知られているイベント名とフィールドに合わせ�
 
 ```sh
 export ENGINE_DIR=$ENGINE                                                        # 空なら現在の作業フォルダのエンジンを使う
-git archive HEAD app/src bakeoff/claude bakeoff/contract | tar -x -C $ENGINE     # リポジトリの最上位で。エンジンを固定するときのみ
+git archive HEAD app/src core | tar -x -C $ENGINE                                # リポジトリの最上位で。エンジンを固定するときのみ
 node src/styles/run.ts tune    --from 7000001 --blocks 20  --out $DATA           # 幅ごとの、違う選択をする割合
 node src/styles/run.ts play    --from 7400001 --blocks 4   --out $DATA-width --styles call@0.6,call@0.8,call@1,riichi@0.6,riichi@1,dama@2   # 幅の選定
 node src/styles/run.ts play    --from 7100001 --blocks 50  --out $DATA           # 混ぜて着席。1ブロック = 性向の数だけの対局、性向ごとに3回

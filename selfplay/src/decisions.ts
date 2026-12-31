@@ -1,6 +1,6 @@
-import { type CoreEvent, type RoundState, core } from "../../bakeoff/claude/index.ts";
-import { emit } from "../../bakeoff/claude/events.ts";
-import type { Action, PlayerIndex, RoundResult } from "../../bakeoff/contract/types.ts";
+import { type CoreEvent, type RoundState, core } from "../../core/index.ts";
+import { emit } from "../../core/events.ts";
+import type { Action, PlayerIndex, RoundResult } from "../../core/contract.ts";
 import type { RoundRecord } from "./record.ts";
 
 export type Decision = { eventIndex: number; player: PlayerIndex; action: Action; state: RoundState };

@@ -1,5 +1,5 @@
 import type { FuId, Limit, PlayerIndex, TileFace, TileKind, WinRecord, WinValue, YakuId } from "@contract";
-import { countKinds, isDragon, isMenzen, isYaochu, kindOf } from "../advisor/tiles";
+import { countKinds, doraKindOf, isDragon, isMenzen, isRed, isYaochu, kindOf } from "../advisor/tiles";
 
 /** 本場と供託を含まない、手の点数 */
 export function handPoints(points: WinValue["points"]): number {
@@ -15,6 +15,16 @@ export function incomeOf({ winner, value, payments }: WinRecord): Income {
   const total = payments[winner];
   const deposits = payments.reduce((sum, payment) => sum + payment, 0);
   return { hand, honba: total - deposits - hand, deposits, total };
+}
+
+/** アガった手の中の、ドラになった牌。同じ表示牌が2枚あれば翻は牌の数の倍になるが、牌は持っている枚数だけ返す */
+export function doraTilesOf({ hand, tile, uraIndicators }: WinRecord, indicators: TileFace[]): Record<keyof WinValue["dora"], TileFace[]> {
+  const tiles = [...hand.concealed, tile, ...hand.melds.flatMap((meld) => meld.tiles)].sort((a, b) => kindOf(a) - kindOf(b));
+  const matching = (faces: TileFace[]) => {
+    const kinds = faces.map(doraKindOf);
+    return tiles.filter((face) => kinds.includes(kindOf(face)));
+  };
+  return { dora: matching(indicators), red: tiles.filter(isRed), ura: matching(uraIndicators) };
 }
 
 /** 鳴くと1翻下がる役の、門前での翻数 */

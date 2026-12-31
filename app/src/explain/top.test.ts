@@ -14,7 +14,7 @@ const topsOf = ({ ranking, candidates }: Advice) => ranking.filter(({ rank }) =>
   .map(({ candidateId, headline }) => ({ headline, candidate: candidates.find(({ id }) => id === candidateId)! }));
 const has = ({ reasons }: Candidate, code: ReasonCode) => reasons.some((reason) => reason.code === code);
 
-test("1위의 한 줄 이유는 자기에게 유리한 사실이고, 자기 자신과 견주지 않는다", () => {
+test("1位の一行の理由は自分に有利な事実で、自分自身とは比べない", () => {
   for (const advice of advices) {
     const { ranking } = explain(advice);
     for (const { headline } of topsOf(advice)) {
@@ -25,7 +25,7 @@ test("1위의 한 줄 이유는 자기에게 유리한 사실이고, 자기 자�
   }
 });
 
-test("1위가 샹텐을 되돌리거나 형태를 깨면 요약이 말한다", () => {
+test("1位がシャンテンを戻すか形を崩すなら、要約で伝える", () => {
   let told = 0;
   for (const advice of advices) {
     const said = explain(advice).summary.map(({ code }) => code);
@@ -40,12 +40,12 @@ test("1위가 샹텐을 되돌리거나 형태를 깨면 요약이 말한다", (
   expect(told).toBeGreaterThan(5);
 });
 
-test("위험한 패를 1위로 권하면 요약이 위험과 그래도 미는 까닭을 말한다", () => {
+test("危険な牌を1位に勧めるなら、要約で危険と、それでも押す理由を伝える", () => {
   const text = explain(advise(EXAMPLES.seven)!).summary.map(({ inlines }) => plainText(inlines)).join("");
   expect(text).toMatch(/ただし、5索が通っていないので.*それでも、アガリ率は約\d+%/);
 });
 
-test("리치가 없을 때 샹텐을 되돌리는 1위에는 그래도 나은 까닭이 있다", () => {
+test("リーチがないときにシャンテンを戻す1位には、それでも良い理由がある", () => {
   for (const advice of advices) {
     for (const { candidate } of topsOf(advice)) {
       if (candidate.plan === "build" && has(candidate, "SHANTEN_BACK")) expect([candidate.id, has(candidate, "WORTH_COST")]).toEqual([candidate.id, true]);
@@ -53,7 +53,7 @@ test("리치가 없을 때 샹텐을 되돌리는 1위에는 그래도 나은 �
   }
 });
 
-test("울기 순위가 잠정이라는 알림은 울 수 있을 때만 나온다", () => {
+test("鳴きの順位が暫定だという知らせは、鳴けるときだけ出る", () => {
   const calls = Array.from({ length: 12 }, (_, seed) => roundViews(seed + 30)).flat().filter(({ respondingTo }) => respondingTo !== null);
   const canCall = (view: (typeof calls)[number]) => view.legalActions.some(({ type }) => type === "pon" || type === "chi");
   const ronOnly = calls.filter((view) => !canCall(view));

@@ -11,7 +11,7 @@ type State = ReturnType<typeof core.createRound>["state"];
 
 export type ForecastRecord = {
   seed: number;
-  /** 1위 행동을 골랐는가, 무작위 행동을 골랐는가 */
+  /** 1位の行動を選んだか、無作為な行動を選んだか */
   isTop: boolean;
   isCall: boolean;
   plan: Plan;
@@ -25,7 +25,7 @@ export type ForecastRecord = {
   yaku: string[];
   topped: number;
 };
-/** 국을 시작할 때의 점수와, 대국이 끝난 순위대로 늘어놓은 자리 */
+/** 局が始まるときの点数と、対局が終わったときの着順に並べた席 */
 export type PlaceRecord = { roundsLeft: number; scores: [number, number, number, number]; order: PlayerIndex[] }[];
 
 function playRound(start: RoundStart, random: () => number, act?: (view: PlayerView, player: PlayerIndex) => ReturnType<typeof core.simpleCpu> | null) {
@@ -38,7 +38,7 @@ function playRound(start: RoundStart, random: () => number, act?: (view: PlayerV
   return core.resultOf(state)!;
 }
 
-/** 남은 대국을 CPU 넷이 끝까지 둔다 */
+/** 残りの対局をCPU4人が最後まで打つ */
 function finishMatch(start: RoundStart, result: RoundResult, random: () => number, seen?: (start: RoundStart) => void): PlayerIndex[] {
   let step = afterRound(start, result);
   while (step.kind === "next") {
@@ -56,7 +56,7 @@ export function measurePlace(seed: number): PlaceRecord {
   return starts.map(({ roundWind, roundNumber, scores }) => ({ roundsLeft: roundWind === 1 ? 0 : 4 - roundNumber, scores, order }));
 }
 
-/** CPU 대국의 무작위 지점에서 한 번 예측하고, 그 뒤로는 추천대로 두어 실제 결과를 본다 */
+/** CPUの対局の無作為な時点で一度予測し、そのあとは推奨どおりに打って実際の結果を見る */
 export function measureForecast(seed: number): ForecastRecord | null {
   const random = randomFrom(seed);
   const starts: RoundStart[] = [FIRST_ROUND];
@@ -83,7 +83,7 @@ export function measureForecast(seed: number): ForecastRecord | null {
     if (forced) {
       const next = forced;
       forced = null;
-      // 남의 론이나 퐁이 앞서 내 울기가 무효가 되면, 이어질 타패도 없다.
+      // ほかの人のロンやポンが優先されて自分の鳴きが無効になれば、続く打牌もない。
       const isLegal = view.legalActions.some((action) =>
         action.type === next.type && (action.type !== "discard" || next.type !== "discard" || action.tile === next.tile));
       return isLegal && view.respondingTo === null ? next : recommend(view).action;

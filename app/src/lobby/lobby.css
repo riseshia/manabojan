@@ -83,7 +83,7 @@
 /* 牌と題字の位置を動かさないよう、流れの外に置く */
 .lobby .langPicker { position: absolute; bottom: calc(72 * var(--u)); width: calc(260 * var(--u)); }
 
-.matchMenu { position: fixed; z-index: 11; top: var(--ui-space-3); right: var(--ui-space-3); }
+.matchMenu { position: fixed; z-index: 11; top: var(--ui-space-3); right: max(var(--ui-space-3), 50vw - 628 * var(--u)); }
 .matchMenu svg { width: calc(22 * var(--u)); height: calc(22 * var(--u)); }
 .matchDialog { box-sizing: border-box; width: calc(320 * var(--u)); padding: var(--ui-space-4); border: 0; color: var(--ui-text); }
 .matchDialog[open] { display: grid; gap: var(--ui-space-3); }
@@ -120,3 +120,4 @@
 
 .is-compact.is-portrait .matchMenu { z-index: 11; top: calc(var(--ui-safe-top) + 2px); right: calc(var(--ui-safe-right) + 4px); }
 .is-portrait .lobby h1::before, .is-portrait .lobby h1::after { display: none; }
+.copied { position: fixed; z-index: 5; left: 50%; top: var(--ui-space-3); margin: 0; padding: var(--ui-space-2) var(--ui-space-4); transform: translateX(-50%); pointer-events: none; }

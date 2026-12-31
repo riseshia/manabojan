@@ -1,51 +1,48 @@
-# プロトタイプのコア契約
+# ルールとコアの決まり
 
-Claudeとcodexが同じコアを独立に実装し、同じハーネスで比較するための文書である。ルールの正本は`docs/plan.md`2章であり、本書は**外から見える形式**の正本である。
+採用しているルールと、`core/`が外に見せる値の意味を定める。型は`core/contract.ts`にあり、ここには型から読み取れない決まりだけを書く。型や値の意味を変えるときは、先にこの文書を直す。
 
-- **固定**：1〜5章の型、関数名、入出力、値の意味。変える場合は先に本書を直す。
-- **自由**：内部状態、イベントの形、アルゴリズム、ファイル構成。
-- **範囲**：1局。複数の局をつなぐ進行（南入、トビ、終了判定）はアルファで定める。
+コアが扱うのは1局である。局をつないで対局にする進行（連荘、南入、トビ、終了の判定）は`app/src/match/`が受け持つ。
 
-実装は、1〜5章の型をそのまま写した共用の型ファイルをimportする。型ファイルとハーネスは二つの実装の外に置く。
+## 0. ルール
+
+[天鳳のマニュアル](https://tenhou.net/man/)の段位戦4人ルールに合わせる。印のない項目はマニュアルで確認した。**†は未確認**（マニュアルにないか、文言が曖昧）で、書いてある値を採用している。
+
+対局は東風戦と一局戦の二つ。一局戦は東1局だけで終わり、順位を付けない。
+
+| 項目 | 値 |
+|---|---|
+| 点数 | 25000点持ち、30000点返し、ウマ10-20 |
+| 赤ドラ、クイタン | 赤5は各1枚、クイタンあり。喰い替え禁止（同一牌もスジも†） |
+| 親の連荘 | 親が和了するか、流局時にテンパイなら連荘。ダブロンに親が含まれる場合も、途中流局の場合も連荘 |
+| 終了と南入 | 東4局以降、局ごとに精算後（供託を除く）に判定する。**親が連荘する場合は30000点以上の者がいても続行**し、親自身が30000点以上のトップであるときに限り、和了またはテンパイで自動終了する。親が連荘しない場合、30000点以上の者がいれば終了、いなければ次局。最長で南4局。途中流局では自動終了せず続行† |
+| **トビ** | **あり。点数がマイナスなら終了、0点は続行** |
+| **切り上げ満貫** | **なし。** 相違点のみを記した「雀荘戦」の項目にあるため、段位戦には適用されないと判断した。30符4翻は7700点 |
+| 鳴き・ロンの優先順位 | ロン > ポン・大明槓 > チー†。最後の捨て牌は鳴けず、ロンのみ可能 |
+| 同時ロン | ダブロンあり（供託・本場は放銃者の次の順番から近い者へ）、三家和は途中流局。このとき宣言中のリーチ棒は出さない† |
+| 槍槓 | 加槓のみ。一発と複合する。**暗槓には国士無双でもロンできない** |
+| フリテン | ① 捨て牌：自分の待ちのうち一つでも自分が捨てていればロン不可（鳴かれた牌を含み、槓した牌は除く）。② 同巡：和了形になる牌を見逃すと（役がなく和了できない場合と槍槓を含む）、次の自分のツモ後の打牌までロン不可。鳴いた後の打牌では解除されない†。③ リーチ後の見逃し：局の終わりまでロン不可。いずれもツモは可能で、フリテンリーチも可能 |
+| 途中流局 | 九種九牌（誰も鳴きも槓もしていない自分の第一ツモ）、四家立直（4人目の宣言牌が通った後†）、三家和、四開槓（2人以上で合わせて4槓、次の打牌が通った後†）、四風連打 |
+| 流局 | ノーテン罰符は合計3000点†。形式テンパイを認める。待ち牌4枚がすべて自分の手牌にある場合のみノーテン |
+| 本場 | 1本場300点（ツモは100点ずつ）†。子が和了すれば0、それ以外は+1† |
+| 流し満貫 | あり。自分の捨て牌が鳴かれると不成立。テンパイ精算の代わりとする。本場は付けず、複数人の場合はそれぞれ精算†。供託は次局へ持ち越し、連荘は親のテンパイで決める† |
+| 槓 | ドラの公開は、暗槓は即時、大明槓・加槓は打牌の直前、または続く嶺上牌の直前†。1局に4回まで、ツモる牌がなければ不可† |
+| 責任払い | 大三元・大四喜あり、四槓子なし。ツモは全額、ロンは放銃者と折半。本場は責任者が払う。他の役満と複合する場合、責任は大三元・大四喜の1倍分のみで、残りは通常どおり支払う† |
+| 符 | 連風牌の雀頭は4符、嶺上開花ツモは2符、ピンフツモは20符、七対子は25符、ロンで完成した刻子は明刻 |
+| 役満 | 複合あり。四暗刻単騎、国士13面なども、すべて1倍。13翻以上は数え役満 |
+| 一発、ダブルリーチ | 一発は次の自分のツモまでで、鳴きか槓があれば消滅。一発と嶺上開花、海底と嶺上開花は複合しない。ダブルリーチは誰も鳴きも槓もしていない第一打 |
+| リーチ | 1000点以上あり、自分のツモがもう1回残っていること（`wallCount`が4以上†）。宣言牌で放銃した場合は供託なし。以後の暗槓は**直前にツモった牌で、待ちが変わらないときのみ**。面子構成や役が変わるのは許容 |
+| 終了時 | 供託はトップのもの、同点は東1局の席順 |
 
 ## 1. 牌と手
 
-```ts
-/** "1m".."9m" "1p".."9p" "1s".."9s" "1z".."7z"（東南西北白發中）。赤5は"0m" "0p" "0s" */
-type TileFace = string;
-/** 0..33 = 1m..9m, 1p..9p, 1s..9s, 1z..7z。赤5は通常の5と同じ値 */
-type TileKind = number;
-/** 東1局の席番号。局が変わってもそのまま。0 = 東1局の親 */
-type PlayerIndex = 0 | 1 | 2 | 3;
-/** 0=東 1=南 2=西 3=北 */
-type Wind = 0 | 1 | 2 | 3;
-
-interface Meld {
-  type: "chi" | "pon" | "minkan" | "kakan" | "ankan";
-  tiles: TileFace[];              // 3枚または4枚
-  calledTile: TileFace | null;    // ankanはnull。kakanは最初にポンした牌
-  from: PlayerIndex | null;       // ankanはnull。kakanは最初にポンした相手
-  seq: number | null;             // kakanのみ：加えた行動の公開順番号（4章）
-}
-interface Hand { concealed: TileFace[]; melds: Meld[] }
-```
-
+- 赤5は`"0m"` `"0p"` `"0s"`と書く。`TileKind`では通常の5と同じ値になる。
+- `PlayerIndex`は東1局の席番号で、局が変わっても変わらない。
 - 順序に意味のない牌の配列は`TileKind`順とし、同じ種類なら赤5を前に置いて並べる。`concealed`、`tiles`、`use`に適用する。
 - 副露1つは、何枚であっても手牌3枚として数える。`concealed.length + 3 × melds.length`が13ならツモ前、14ならツモ後である。以下の「13枚」「14枚」はこの数である。
 - 実物の牌IDは外に出さない。
 
 ## 2. 局の入力
-
-```ts
-interface RoundSetup {
-  wall: TileFace[];               // ちょうど136枚
-  roundWind: 0 | 1;               // 東場、南場（延長）
-  roundNumber: 1 | 2 | 3 | 4;     // 親 = roundNumber - 1
-  honba: number;
-  deposits: number;               // 供託リーチ棒の本数
-  scores: [number, number, number, number]; // PlayerIndex順
-}
-```
 
 牌山は混ぜた結果をそのまま受け取る。コアは乱数を使わない。牌の構成は種類ごとに4枚で、そのうち`0m`・`0p`・`0s`が1枚ずつである。`scores`の合計 + `deposits × 1000`は100000である。違反した場合は例外を投げる。
 
@@ -60,21 +57,6 @@ interface RoundSetup {
 槓1回ごとに、ツモできる牌が後ろ（121番の位置から）から1枚ずつ減る。`wallCount = 70 − 通常のツモ数 − 槓の回数`である。
 
 ## 3. 行動
-
-```ts
-type Action =
-  | { type: "discard"; tile: TileFace; tsumogiri: boolean; riichi: boolean }
-  | { type: "tsumo" }
-  | { type: "ankan"; kind: TileKind }
-  | { type: "kakan"; tile: TileFace }
-  | { type: "kyuushu" }
-  | { type: "ron" }
-  | { type: "pon"; use: [TileFace, TileFace] }   // 自分の手から出す2枚
-  | { type: "chi"; use: [TileFace, TileFace] }
-  | { type: "minkan" }
-  | { type: "pass" };
-interface PendingDecision { player: PlayerIndex; legal: Action[] }
-```
 
 - 合法な行動には、結果の異なるものをすべて入れる：赤5を使う鳴きと使わない鳴き、同じ牌のツモ切りと手出し、リーチの有無。同じ行動を2回入れない。配列の順序に意味はない。
 - `tsumogiri`は、直前にツモった実物を出すときだけ`true`である。鳴いた後の打牌は常に`false`である。
@@ -91,42 +73,11 @@ interface PendingDecision { player: PlayerIndex; legal: Action[] }
 
 結果は**応答を入力した順序に依存しない**こと。加槓への応答は`ron`（槍槓）と`pass`だけで、暗槓には応答がない。`ron`が合法なのに別の応答を選ぶとフリテンになる。役がなく`ron`が合法でなくても、和了形になる牌が通過すれば同巡フリテンになる。フリテンは`pass`した瞬間ではなく、全員の応答が終わって**牌が通過した時点**でオンになる。ロンか三家和で局が終わる場合はオンにしない。
 
-四開槓がかかった打牌（2人以上で合わせて4槓した後の最初の打牌）は、ロンがなければ流局になるため、鳴いても見逃したのと結果が同じである。そこで`pon`と`chi`は入れない。一つの打牌が複数の途中流局の条件を満たす場合、`reason`は四風連打、四家立直、四開槓の順で選ぶ。
+四開槓がかかった打牌（2人以上で合わせて4槓した後の最初の打牌）は、ロンがなければ流局になるため、鳴いても見逃したのと結果が同じである。そこで`pon`と`chi`は入れない。一つの打牌が複数の途中流局の条件を満たす場合、`reason`は四風連打、四家立直、四開槓の順で選び、どれにも当たらなければ通常の流局を見る。四家立直では、4人目のリーチの1000点も出して終わる。
+
+チーした後に切れる牌が一つもなくなるチーは、合法な行動に入れない。
 
 ## 4. 視界
-
-```ts
-interface RiverTile {
-  tile: TileFace;
-  seq: number;                    // 公開順番号
-  tsumogiri: boolean;
-  riichi: boolean;                // リーチ宣言牌
-  calledBy: PlayerIndex | null;   // 鳴いて持っていった者。牌は一覧に残す
-}
-interface PublicPlayer {
-  river: RiverTile[];
-  melds: Meld[];
-  riichi: { status: "none" | "declared" | "accepted"; double: boolean; ippatsu: boolean };
-}
-type Level = "low" | "mid" | "high";
-interface CpuStyle { firstPlaceDrive: Level; bigLossAversion: Level; calling: Level; handValue: Level }
-
-interface PlayerView {
-  ruleset: "tenhou-dan-east";
-  decisionId: number | null;
-  me: PlayerIndex;
-  roundWind: 0 | 1; roundNumber: 1 | 2 | 3 | 4; dealer: PlayerIndex;
-  honba: number; deposits: number; scores: [number, number, number, number];
-  wallCount: number; doraIndicators: TileFace[];
-  hand: Hand;                     // drawnを含まない
-  drawn: { tile: TileFace; from: "wall" | "rinshan" } | null;
-  players: [PublicPlayer, PublicPlayer, PublicPlayer, PublicPlayer]; // PlayerIndex順
-  furiten: { discard: boolean; temporary: boolean; riichi: boolean };
-  respondingTo: { from: PlayerIndex; tile: TileFace; kind: "discard" | "kakan"; seq: number } | null;
-  legalActions: Action[];         // 自分が判断する番でなければ空配列
-  opponentStyles: (CpuStyle | "hidden" | null)[]; // PlayerIndex順。null = 該当なし
-}
-```
 
 - **公開順番号`seq`**：局内のすべての打牌と加槓に0から一つずつ振る。リーチ後に通過した牌はこの順序で判定する。
 - **`decisionId`**：この局で**自分が受け取った判断だけ**を0から数えた番号である。判断する番でなければ`null`である。全イベント数を使うと、他家がロンをパスしたという事実が漏れる。
@@ -134,65 +85,21 @@ interface PlayerView {
 - 相手の手牌とツモ牌、牌山、裏ドラ、他家の応答可否とパスの記録は、どのフィールドにも入れない。
 - **`respondingTo`**は、自分がまだ答えていない応答の判断があるときだけ埋める。判断のない者に見えると、他家が応答できるという事実が漏れる。このとき`respondingTo.tile`は、打牌なら相手の`river`、加槓なら相手の`melds`にすでに含まれているので、見えている枚数を数えるときに加えない。
 - **加槓**は宣言した瞬間に公開された牌である。槍槓の応答中も、副露を`kakan`（4枚、`seq`）として見せる。`wallCount`、一発、嶺上牌は、槍槓がなかったことが確認された後に変わる。槍槓で局が終わる場合、副露は`kakan`のままにし、`auditTiles`でも副露でのみ数える。
-- **`furiten`**の三つの値は互いに独立である。`discard`はツモ牌を除く13枚の`waits`で判定し、鳴いた後で打牌する前（14枚）は待ちがないので`false`である。リーチ後に見逃すと`temporary`と`riichi`がともにオンになり、`temporary`だけが次の自分のツモ後の打牌でオフになる。
-- 非公開設定の性向は`"hidden"`である。`viewFor`に性向を渡さなければ、相手はすべて`"hidden"`、自分の席は`null`である。
+- **`furiten`**の三つの値は互いに独立である。`discard`はツモ牌を除く13枚の`waits`で判定し、鳴いた後で打牌する前（14枚）は待ちがないので`false`である。リーチ後に見逃すと`temporary`と`riichi`がともにオンになり、`temporary`だけが次の自分のツモ後の打牌（嶺上牌をツモった後も含む）でオフになる。
+- 局が終わった後の`scores`と`deposits`は、精算後の値である。
+- 非公開設定の性向は`"hidden"`である。`viewFor`に性向を渡さなければ、相手はすべて`"hidden"`、自分の席は`null`である。渡したときは、自分の席まで受け取った配列をそのまま載せる。
 
 ## 5. 計算と結果
 
 これらの関数は局の状態を受け取らない。解説エンジンが仮想の手で呼び出すためである。
-
-```ts
-interface ShantenResult { min: number; standard: number; chiitoi: number | null; kokushi: number | null }
-interface UkeireResult { shanten: number; tiles: { kind: TileKind; count: number }[]; total: number }
-
-interface WinContext {
-  method: "tsumo" | "ron";
-  seatWind: Wind; roundWind: 0 | 1;
-  riichi: "none" | "riichi" | "double"; ippatsu: boolean;
-  rinshan: boolean; chankan: boolean;
-  lastTile: boolean;              // 海底、河底
-  firstTurn: boolean;             // 天和、地和の条件
-  doraIndicators: TileFace[]; uraIndicators: TileFace[];
-}
-type FuId = "base" | "menzenRon" | "tsumo" | "openPinfuRon" | "chiitoi"
-  | "pair" | "wait" | "minko" | "anko" | "minkan" | "ankan";
-interface FuItem { id: FuId; fu: number; kind: TileKind | null } // kind: 雀頭、刻子、槓子の牌
-type Limit = "mangan" | "haneman" | "baiman" | "sanbaiman" | "yakuman";
-interface WinValue {
-  ok: true;
-  yaku: { id: YakuId; han: number }[];   // 役満ならhanは0
-  dora: { dora: number; red: number; ura: number };
-  han: number;                           // 役 + ドラ。役満なら0
-  yakuman: number;                       // 役満の倍数。なければ0
-  fu: number; fuItems: FuItem[];         // 役満なら0と空配列
-  limit: Limit | null;                   // 13翻以上は"yakuman"
-  points: { ron: number } | { fromDealer: number | null; fromNonDealer: number };
-}
-interface NoWin { ok: false; reason: "notComplete" | "noYaku" }
-interface WaitValue {
-  tile: TileFace; count: number;         // 通常の5と赤5は別々に出す
-  ron: WinValue | NoWin; tsumo: WinValue | NoWin;
-}
-
-type YakuId =
-  | "riichi" | "doubleRiichi" | "ippatsu" | "menzenTsumo" | "pinfu" | "tanyao" | "iipeikou"
-  | "yakuhaiSeat" | "yakuhaiRound" | "yakuhaiHaku" | "yakuhaiHatsu" | "yakuhaiChun"
-  | "rinshan" | "chankan" | "haitei" | "houtei"
-  | "chanta" | "ittsuu" | "sanshokuDoujun" | "sanshokuDoukou" | "sankantsu" | "toitoi"
-  | "sanankou" | "shousangen" | "honroutou" | "chiitoitsu"
-  | "junchan" | "honitsu" | "ryanpeikou" | "chinitsu"
-  | "tenhou" | "chiihou" | "daisangen" | "suuankou" | "suuankouTanki" | "tsuuiisou"
-  | "ryuuiisou" | "chinroutou" | "kokushi" | "kokushi13" | "daisuushi" | "shousuushi"
-  | "suukantsu" | "chuuren" | "chuuren9";
-```
 
 | 関数 | 規則 |
 |---|---|
 | `shanten(hand)` | 13枚または14枚。和了形は−1、テンパイは0。待ち牌を自分で使い切って`waits`が空でも、形がテンパイなら0。副露があれば七対子と国士は`null`。七対子は同じ牌4枚を対子2つとして数えない |
 | `ukeire(hand, visible)` | 13枚。`visible[kind]`は**自分の手と副露を除いた**見えている枚数（長さ34）。`count = 4 − 自分の手と副露 − visible`。0枚は入れず、`kind`順 |
 | `waits(hand)` | 13枚。和了形になる種類のすべて（`kind`順）。他家がすべて捨てて残っていない種類も入れ、その牌4枚を**`concealed`に**使い切った種類は除く。リーチと流局のテンパイは、`waits`が空でないことを指す |
-| `evaluateWin(hand, tile, ctx)` | 13枚 + 和了牌。最も高い解釈を選ぶ。点数が同じなら役満の倍数、翻、符が高い順。数え役満と役満が同じ点数なら役満とする。すべて同じで`fuItems`だけが異なる場合は、どの解釈でも正しい |
-| `waitValues(hand, visibleFaces, ctx)` | `waits`の種類ごとにロンとツモを評価する。`visibleFaces`は**自分の手と副露を除いた**見えている牌の一覧。`ctx.method`は無視する。残り枚数が0の牌は入れない。フリテンは判断しない |
+| `evaluateWin(hand, tile, ctx)` | 13枚 + 和了牌。和了方法に合わない`ctx`の値（ロンの`rinshan`と`firstTurn`、ツモの`chankan`）は無視する。最も高い解釈を選ぶ。点数が同じなら役満の倍数、翻、符が高い順。数え役満と役満が同じ点数なら役満とする。すべて同じで`fuItems`だけが異なる場合は、どの解釈でも正しい |
+| `waitValues(hand, visibleFaces, ctx)` | `waits`の種類ごとにロンとツモを評価する。`visibleFaces`は**自分の手と副露を除いた**見えている牌の一覧。`ctx.method`は無視する。残り枚数が0の牌は入れない。フリテンは判断しない。赤5は通常の5より前に置く |
 
 - `points`には本場、供託、責任払いを含めない。親のツモは`fromDealer: null`である。
 - **符の合計**：`fuItems`の和を10の位に切り上げると`fu`になる。例外は七対子で、`chiitoi` 25の一つだけであり、切り上げない。ピンフツモは`base` 20だけを入れる。鳴いていて符の付かないロンは`base` 20 + `openPinfuRon` 10である。0符の項目は入れない。
@@ -204,96 +111,47 @@ type YakuId =
 
 ### 局の結果
 
-```ts
-interface WinRecord {
-  winner: PlayerIndex; from: PlayerIndex | null;  // null = ツモ
-  tile: TileFace; hand: Hand;                     // 和了牌を除いた手
-  value: WinValue;
-  uraIndicators: TileFace[];                      // リーチのときのみ、それ以外は空配列
-  pao: PlayerIndex | null;
-  payments: [number, number, number, number];     // この和了の増減。本場と供託を含む
-}
-interface RoundResult {
-  outcome:
-    | { type: "win"; wins: WinRecord[] }          // 放銃者の次の順番から近い順
-    | { type: "exhaustive"; tenpai: boolean[]; nagashi: PlayerIndex[] }
-    | { type: "abort"; reason: "kyuushu" | "suuchaRiichi" | "sanchahou" | "suukansanra" | "suufonrenda" };
-  deltas: [number, number, number, number];       // 局開始時の点数との差。出したリーチ棒を含む
-  scores: [number, number, number, number];
-  deposits: number;                               // 次局へ持ち越す供託
-  dealerContinues: boolean;
-  nextHonba: number;
-}
-```
-
 - `scores[i] = setup.scores[i] + deltas[i]`であり、`scores`の合計 + `deposits × 1000`は100000である。
-- **複合役満の責任払い**：責任は大三元・大四喜の1倍分だけに負う。残りの倍数は通常の和了と同じように払う。本場はすべて責任者が払う。3つ目の三元牌（4つ目の風牌）を暗槓で集めた場合、責任者はいない。責任者が放銃者であっても`pao`は埋める。
+- **複合役満の責任払い**：責任は大三元・大四喜の1倍分だけに負う。残りの倍数は通常の和了と同じように払う。本場はすべて責任者が払う。3つ目の三元牌（4つ目の風牌）を暗槓で集めた場合、責任者はいない。責任者が放銃者なら一人で全額を払い、`pao`も埋める。
 - 流し満貫でも`tenpai`を埋め、親の連荘は親のテンパイで決め、供託は次局へ持ち越す。
 - `nextHonba`は子が和了すれば0、それ以外は`honba + 1`である。
 
 ### 公開する関数
 
-`RoundState`と`CoreEvent`は各実装が定める不透明な型である。
-
-```ts
-interface CoreApi<RoundState, CoreEvent> {
-  createRound(setup: RoundSetup): { state: RoundState; events: CoreEvent[] };
-  pendingDecisions(state: RoundState): PendingDecision[];
-  applyAction(state: RoundState, player: PlayerIndex, action: Action): { state: RoundState; events: CoreEvent[] };
-  replay(events: CoreEvent[]): RoundState;
-  resultOf(state: RoundState): RoundResult | null;
-  viewFor(state: RoundState, player: PlayerIndex, opponentStyles?: (CpuStyle | "hidden" | null)[]): PlayerView;
-  /** テスト専用：手、副露、河、牌山、王牌のすべての実物。鳴かれた牌は副露でのみ数える */
-  auditTiles(state: RoundState): TileFace[];
-
-  shanten(hand: Hand): ShantenResult;
-  ukeire(hand: Hand, visible: number[]): UkeireResult;
-  waits(hand: Hand): TileKind[];
-  evaluateWin(hand: Hand, tile: TileFace, ctx: WinContext): WinValue | NoWin;
-  waitValues(hand: Hand, visibleFaces: TileFace[], ctx: WinContext): WaitValue[];
-
-  simpleCpu(view: PlayerView): Action;
-}
-```
-
-各実装はこのオブジェクトを`core`という名前で公開する。合法でない行動、番でない者の行動、終了した局への行動には例外を投げる。
+コアは`CoreApi`の形のオブジェクトを`core`という名前で公開する。`RoundState`と`CoreEvent`の中身は外に約束しない。合法でない行動、番でない者の行動、終了した局への行動には例外を投げる。
 
 ## 6. 要件
-
-形式は自由だが、以下は守ること。
 
 1. **イベントだけで復元できる。** `createRound`と、その後のすべての`applyAction`が出したイベントをつないで`replay`すれば同じ状態になる。局の開始情報、ツモった牌、槓の種類と嶺上牌、ドラの公開、**ロンを含むすべてのパス**、九種九牌がイベントに残ること。イベントはJSONで保存して読み戻しても同じであること。
 2. **同期・純粋関数である。** Promise、時間、乱数、グローバル状態を使わず、入力を変更しない。
 3. **判断待ちが状態内のデータである。** 誰が何に応答すべきか、すでに誰が応答したかが状態にある。コールバックや実行中の関数呼び出しに持たせない。
-4. **CPUは初日から`PlayerView`だけを受け取る。** `simpleCpu`を含むCPUのコードは、状態、イベント、`applyAction`をimportしない。計算関数は使ってよい。
-5. `simpleCpu`は決定的である。和了できれば和了し、それ以外はシャンテンと有効牌で選ぶ程度で十分である。強さは比較しない。
+4. **CPUは`PlayerView`だけを受け取る。** `simpleCpu`を含むCPUのコードは、状態、イベント、`applyAction`をimportしない。計算関数は使ってよい。
+5. `simpleCpu`は決定的である。和了できれば和了し、それ以外はシャンテンと有効牌で選ぶ。
 6. 画面、解説、保存のコードに依存しない。
 
-## 7. ハーネス
+## 7. 検査
 
-二つの実装に同じ入力を与える。牌山と無作為の選択はハーネスがシードで作り、失敗した場合はシードと行動の一覧を残す。**無作為進行**とは、`legal`をJSON文字列で整列した後、シードで選ぶことである。和了も十分に出るように、一様な選択と和了を優先する選択を半分ずつ使う。
+`core/harness/`が、牌山と無作為の選択をシードで作って検査する。失敗すると、シードと行動の一覧が残る。**無作為進行**とは、`legal`をJSON文字列で整列した後、シードで選ぶことである。和了も十分に出るように、一様な選択と和了を優先する選択を半分ずつ使う。実行方法は`README.md`に書く。
 
 | # | 検査 | 合格基準 |
 |---|---|---|
-| 1 | **完走**：`simpleCpu`4人で1万局、無作為進行で1万局 | 例外0、すべて終了 |
-| 2 | **保存**：1の全行動後に、`auditTiles`を整列したものが牌山と同じ。終了時の点数と供託の合計が100000 | 違反0 |
-| 3 | **復元**：すべての判断地点で、JSONを通したイベントを`replay`し、判断、4人の視界、結果を比較。無作為1000局 | 不一致0 |
+| 1 | **完走**：`simpleCpu`4人の対局と無作為進行 | 例外0、すべて終了 |
+| 2 | **保存**：全行動後に、`auditTiles`を整列したものが牌山と同じ。終了時の点数と供託の合計が100000 | 違反0 |
+| 3 | **復元**：すべての判断地点で、JSONを通したイベントを`replay`し、判断、4人の視界、結果を比較 | 不一致0 |
 | 4 | **純粋性**：入力を深く凍結し、同じ呼び出しを2回比較。不正な行動は例外を投げ、状態は変わらない | 違反0 |
 | 5 | **応答順序**：2人以上が応答する地点で、順序をすべて入れ替えて解決 | 結果の不一致0 |
 | 6 | **隠れた情報**：下記の手順 | 視界の不一致0 |
-| 7 | **計算の照合**：`majiang-core`と、シャンテン10万手、和了10万件（副露・槓・役満を含む） | 説明のつかない差異0 |
+| 7 | **計算の照合**：シャンテンと和了（副露・槓・役満を含む）を`@kobalab/majiang-core`と比べる | 説明のつかない差異0 |
 | 8 | **内訳の整合性**：7の和了で、`fuItems`の合計 → `fu`、翻の合計、点数表が一致 | 違反0 |
 | 9 | **ルール事例**：下記の一覧 | すべて合格 |
-| 10 | **実装間の比較**：同じ牌山と行動で無作為1万局。判断、視界、結果を地点ごとに比較 | 説明のつかない差異0 |
 
-- **「説明のつかない差異」**：差異ごとに`plan.md`2章を根拠として、どちらが誤っているかを判定する。ルールにない場合は、ルール表と本書を先に埋めて二つの実装を再実行する。判定した入力は9に加える。多数決や`majiang-core`の結果だけで正解を決めない。
-- **6の手順**：(A) 判断地点までの行動を保存し、まだ出ていないツモ牌、嶺上牌、未公開の表示牌、裏ドラを互いに混ぜて再び進行する。4人の視界がすべて同じであること。(B) 一人を選び、その者に一度も見えていない相手の手牌を(A)の牌と入れ替える。同じ公開行動を再び進行し、新たに生じた応答の機会はパスする。公開行動が不正になったり進行が変わったりした試行は捨てる。その者の視界が同じであること。有効な試行をそれぞれ1000件満たす。
-- **`majiang-core`の設定**：初期値から`ダブル役満あり`だけを`false`に変える。初期値が連風牌4符、クイタンあり、切り上げ満貫なしであることは、1.4.1のソースで確認した。
-- 実行時間は記録するだけで、合格基準には使わない。
+- **説明のつかない差異**：差異ごとに、0章の表を根拠として、どちらが誤っているかを判定する。表にない場合は、先に表を埋める。判定した入力は9に加える。`majiang-core`の結果だけで正解を決めない。
+- **`majiang-core`の設定**：初期値から`ダブル役満あり`だけを`false`に変える。
+- **隠れた情報の手順**：(A) 判断地点までの行動を保存し、まだ出ていないツモ牌、嶺上牌、未公開の表示牌、裏ドラを互いに混ぜて再び進行する。4人の視界がすべて同じであること。(B) 一人を選び、その者に一度も見えていない相手の手牌を(A)の牌と入れ替える。同じ公開行動を再び進行し、新たに生じた応答の機会はパスする。公開行動が不正になったり進行が変わったりした試行は捨てる。その者の視界が同じであること。有効な試行をそれぞれ1000件満たす。
 
 ### ルール事例
 
-牌山を指定して作る。期待する結果は実装を実行して得るのではなく、ルール表から手で書く。
+牌山を指定して作る。期待する結果は、コアを実行して得るのではなく、0章の表から手で書く。
 
 - **応答**：ロンとポンとチーの競合、ダブロンの本場・供託の配分、三家和、槍槓（一発を含む）、暗槓に国士のロン不可
 - **フリテン**：捨て牌（鳴かれた牌を含む）、同巡と解除の時点、リーチ後の見逃し、役のない牌が通過した場合
@@ -303,7 +161,3 @@ interface CoreApi<RoundState, CoreEvent> {
 - **流局**：テンパイ人数ごとの精算、形式テンパイ、流し満貫、九種九牌、四風連打、四家立直
 - **点数**：ピンフツモ20符、七対子25符、鳴いて符のないロン30符、連風牌の雀頭4符、ロンで完成した刻子は明刻、30符4翻7700点、数え役満、役満の複合、大三元・大四喜の責任払い（ツモ/ロン）
 - **解説用**：上記`123m789m123p55z23s`の`waitValues`。リーチなら1索のロンは8000点、4索のロンは1300点。ダマなら1索のロンは8000点、4索のロンは`noYaku`
-
-### 比較の後
-
-合格した実装だけを比較の対象とする。両方が合格した場合は、修正時に手を入れる範囲、読みやすさ、解説エンジンからの使いやすさを見て一つを選ぶ。二つの実装は混ぜず、選ばなかったほうはハーネスの照合用として残してもよい。

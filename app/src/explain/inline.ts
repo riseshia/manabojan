@@ -3,11 +3,11 @@ import { faceOf, isHonor } from "../advisor/tiles";
 import { resolveJosa } from "../i18n/josa";
 import { DEFAULT_LANG, type Lang } from "../i18n/lang";
 import { type TermId, glossaryOf } from "./glossary";
-import type { Inline, Unit } from "./types";
+import type { Inline, PlainInline, Unit } from "./types";
 
 type Part = Inline | Inline[] | string | number;
 
-/** 문장 틀. 글자는 text가 되고, 끼운 조각은 그대로 들어간다 */
+/** 文の型。文字はtextになり、はさんだ部品はそのまま入る */
 export function line(strings: TemplateStringsArray, ...parts: Part[]): Inline[] {
   return merge(strings.flatMap((text, index) => {
     const part = parts[index];
@@ -18,7 +18,7 @@ export function line(strings: TemplateStringsArray, ...parts: Part[]): Inline[] 
   }));
 }
 
-/** 한국어 문장 틀. [은], [을] 같은 표시를 앞말의 받침에 맞는 조사로 바꾼다 */
+/** 韓国語の文の型。[은]や[을]のような印を、前の語の終声に合う助詞に変える */
 export function koLine(strings: TemplateStringsArray, ...parts: Part[]): Inline[] {
   let before = "";
   return line(strings, ...parts).map((inline) => {
@@ -28,7 +28,7 @@ export function koLine(strings: TemplateStringsArray, ...parts: Part[]): Inline[
   });
 }
 
-/** 이웃한 text를 하나로 합치고 빈 것은 없앤다 */
+/** 隣り合うtextを一つにまとめ、空のものを除く */
 function merge(inlines: Inline[]): Inline[] {
   const merged: Inline[] = [];
   for (const inline of inlines) {
@@ -40,9 +40,9 @@ function merge(inlines: Inline[]): Inline[] {
   return merged;
 }
 
-export const tile = (face: TileFace): Inline => ({ t: "tile", face });
+export const tile = (face: TileFace): PlainInline => ({ t: "tile", face });
 export const tiles = (faces: TileFace[]): Inline => ({ t: "tiles", faces });
-export const term = (id: TermId): Inline => ({ t: "term", id });
+export const term = (id: TermId, as?: PlainInline): Inline => ({ t: "term", id, ...(as && { as }) });
 export const num = (value: number, unit: Unit): Inline => ({ t: "num", value, unit });
 
 export function join(items: Inline[][], separator: string): Inline[] {
@@ -66,16 +66,16 @@ const TILE_READINGS: Record<Lang, TileReadings> = {
     suits: ["완", "핀", "소"], honors: ["톤", "난", "샤", "페", "하쿠", "하츠", "춘"], red: "아카",
   },
 };
-/** 1부터 9까지의 숫자를 마작에서 읽는 소리 */
+/** 1から9までの数字を麻雀で読む音 */
 export const rankReading = (rank: number, lang: Lang): string => TILE_READINGS[lang].ranks[rank - 1]!;
 
-/** 단위는 일본어 표기를 이름으로 쓴다. 화면에 낼 때 언어에 맞는 글자로 바꾼다 */
+/** 単位は、日本語の表記を名前に使う。画面に出すときに、言語に合う文字に変える */
 const UNIT_NAMES: Record<Lang, Record<Unit, string>> = {
   ja: { 枚: "枚", 種: "種", 点: "点", 翻: "翻", 符: "符", 通り: "通り", 巡: "巡", 着: "着" },
   ko: { 枚: "장", 種: "종", 点: "점", 翻: "판", 符: "부", 通り: "가지", 巡: "순", 着: "위" },
 };
 
-/** 6・9萬、5・8索. 한 종류뿐이면 패 이름 조각이라 읽기가 붙는다 */
+/** 6・9萬、5・8索。1種類だけなら牌の名前の部品になり、読みが付く */
 export function kindList(kinds: readonly TileKind[], lang: Lang = DEFAULT_LANG): Inline[] {
   const { suits, dot, comma } = TILE_NAMES[lang];
   const groups = suits.flatMap((name, suit): Inline[][] => {
@@ -100,7 +100,7 @@ export function tileText(face: TileFace, lang: Lang = DEFAULT_LANG): Ruby {
   return { text, reading: suit === 3 ? readings.honors[rank]! : `${isRed ? readings.red : ""}${readings.ranks[rank]}${readings.suits[suit]}` };
 }
 
-/** 단위의 읽기. 3翻부터는 그렇게 잘 읽지 않으므로 붙이지 않는다 */
+/** 単位の読み。3翻からは言い方が人によって違うので付けない */
 export function numberReading(value: number, unit: Unit): string | null {
   if (unit !== "翻") return null;
   return value === 1 ? "イーハン" : value === 2 ? "リャンハン" : null;
@@ -109,7 +109,7 @@ export function numberReading(value: number, unit: Unit): string | null {
 /** 韓国語の点数は、四桁から三桁ごとに区切る */
 export const withCommas = (value: number) => String(value).replace(/\B(?=(\d{3})+$)/g, ",");
 
-/** 조각 하나의 표기와 읽기. 화면의 ruby와 테스트가 함께 쓴다 */
+/** 部品一つの表記と読み。画面のrubyとテストで一緒に使う */
 export function rubyOf(inline: Inline, lang: Lang = DEFAULT_LANG): Ruby {
   switch (inline.t) {
     case "text":
@@ -124,7 +124,7 @@ export function rubyOf(inline: Inline, lang: Lang = DEFAULT_LANG): Ruby {
       return { text, reading: null };
     }
     case "term":
-      return glossaryOf(lang)[inline.id];
+      return inline.as ? rubyOf(inline.as, lang) : glossaryOf(lang)[inline.id];
     case "num":
       return {
         text: `${lang === "ko" ? withCommas(inline.value) : inline.value}${UNIT_NAMES[lang][inline.unit]}`,

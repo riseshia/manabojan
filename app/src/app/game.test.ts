@@ -1,6 +1,8 @@
 import type { Action } from "@contract";
 import { expect, it, vi } from "vitest";
 import { newGame } from "./game";
+import type { TableScene } from "../table/types";
+import { openHands, sceneOf, SIDES } from "./scene";
 
 function dealWithSeed(start: number) {
   let seed = start;
@@ -132,3 +134,65 @@ it("moves a discard into a chi and leaves a separate river marker", () => {
       .every((t) => before.me.hand.some((h) => h.key === t.key && h.face === t.face)),
   ).toBe(true);
 });
+
+it("相手の手を開くと3人の手牌がすべて表になり、枚数、牌の位置、ほかの場は変わらない", () => {
+  let game = dealWithSeed(3);
+  for (let step = 0; !game.result && step < 200; step++) {
+    if (game.view.decisionId !== null) {
+      const { seats, ...table } = openHands(game.scene, game.view.me, game.handsNow());
+      expect(table).toEqual({ ...table, wall: game.scene.wall });
+      expect(seats.me).toEqual(game.scene.seats.me);
+      for (const side of ["right", "across", "left"] as const) {
+        const closed = game.scene.seats[side];
+        expect(seats[side].hand.every(({ face }) => face !== null)).toBe(true);
+        expect({ ...seats[side], hand: seats[side].hand.map(({ key }) => key) }).toEqual({ ...closed, hand: closed.hand.map(({ key }) => key) });
+      }
+      const across = game.handsNow()[(game.view.me + 2) % 4]!;
+      expect(seats.across.hand.map(({ face }) => face)).toEqual(across);
+    }
+    game = game.play(game.view.legalActions.find((a) => a.type === "pass" || (a.type === "discard" && a.tsumogiri && !a.riichi)));
+  }
+});
+
+function repeatedKeys({ seats, wall }: TableScene) {
+  const tiles = Object.values(seats).flatMap((s) => [...s.hand, ...(s.drawn ? [s.drawn] : []), ...s.river, ...s.melds.flatMap((m) => m.tiles)]);
+  const keys = [...wall, ...tiles].map(({ key }) => key);
+  return keys.filter((key, i) => keys.indexOf(key) !== i);
+}
+
+it("続けて打っても、牌のkeyは重ならず、河はviewと同じで、鳴かれた牌の実物は捨てた人の所から副露へ移る", () => {
+  const calls = new Set<string>();
+  const wallKeys = Array.from({ length: 136 }, (_, i) => `tile-${i}`);
+  for (let seed = 1; seed <= 120; seed++) {
+    let game = dealWithSeed(seed);
+    const isCaller = seed % 2 === 0;
+    for (let step = 0; !game.result && step < 200; step++) {
+      const { view, scene: before } = game;
+      const action =
+        (isCaller && ["minkan", "pon", "chi"].map((type) => view.legalActions.find((a) => a.type === type)).find(Boolean)) ||
+        view.legalActions.find((a) => a.type === "pass" || (a.type === "discard" && !a.riichi && a.tsumogiri === (step % 3 > 0))) ||
+        view.legalActions.find((a) => a.type === "discard" && !a.riichi);
+      game = game.play(action);
+      const { seats } = game.scene;
+      const place = `seed ${seed}, step ${step}`;
+      const replayed = sceneOf(game.view, undefined, {}, { keys: wallKeys });
+      expect(repeatedKeys(game.scene), place).toEqual([]);
+      expect(repeatedKeys(replayed), place).toEqual([]);
+      for (const [offset, side] of SIDES.entries()) {
+        const { river, melds } = game.view.players[(game.view.me + offset) % 4]!;
+        expect(seats[side].river.map((t) => [t.face, t.isCalled]), place).toEqual(river.map((r) => [r.tile, r.calledBy !== null]));
+        const meld = melds.at(-1);
+        if (melds.length === before.seats[side].melds.length || !meld || meld.from === null) continue;
+        const from = SIDES[(meld.from - game.view.me + 4) % 4]!;
+        const { hand, drawn, river: discards } = before.seats[from];
+        const source = [...hand, drawn, discards.length === seats[from].river.length ? discards.at(-1) : null].map((t) => t?.key);
+        expect(source, place).toContain(seats[side].melds.at(-1)!.tiles.find((t) => t.sideways)!.key);
+        calls.add(`${meld.type} ${side} ${from}`);
+      }
+    }
+  }
+  const pairs = SIDES.flatMap((side) => SIDES.filter((from) => from !== side).map((from) => `pon ${side} ${from}`));
+  const chis = SIDES.map((side, i) => `chi ${side} ${SIDES[(i + 3) % 4]}`);
+  expect([...pairs, ...chis].filter((call) => !calls.has(call))).toEqual([]);
+  expect([...calls].some((call) => call.startsWith("minkan"))).toBe(true);
+}, 60_000);

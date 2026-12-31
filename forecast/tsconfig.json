@@ -1,0 +1,9 @@
+{
+  "extends": "../core/tsconfig.json",
+  "compilerOptions": {
+    "erasableSyntaxOnly": true,
+    "typeRoots": ["../core/node_modules/@types"],
+    "paths": { "@contract": ["../core/contract.ts"] }
+  },
+  "include": ["."]
+}

@@ -1,5 +1,5 @@
-import { core } from "../../../bakeoff/claude/index.ts";
-import { createRandom, pick } from "../../../bakeoff/claude/testing/random.ts";
+import { core } from "../../../core/index.ts";
+import { createRandom, pick } from "../../../core/testing/random.ts";
 import type { Player } from "../players.ts";
 
 /** simpleCpuはカンと九種九牌をしないので、そうした局面を作るため打牌以外の行動をよく選ぶ */

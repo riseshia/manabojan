@@ -4,7 +4,7 @@ import type { ReasonBody, WaitShape } from "./types";
 
 type BrokenShape = Extract<ReasonBody, { code: "SHAPE_BROKEN" }>;
 
-/** 0번부터 읽어 남은 패를 모두 멘쯔로 나눌 수 있는가 */
+/** 0番から読んで、残りの牌をすべてメンツに分けられるか */
 function isAllMelds(counts: number[]): boolean {
   const kind = counts.findIndex((count) => count > 0);
   if (kind < 0) return true;
@@ -48,7 +48,7 @@ function shapesOf(counts: number[], wait: TileKind): Set<WaitShape> {
   return shapes;
 }
 
-/** 대기의 이름. 이름 하나로 부를 수 없는 모양은 multi */
+/** 待ちの名前。一つの名前で呼べない形はmulti */
 export function waitShapeOf(hand: Hand, waits: TileKind[]): WaitShape | "multi" {
   const counts = countKinds(hand.concealed);
   const shapes = waits.map((wait) => shapesOf(counts, wait));
@@ -56,12 +56,12 @@ export function waitShapeOf(hand: Hand, waits: TileKind[]): WaitShape | "multi" 
   if (waits.length === 2) return isAll("ryanmen") ? "ryanmen" : isAll("shanpon") ? "shanpon" : "multi";
   if (waits.length !== 1) return "multi";
   const [only] = shapes;
-  if (only!.size === 0) return "tanki"; // 멘쯔로 나뉘지 않는 한 종류 대기는 치또이쯔(국사 단면은 드물어 따로 두지 않는다)
-  // 다른 대기가 다 보인 양면은 한 종류만 남는다. 이름은 양면 그대로다.
+  if (only!.size === 0) return "tanki"; // メンツに分けられない1種類の待ちは七対子(国士無双の1種類待ちはまれなので、分けて扱わない)
+  // もう片方の待ちが全部見えている両面は、1種類だけが残る。名前は両面のまま。
   return only!.size === 1 ? [...only!][0]! : "multi";
 }
 
-/** 멘쯔 2점, 두 장 모양 1점으로 잰 손의 짜임새 */
+/** メンツを2点、2枚の形を1点として測った、手のまとまり */
 function blockScore(counts: number[]): number {
   const kind = counts.findIndex((count) => count > 0);
   if (kind < 0) return 0;
@@ -80,10 +80,10 @@ function blockScore(counts: number[]): number {
   );
 }
 
-/** 이 패를 버려서 무너지는 모양. 남는 패라 아무것도 무너지지 않으면 null */
+/** この牌を切って崩れる形。余った牌で何も崩れなければnull */
 export function brokenShape(before: TileFace[], discarded: TileFace): BrokenShape | null {
   const kind = kindOf(discarded);
-  // 같은 색만 보면 충분하다.
+  // 同じ色だけを見れば足りる。
   const suit = before.filter((tile) => Math.floor(kindOf(tile) / 9) === Math.floor(kind / 9));
   const counts = countKinds(suit);
   const after = [...counts];

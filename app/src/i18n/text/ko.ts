@@ -28,7 +28,7 @@ const ANKAN = round("ankan");
 const HONBA = round("honba");
 const DEPOSITS = round("deposits");
 const NOTEN = round("noten");
-const STICK = "리치봉";
+const STICK = plain("riichiStick");
 const PAO = round("pao");
 const BASE = "기본점";
 
@@ -40,7 +40,6 @@ export const ko: Text = {
   close: "닫기",
   cancel: "취소",
   listDot: "·",
-  listComma: ", ",
   computing: "계산 중",
   explainFailed: "해설을 계산하지 못했어요.",
   amount: withCommas,
@@ -58,6 +57,9 @@ export const ko: Text = {
     voice: (isOn) => `목소리: ${isOn ? "켬" : "끔"}`,
     estimateNote: `해설의 확률과 평균 ${word("daten")}은 CPU를 상대할 때의 추정값이에요.`,
     language: "화면 언어",
+    copy: "지금 상황 복사 (C)",
+    copied: "복사했어요",
+    copyFailed: "복사하지 못했어요",
     quit: "대국 그만두기",
     quitNote: "그만두면 이 대국은 이어서 할 수 없어요.",
   },
@@ -73,6 +75,8 @@ export const ko: Text = {
     replay: "복기",
     previous: "이전",
     next: "다음",
+    showHands: "상대 패 보기",
+    hideHands: "상대 패 가리기",
     backToResult: "결과로",
     answer: "해설",
     step: "이전/다음",
@@ -81,16 +85,29 @@ export const ko: Text = {
     compare: "다른 후보",
     confirm: "실행",
   },
-  marks: { use: "사용", discard: "버리기" },
+  marks: { use: "사용", discard: "버리기", discarded: "버린 패" },
 
   answer: {
     rank: (rank) => `${rank}순위`,
     shortRank: (rank) => `${rank}`,
     candidates: "후보",
     discardName: (face, mode) => `${tileOf(face)} ${mode === "riichi" ? actions.riichi : mode === "dama" ? "다마텐" : "버리기"}`,
-    columns: { count: plain("ukeire"), wait: "대기", shanten: "샹텐", safety: "안전도" },
+    overall: "전체",
+    basis: {
+      open: "근거 보기", close: "근거 닫기", title: "근거",
+      counted: "보이는 패로 센 것", estimated: "추정한 것",
+      toTenpai: "텐파이까지", waits: "기다리는 패", total: "모두", ronPoints: "론 점수", ifRiichi: "리치했을 때",
+      noYaku: "역이 없어 론할 수 없어요", furiten: "후리텐이라 론할 수 없어요",
+      threat: (name) => `${name}에게 쏘일 수 있는 모양`, safe: "현물이라 쏘이지 않아요", noShape: "남은 모양이 없어요",
+      aims: "노릴 수 있는 역", undecided: "아직 멀어서 정해지지 않았어요", dealIn: "이 패로 쏘일 확률", top: "1위 확률",
+      beforeKan: "깡하기 전", afterKan: "깡한 뒤",
+      footTiles: (wall) => `패 옆 숫자는 아직 안 보이는 장수예요. 상대 손에 있는 것도 들어가요. 남은 패산은 ${wall}장이에요.`,
+      footShapes: "쏘일 수 있는 모양의 수는 가짓수이고, 확률이 아니에요.",
+      footEstimated: "추정한 값은 이 게임의 CPU에 맞춘 거예요. 추천은 1위 확률에 2~4위가 될 가능성까지 합쳐서 정해요.",
+    },
     unsupported: "이 행동은 아직 해설이 없어요.",
     absentSuffix: " 없음",
+    yakuHan: (closed, called) => `${closed}판${called === null ? ` (${plain("menzen")}만)` : called < closed ? ` (울면 ${called}판)` : ""}`,
   },
 
   table: {
@@ -100,15 +117,13 @@ export const ko: Text = {
     reload: "다시 불러오기",
     remaining: "패산",
     dora: "도라 표시패",
-    doraName: "도라 표시패",
     honbaCount: (count) => `${count}${ROUND_TERMS_KO.honba.text}`,
     depositPoints: (points) => `${ROUND_TERMS_KO.deposits.text} ${withCommas(points)}`,
-    called: "후로",
   },
 
   yaku: yakuTexts("ko"),
   dora: { dora: round("dora"), red: round("akaDora"), ura: round("uraDora") },
-  limits: { mangan: word("mangan"), haneman: round("haneman"), baiman: round("baiman"), sanbaiman: round("sanbaiman"), yakuman: word("yakuman") },
+  limits: { mangan: word("mangan"), haneman: word("haneman"), baiman: round("baiman"), sanbaiman: round("sanbaiman"), yakuman: word("yakuman") },
   countedYakuman: round("kazoeYakuman"),
   yakumanTimes: (times) => `${times}배 ${word("yakuman")}`,
 
@@ -154,7 +169,7 @@ export const ko: Text = {
     noPayment: "모두 같아서 점수는 움직이지 않아요.",
     notenPayment({ notenCount, payment, tenpaiCount, income }) {
       const each = (count: number) => (count > 1 ? "씩" : "을");
-      return say`${round("notenBappu")}[은] 모두 3,000점이에요. ${NOTEN}인 ${notenCount}명이 ${withCommas(payment)}점${each(notenCount)} 내고, ${word("tenpai")}인 ${tenpaiCount}명이 ${withCommas(income)}점${each(tenpaiCount)} 받아요.`;
+      return say`${word("notenBappu")}[은] 모두 3,000점이에요. ${NOTEN}인 ${notenCount}명이 ${withCommas(payment)}점${each(notenCount)} 내고, ${word("tenpai")}인 ${tenpaiCount}명이 ${withCommas(income)}점${each(tenpaiCount)} 받아요.`;
     },
   },
 
@@ -205,7 +220,7 @@ export const ko: Text = {
     },
     pairReason(roles) {
       const names = roles.map((role) => ({ dragon: round("sangenpai"), round: round("bakaze"), seat: round("jikaze") })[role]);
-      if (names.length === 0) return say`${round("yakuhai")}[이] 아니라서 붙지 않는다`;
+      if (names.length === 0) return say`${word("yakuhai")}[이] 아니라서 붙지 않는다`;
       return names.length === 1 ? `${names[0]} ${word("jantou")}에 붙는다` : say`${names.join("이면서 ")}이라 2부 + 2부`;
     },
     waitReason: (wait, hasFu) => `${word(wait)} 대기에는 ${hasFu ? "붙는다" : "붙지 않는다"}`,

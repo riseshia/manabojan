@@ -1,38 +1,22 @@
 import type { PlayerIndex, TileFace, YakuId } from "@contract";
 import type { Candidate, Place, WaitShape } from "../advisor/types";
 import { DEFAULT_LANG, type Lang } from "../i18n/lang";
-import { type TermId } from "./glossary";
+import { GLOSSARY, type TermId } from "./glossary";
 import { join, line, num, rankReading, term, tile, tiles } from "./inline";
 import type { Inline } from "./types";
-import { yakuRuby } from "./yaku";
 
-export { yakuRuby };
-
-/** 用語表にない役の、解説の文での呼び名 */
-const YAKU_NAMES_JA = {
-  riichi: "リーチ", doubleRiichi: "ダブルリーチ", menzenTsumo: "ツモ", pinfu: "ピンフ", tanyao: "タンヤオ", iipeikou: "イーペーコー",
-  chanta: "チャンタ", junchan: "ジュンチャン", toitoi: "トイトイ", chiitoitsu: "チートイツ", ryanpeikou: "リャンペーコー", sankantsu: "サンカンツ",
-  chankan: "チャンカン", haitei: "ハイテイ",
-} as const satisfies Partial<Record<YakuId, string>>;
-type NamedYaku = keyof typeof YAKU_NAMES_JA;
-const YAKU_TERMS = [
-  "sanshokuDoujun", "sanshokuDoukou", "shousangen", "ippatsu", "ittsuu", "sanankou", "honroutou", "honitsu", "chinitsu", "rinshan", "houtei",
-] as const satisfies readonly (YakuId & TermId)[];
-const isNamed = (id: YakuId): id is NamedYaku => id in YAKU_NAMES_JA;
+const isTerm = (id: YakuId): id is YakuId & TermId => id in GLOSSARY;
 
 /** 役満はどの役でも点数が足りるので、名前を一つにまとめる */
-export function yakuName(id: YakuId, seat: number, round: number, lang: Lang = DEFAULT_LANG): Inline[] {
+export function yakuName(id: YakuId, seat: number, round: number, _lang?: Lang): Inline[] {
   switch (id) {
-    case "yakuhaiHaku": return [tile("5z")];
-    case "yakuhaiHatsu": return [tile("6z")];
-    case "yakuhaiChun": return [tile("7z")];
-    case "yakuhaiSeat": return [tile(`${seat + 1}z`)];
-    case "yakuhaiRound": return [tile(`${round + 1}z`)];
+    case "yakuhaiHaku": return [term("yakuhai", tile("5z"))];
+    case "yakuhaiHatsu": return [term("yakuhai", tile("6z"))];
+    case "yakuhaiChun": return [term("yakuhai", tile("7z"))];
+    case "yakuhaiSeat": return [term("yakuhai", tile(`${seat + 1}z`))];
+    case "yakuhaiRound": return [term("yakuhai", tile(`${round + 1}z`))];
   }
-  const termId = YAKU_TERMS.find((each) => each === id) ?? (id === "haitei" && lang === "ko" ? id : null);
-  if (termId) return [term(termId)];
-  if (!isNamed(id)) return [term("yakuman")];
-  return line`${lang === "ja" ? YAKU_NAMES_JA[id] : yakuRuby(id, lang).text}`;
+  return [term(isTerm(id) ? id : "yakuman")];
 }
 
 const SEAT_TERMS: readonly TermId[] = ["oya", "nancha", "shaacha", "peecha"];
@@ -45,7 +29,7 @@ const SHANTEN_TERMS: readonly TermId[] = ["tenpai", "iishanten", "ryanshanten", 
 
 export function shantenName(shanten: number, lang: Lang = DEFAULT_LANG): Inline[] {
   const id = SHANTEN_TERMS[shanten];
-  return id ? [term(id)] : line`${lang === "ja" ? `${shanten}シャンテン` : `${rankReading(shanten, lang)}샹텐`}`;
+  return [id ? term(id) : term("shanten", { t: "text", s: lang === "ja" ? `${shanten}シャンテン` : `${rankReading(shanten, lang)}샹텐` })];
 }
 
 export function placeName(place: Place): Inline[] {

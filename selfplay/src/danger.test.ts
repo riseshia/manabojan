@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { core } from "../../bakeoff/claude/index.ts";
-import { kindOf } from "../../bakeoff/claude/tiles.ts";
+import { core } from "../../core/index.ts";
+import { kindOf } from "../../core/tiles.ts";
 import type { Counts } from "./checks.ts";
 import { checkDanger, dangerRowsOf, dangersOf } from "./danger.ts";
 import { decisionsOf } from "./decisions.ts";

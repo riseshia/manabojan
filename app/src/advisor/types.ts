@@ -2,14 +2,15 @@ import type {
   Action, Level, PlayerIndex, TileFace, TileKind, UkeireResult, WaitValue, YakuId,
 } from "@contract";
 
-/** 플레이어 성향. 사실은 바꾸지 않고 평가 가중치만 바꾼다 */
+/** プレイヤーの打ち方の設定。事実は変えず、評価の重みだけを変える */
 export type Style = { firstPlaceDrive: Level; bigLossAversion: Level };
 export const NORMAL_STYLE: Style = { firstPlaceDrive: "mid", bigLossAversion: "mid" };
 
 export type DiscardAction = Extract<Action, { type: "discard" }>;
 export type Place = 1 | 2 | 3 | 4;
+export type AimId = YakuId | "commonOnly";
 
-/** 문장의 근거가 된 패. 화면이 강조한다. absent는 "없다"는 것이 근거인 경우다 */
+/** 文の根拠になる牌。画面で強調する。absentは「ない」ことが根拠になる場合 */
 export type TileRef =
   | { at: "river"; player: PlayerIndex; seq: number }
   | { at: "meld"; player: PlayerIndex; meldIndex: number }
@@ -19,20 +20,20 @@ export type TileRef =
 
 export type WaitShape = "ryanmen" | "kanchan" | "penchan" | "shanpon" | "tanki";
 
-/** 상대가 이 모양으로 기다리면 이 패가 당첨패다 */
+/** 相手がこの形で待っていれば、この牌が当たり牌になる */
 export type DangerShape = {
   shape: WaitShape;
-  /** 상대 손에 있어야 하는 패. 샨퐁은 2장, 단기는 1장 */
+  /** 相手の手になければならない牌。シャンポンは2枚、単騎は1枚 */
   holds: TileKind[];
-  /** 그 모양의 대기 전부 */
+  /** その形の待ちのすべて */
   waits: TileKind[];
-  /** 안 보이는 패로 만들 수 있는 가짓수. 확률이 아니다. blockedBy가 있으면 0 */
+  /** 見えない牌で作れる組み合わせの数。確率ではない。blockedByがあれば0 */
   combinations: number;
-  /** genbutsu = 대기 중 하나가 현물이라 후리텐, exhausted = 필요한 패가 다 보임 */
+  /** genbutsu = 待ちの一つが現物なのでフリテン、exhausted = 必要な牌が全部見えている */
   blockedBy: "genbutsu" | "exhausted" | null;
 };
 
-/** honor = 현물이 아닌 자패. 자패에는 스지·벽·무스지를 쓰지 않는다 */
+/** honor = 現物でない字牌。字牌にはスジ・壁・無スジを使わない */
 export type SafetyLabel = "genbutsu" | "suji" | "kabe" | "katasuji" | "musuji" | "honor";
 
 export type DangerByOpponent = {
@@ -40,131 +41,138 @@ export type DangerByOpponent = {
   label: SafetyLabel;
   combinations: number;
   shapes: DangerShape[];
-  /** 라벨의 근거: 현물, 스지를 만든 패, 벽을 만든 패, 또는 통과하지 않은 반대쪽 패 */
+  /** ラベルの根拠。現物、スジを作った牌、壁を作った牌、または通っていない反対側の牌 */
   evidence: TileRef[];
 };
 
-/** 이 타패부터 세어 버틸 수 있는 턴 수. 리치자가 없으면 null */
+/** この打牌から数えて、しのげる巡数。リーチ者がいなければnull */
 export type SafeTurns = {
-  /** 모든 리치자의 현물만으로 버티는 턴 */
+  /** リーチ者全員の現物だけでしのげる巡数 */
   genbutsu: number;
-  /** 현물에, 샨퐁·단기에만 당첨되는 패를 더해 버티는 턴 */
+  /** 現物に、シャンポンと単騎にしか当たらない牌を加えてしのげる巡数 */
   lowRisk: number;
 };
 
 export type ValueRange = {
-  /** 론 타점. noYaku가 all이면 둘 다 0 */
+  /** ロンの打点。noYakuがallなら、どちらも0 */
   min: number;
   max: number;
-  /** 모든 최단 화료에 공통으로 붙는 역 */
+  /** 最短のアガリのすべてに共通して付く役 */
   yaku: YakuId[];
-  /** 리치를 전제로 한 값인가 */
+  /** リーチを前提にした値か */
   riichi: boolean;
   noYaku: "none" | "some" | "all";
-  /** completions = 최단 화료형을 실제로 평가, outline = 손의 역·도라로 어림(推定) */
+  /** completions = 最短のアガリ形を実際に評価、outline = 手の役とドラから見積もり(推定) */
   basis: "completions" | "outline";
 };
 
-/** 울어서도 받을 수 있는 유효패 */
+/** 鳴いても取れる有効牌 */
 export type Callable = { kind: TileKind; by: ("pon" | "chi")[]; keepsYaku: boolean };
 
 export type ScoreOutcome = {
-  /** dealIn의 points는 상대의 만관을 가정한다 */
+  /** dealInのpointsは、相手の満貫を仮定する */
   event: "ron" | "tsumo" | "dealIn";
-  /** ron은 쏘인 사람, dealIn은 상대, tsumo는 null */
+  /** ronは放銃した人、dealInは相手、tsumoはnull */
   player: PlayerIndex | null;
-  /** 본장과 공탁을 뺀 화료 점수. 쯔모는 합계 */
+  /** 本場と供託を除いたアガリの点数。ツモは合計 */
   points: number;
   score: number;
   place: Place;
-  /** 이 결과로 대국이 끝나는가 */
+  /** この結果で対局が終わるか */
   endsGame: boolean;
 };
 
 export type CandidateSteps =
-  | [Action] // 타패, 리치, 스루, 화료
-  | [Action, DiscardAction]; // 울기 + 그 뒤의 타패
+  | [Action] // 打牌、リーチ、スルー、アガリ
+  | [Action, DiscardAction]; // 鳴き + そのあとの打牌
 
-/** build = 리치가 없어 손만 만드는 국면. 나머지는 밀기 / 돌아가기 / 접기 */
+/** build = リーチがなく、手を作るだけの局面。残りは押し / 回し打ち / オリ */
 export type Plan = "win" | "build" | "push" | "detour" | "fold";
 
 /**
- * 이 행동을 한 뒤 추천대로 두었을 때의 예측. 순위를 매긴 계산에서 그대로 나온다.
- * 게임의 CPU 셋을 상대로 맞춘 값이라 사람을 상대로 한 확률이 아니다. 패 한 장의 위험만 AkaFox의 기보에서 얻었다. 모두 推定이다.
+ * この行動のあと推奨どおりに打ったときの予測。順位を付けた計算からそのまま出る。
+ * ゲームのCPU3人を相手に合わせた値なので、人を相手にした確率ではない。牌1枚の危険だけは、AkaFoxの牌譜から得た。すべて推定。
  */
 export type Forecast = {
-  /** 이 국에서 내가 화료할 확률 0~1. 텐파이에서 다마를 고른 후보는 끝까지 리치하지 않을 때의 값이다 */
+  /** この局で自分がアガる確率0〜1。テンパイでダマを選んだ候補は、最後までリーチしないときの値 */
   win: number;
-  /** 이 국에서 내가 방총할 확률 0~1. 이번에 버리는 한 장도 들어 있다 */
+  /** この局で自分が放銃する確率0〜1。今切る1枚も含む */
   dealIn: number;
-  /** 이번에 버리는 한 장으로 방총할 확률 0~1. 리치하지 않은 사람에게 쏘이는 경우도 들어 있다 */
+  /** 今切る1枚で放銃する確率0〜1。リーチしていない人への放銃も含む */
   dealInNow: number;
-  /** 화료했을 때의 평균 점수(본장과 공탁 제외). 화료할 길이 없으면 null */
+  /** アガったときの平均の点数(本場と供託は除く)。アガる道がなければnull */
   points: number | null;
-  /** 역만을 뺀 화료의 평균. 역만이 절반을 넘으면 판으로 셀 수 없으므로 null */
+  /** 役満を除いたアガリの平均。役満が半分を超えると翻で数えられないのでnull */
   han: number | null;
-  /** 화료했을 때 그 역이 붙을 확률. 높은 순. 손이 멀어 역을 따지지 못했으면 빈 배열 */
+  /** アガったときにその役が付く確率。高い順。手が遠くて役を調べられなければ空の配列 */
   yaku: { id: YakuId; chance: number }[];
-  /** 화료했을 때 만관 이상, 하네만 이상일 확률. 역만도 들어 있다 */
+  /** アガリのうちその役が付く割合と、そのときの平均の点数。commonOnlyは、リーチやツモのほかに役がないアガリ。遠い手では完成形の数からの見積もり(farAims) */
+  aims: { id: AimId; share: number; points: number }[];
+  /** アガったときに満貫以上、跳満以上になる確率。役満も含む */
   mangan: number;
   haneman: number;
-  /** 이 대국을 1등으로 끝낼 확률 0~1 */
+  /** この対局をトップで終える確率0〜1 */
   top: number;
 };
+
+/** isFixed = どの形でアガっても、手にあるドラがすべて残る。裏ドラと、これから引く分は数えない */
+export type HeldDora = { count: number; isFixed: boolean };
 
 export type Candidate = {
   id: string;
   steps: CandidateSteps;
-  /** 모든 단계를 마친 손의 샹텐. 화료는 -1 */
+  /** すべての段階を終えた手のシャンテン。アガリは-1 */
   shanten: number;
-  /** 내가 쯔모해서 샹텐이 줄어드는 패. 텐파이면 대기 */
+  /** 自分でツモってシャンテンが進む牌。テンパイなら待ち */
   ukeire: UkeireResult;
-  /** 울기 결정에서만 채운다 */
+  /** 鳴きの判断でだけ埋める */
   callable: Callable[];
   value: ValueRange;
-  /** 텐파이일 때만. 리치와 다마를 구별해 계산한다 */
+  /** この手にあるドラと赤ドラ。リーチやツモだけでアガる形に残らないならnull */
+  dora: HeldDora | null;
+  /** テンパイのときだけ。リーチとダマを区別して計算する */
   waits: WaitValue[];
   isFuriten: boolean;
-  /** 리치자마다 하나. 스루와 화료는 빈 배열 */
+  /** リーチ者ごとに一つ。スルーとアガリは空の配列 */
   danger: DangerByOpponent[];
   safeTurns: SafeTurns | null;
   outcomes: ScoreOutcome[];
   plan: Plan;
   forecast: Forecast;
   reasons: Reason[];
-  /** 힌트용. 이 패만 보고 말할 수 있는 사실이다. 순위, 방침, 다른 후보와의 비교가 들어가지 않는다 */
+  /** ヒント用。この牌だけを見て言える事実。順位、方針、ほかの候補との比較は入らない */
   hintReasons: Reason[];
 };
 
-/** 문장으로 바꿀 이유. side는 이 후보에게 유리한지 불리한지 */
+/** 文にする理由。sideは、この候補に有利か不利か */
 export type Reason = ReasonBody & {
   side: "pro" | "con";
   level: "summary" | "detail";
-  /** 큰 것부터 보인다 */
+  /** 大きいものから見せる */
   weight: number;
   basis: "calculated" | "estimated";
   evidence: TileRef[];
 };
 
-/** melds는 리치하지 않은 사람이 운 횟수. 리치자는 0 */
+/** meldsは、リーチしていない人が鳴いた回数。リーチ者は0 */
 export type PlayerSafety = { player: PlayerIndex; label: SafetyLabel; melds: number };
 
-/** 울면 달라지는 것. [울지 않을 때, 울 때]의 순서다 */
+/** 鳴くと変わるもの。[鳴かないとき, 鳴くとき]の順 */
 export type CallComparison = {
   shanten: [pass: number, call: number];
-  /** sure = 어떻게 화료해도 역이 있음, some = 대기에 따라 다름, tsumoOnly = 쯔모일 때만, none = 역이 보이지 않음 */
+  /** sure = どうアガっても役がある、some = 待ちによって違う、tsumoOnly = ツモのときだけ、none = 役が見えない */
   yaku: "sure" | "some" | "tsumoOnly" | "none";
-  /** 울어서 확정되는 역. 울기 전부터 있던 것은 뺀다 */
+  /** 鳴くと確定する役。鳴く前からあったものは除く */
   gained: YakuId[];
-  /** 가장 비싼 론. 둘 다 끝까지 전개했고 1000점 이상 다를 때만 */
+  /** 最も高いロン。どちらも最後まで展開していて、鳴くと1000点以上安くなるときだけ */
   points: [pass: number, call: number] | null;
-  /** 덜 위험한 패로 버틸 수 있는 순. 리치자가 있고, 울면 몇 순 남지 않을 때만 */
+  /** 危険の小さい牌でしのげる巡数。リーチ者がいて、鳴くと数巡しか残らないときだけ */
   safeTurns: [pass: number, call: number] | null;
   losesRiichi: boolean;
 };
 
 export type ReasonBody =
-  // 속도
+  // 速さ
   | { code: "UKEIRE"; shanten: number; kinds: TileKind[]; count: number }
   | { code: "UKEIRE_LESS"; count: number; kinds: number; bestCount: number; bestTile: TileFace }
   | { code: "UKEIRE_MORE"; count: number; kinds: number; bestCount: number; bestTile: TileFace }
@@ -172,7 +180,7 @@ export type ReasonBody =
   | { code: "SHANTEN_BACK"; from: number; to: number }
   | { code: "SHANTEN_ADVANCED"; from: number; to: number }
   | { code: "FAR_FROM_WIN"; shanten: number }
-  // 대기와 타점
+  // 待ちと打点
   | { code: "WAIT"; kinds: TileKind[]; count: number; shape: WaitShape | "multi" }
   | { code: "WAIT_LESS"; kinds: TileKind[]; count: number; bestCount: number }
   | { code: "WAIT_VALUES"; riichi: boolean; values: { tile: TileFace; ron: number | null; han: number; fu: number }[] }
@@ -184,69 +192,69 @@ export type ReasonBody =
   | { code: "DAMA_NO_YAKU"; kinds: TileKind[]; isAll: boolean }
   | { code: "DAMA_CAN_FOLD" }
   | { code: "RIICHI_LOCKS" }
-  | { code: "FURITEN"; kinds: TileKind[]; /** missed = 리치 중 론을 넘김, untilDraw = 넘긴 뒤 다음 쯔모까지 */ by: "river" | "missed" | "untilDraw" }
-  // 버리는 패가 손에 하는 일
+  | { code: "FURITEN"; kinds: TileKind[]; /** missed = リーチ中にロンを見逃した、untilDraw = 見逃したあと次のツモまで */ by: "river" | "missed" | "untilDraw" }
+  // 切る牌が手にしていること
   | { code: "DORA_LOST"; tile: TileFace; han: number }
   | { code: "SHAPE_BROKEN"; shape: "pair" | "triplet" | "run" | "ryanmen" | "kanchan" | "penchan"; tiles: TileFace[] }
   | { code: "ISOLATED"; tile: TileFace }
   | { code: "TILE_USEFUL"; tile: TileFace; use: "connect" | "yakuhai" | "dora" }
   | { code: "SAFE_TILE_LATER"; tile: TileFace; discarded: number }
-  /** 이 패가 있어야 받을 수 있던 유효패(텐파이면 대기) */
+  /** この牌があるから受け入れられた有効牌(テンパイなら待ち) */
   | { code: "UKEIRE_LOST"; kinds: TileKind[]; count: number; isWait: boolean }
-  /** 1위가 샹텐을 되돌리거나 모양을 깨는데도 나은 까닭. against는 그러지 않는 후보 중 가장 좋은 것 */
+  /** シャンテンを戻すか形を崩す1位が、それでも良い理由。againstは、そうしない候補のうち最も良いもの */
   | { code: "WORTH_COST"; by: "width"; count: number; against: string; otherCount: number }
   | { code: "WORTH_COST"; by: "value"; max: number; against: string; otherMax: number }
-  /** 더 넓어지는 쯔모가 많다 */
+  /** もっと広がるツモが多い */
   | { code: "WORTH_COST"; by: "growth"; count: number; against: string; otherCount: number }
-  /** 샹텐을 지키려면 어느 모양이든 깨야 한다 */
+  /** シャンテンを保つには、どれかの形を崩すしかない */
   | { code: "WORTH_COST"; by: "unavoidable" }
   | { code: "ALMOST_EQUAL"; bestTile: TileFace }
-  // 안전
+  // 安全
   | { code: "GENBUTSU"; tile: TileFace; player: PlayerIndex }
   | { code: "SUJI"; tile: TileFace; player: PlayerIndex; by: TileKind[]; blocked: TileKind[][]; remaining: DangerShape[]; combinations: number }
   | { code: "KABE"; tile: TileFace; player: PlayerIndex; wall: TileKind[]; blocked: TileKind[][]; remaining: DangerShape[]; combinations: number }
   | { code: "KATASUJI"; tile: TileFace; player: PlayerIndex; by: TileKind; blocked: TileKind[][]; remaining: DangerShape[]; combinations: number }
   | { code: "MUSUJI"; tile: TileFace; player: PlayerIndex; missing: TileKind[]; remaining: DangerShape[]; combinations: number }
   | { code: "HONOR_DANGER"; tile: TileFace; player: PlayerIndex; remaining: DangerShape[]; combinations: number }
-  /** 리치하지 않았지만 여러 번 울어 텐파이로 보이는 사람에게 쏘일 확률이 높다. suit = 운 몸통이 전부 이 패와 같은 색, dora = 이 패가 도라 */
+  /** リーチしていないが、何度も鳴いてテンパイに見える人に放銃する確率が高い。suit = 鳴いたメンツが全部この牌と同じ色、dora = この牌がドラ */
   | { code: "OPEN_HAND_DANGER"; tile: TileFace; player: PlayerIndex; melds: number; cause: "suit" | "dora" | null }
-  /** 조심할 사람이 둘 이상이고, 이 패가 적어도 한 사람에게는 현물이다 */
+  /** 警戒する相手が2人以上いて、この牌が少なくとも1人には現物 */
   | { code: "SAFETY_BY_PLAYER"; tile: TileFace; labels: PlayerSafety[] }
   | { code: "SAFE_TURNS"; tile: TileFace; copies: number; turns: number }
-  // 점수 상황
+  // 点数状況
   | { code: "WIN_ENDS_FIRST"; points: number }
   | { code: "WIN_PLACE"; method: "ron" | "tsumo"; from: PlayerIndex[]; points: number; score: number; place: Place; gapToFirst: number }
   | { code: "DEAL_IN_PLACE"; player: PlayerIndex; points: number; score: number; place: Place }
   | { code: "REVERSAL_EASIER"; rival: PlayerIndex; ron: [from: number, to: number]; direct: [from: number, to: number] }
-  // 울기
+  // 鳴き
   | { code: "YAKU_CONFIRMED"; yaku: YakuId[] }
-  /** 울기 전부터 있던 역이 그대로 남는다 */
+  /** 鳴く前からあった役がそのまま残る */
   | { code: "YAKU_KEPT"; yaku: YakuId[]; type: "pon" | "chi"; tile: TileFace }
   | { code: "CALL_NO_YAKU" }
   | { code: "DRAW_TENPAI" }
-  | { code: "CALL_YAKU_UNSURE"; /** 산안커처럼 쯔모일 때만 역이 붙는다 */ isTsumoOnly: boolean }
-  /** 울 때와 울지 않을 때가 어떻게 갈리는가. 스루에서는 가장 나은 울기와 견준다 */
-  | ({ code: "CALL_COMPARED"; /** 이 후보에게 유리하거나 불리한 까닭이 어느 쪽인가 */ lead: "gain" | "cost" } & CallComparison)
+  | { code: "CALL_YAKU_UNSURE"; /** 三暗刻のように、ツモのときだけ役が付く */ isTsumoOnly: boolean }
+  /** 鳴くときと鳴かないときで何が分かれるか。スルーでは、最も良い鳴きと比べる */
+  | ({ code: "CALL_COMPARED"; /** この候補が有利または不利な理由が、どちらの面か */ lead: "gain" | "cost" } & CallComparison)
   | { code: "CALLED_TILE_LEFT"; kind: TileKind; count: number }
-  // 화료
+  // アガリ
   | { code: "WIN_NOW"; points: number };
 
 export type ReasonCode = ReasonBody["code"];
 
 export type Rank = {
-  /** 1부터. 같은 수는 동순위이고 다음 묶음은 바로 다음 번호다 */
+  /** 1から。同じ数は同順位で、次のまとまりはすぐ次の番号になる */
   rank: number;
   candidateId: string;
   headline: Reason;
 };
 
-/** 그 등수 이상으로 대국을 끝내는 데 필요한 최소 화료. 닿을 수 없으면 points는 null */
+/** その着順以上で対局を終えるのに必要な、最小のアガリ。届かなければpointsはnull */
 export type PlaceRoute = {
   method: "ron" | "tsumo";
   from: PlayerIndex | null;
-  /** 론은 화료 점수, 쯔모는 합계 */
+  /** ロンはアガリの点数、ツモは合計 */
   points: number | null;
-  /** 쯔모의 지불. 론이면 null */
+  /** ツモの支払い。ロンならnull */
   payment: { fromDealer: number | null; fromNonDealer: number } | null;
 };
 export type PlaceRequirement = { place: Place; routes: PlaceRoute[]; isRealistic: boolean };
@@ -256,16 +264,16 @@ export type Goal =
       kind: "final";
       currentPlace: Place;
       target: Place;
-      /** any = 어떤 화료든 됨, realistic = 내 손으로 닿음, far = 지금 손의 타점으로는 닿기 어려움 */
+      /** any = どのアガリでもよい、realistic = 自分の手で届く、far = 今の手の打点では届きにくい */
       reach: "any" | "realistic" | "far";
-      /** 가장 싼 화료로는 어떻게 되는가. stays = 지금 순위로 끝남, continues = 대국이 이어짐, null = 상대나 방법에 따라 다름 */
+      /** 最も安いアガリだとどうなるか。stays = 今の着順で終わる、continues = 対局が続く、null = 相手やアガり方によって違う */
       cheapWin: "stays" | "continues" | null;
-      /** 1위부터 지금보다 한 등수 위까지(1위면 1위만). 그 화료로 대국이 끝나는 것만 센다 */
+      /** トップから、今より一つ上の着順まで(トップならトップだけ)。そのアガリで対局が終わるものだけを数える */
       requirements: PlaceRequirement[];
     }
   | { kind: "early"; currentPlace: Place; toFirst: number; toFourth: number };
 
-/** 하나만 바꿔 다시 평가했을 때 1위가 실제로 달라진 조건 */
+/** 一つだけ変えて評価し直したとき、1位が実際に変わった条件 */
 export type FlipCondition = {
   condition:
     | { code: "STYLE"; axis: keyof Style; level: Level }
@@ -274,7 +282,7 @@ export type FlipCondition = {
     | { code: "RIICHI_BY_DEALER"; player: PlayerIndex }
     | { code: "RIICHI_BY_NON_DEALER"; player: PlayerIndex }
     | { code: "EVEN_SCORES_EAST_1" };
-  /** 그때의 1위 */
+  /** そのときの1位 */
   candidateId: string;
 };
 
@@ -292,8 +300,8 @@ export type Grade = "best" | "same" | "near" | "weaker" | "bad";
 /** 安全と言える根拠。river = 本人の捨て牌, passed = リーチの後に通った牌, seen = 残りが少ない, other = 言葉にできる根拠がない */
 export type SafetyBasis = "river" | "passed" | "suji" | "kabe" | "seen" | "other";
 
-/** アガったときの平均の点数。hanemanは、比べた側だけが跳満を狙えるとき。kindsは、ツモれば跳満になる待ち */
-export type PointsGap = { points: number; own: number; other: number; haneman: { kinds: TileKind[] } | null };
+/** アガったときの平均の点数 */
+export type PointsGap = { points: number; own: number; other: number };
 
 /** 二つの候補を比べて、一方が失うもの。相手から見れば、そのまま得るものになる */
 export type Point =
@@ -317,22 +325,12 @@ export type Point =
   // 打点
   | ({ code: "DORA"; tile: TileFace } & PointsGap)
   | ({ code: "YAKU"; id: YakuId; isOnly: boolean } & PointsGap)
-  | ({
-      code: "POINTS"; by: "dama" | "call" | "shape";
-      /** ダマでもロンできるとき、ロンの最低点と、必ず付く役 */
-      dama: { own: number; riichi: number; yaku: YakuId | null } | null;
-    } & PointsGap)
+  | ({ code: "POINTS"; by: "dama" | "call" | "shape" } & PointsGap)
   // 安全
   | {
       code: "SAFETY"; risky: TileFace; /** 何も切らない候補ならnull */ safer: TileFace | null;
       /** 差が最も大きい相手と、その人に安全なほうが通ると言える根拠 */
-      player: PlayerIndex; isRiichi: boolean; melds: number; basis: SafetyBasis; riskyLabel: SafetyLabel;
-      /** 安全なほうの牌が現物になっている相手 */
-      players: PlayerIndex[];
-      /** 安全なほうが、リーチした全員にロンされない */
-      isForAll: boolean;
-      /** 筋や壁で安全なほうが両面に当たらない理由。byは通っている牌か見え切った牌、holdsは成り立たない待ちの形 */
-      block: { by: TileKind[]; holds: TileKind[][]; isOwn: boolean } | null;
+      player: PlayerIndex; isRiichi: boolean; melds: number; basis: SafetyBasis;
       isSmall: boolean;
       /** 危ないほうの牌で、この打牌で放銃する確率 */
       chance: number;
@@ -354,100 +352,154 @@ export type Opinion = {
   /** 比べた相手。推奨そのものならnull */
   againstId: string | null;
   grade: Grade;
-  /** 他家を気にしなければ、これを切るのが一番だった。人はまずこの牌を思い浮かべる */
-  isHandFirst: boolean;
   /** 大きいものから。比べた相手より劣る点と、優る点 */
   losses: Point[];
   gains: Point[];
-  /** 打点が下がるのに評価が近いのは、どちらもめったにアガれないから。両者の高いほうの和了率。当てはまらなければnull */
-  longShot: number | null;
   evidence: TileRef[];
 };
 
-/** 次に見る牌 */
-export type NextStep =
-  | { code: "ADVANCE"; kinds: TileKind[]; count: number }
-  /** 遠い手で、一つ進む牌の枚数。shantenは進んだ後 */
-  | { code: "STEP_UP"; shanten: number; count: number }
-  /** 今アガる。fromからtoへ着順が動く */
-  | { code: "WIN_NOW"; points: number; from: Place; to: Place; endsGame: boolean }
+/** 解説で比べる数。dealInは、この牌での放銃。topは1位の確率 */
+export type Metric = "win" | "points" | "dealIn" | "ukeire" | "top";
+
+/** 狙える役と、その役でアガる確率、そのときの期待点。いつも一緒に付く役は一つにまとめる。doraは、ほかに役がない行だけ */
+export type Aim = { ids: AimId[]; win: number; points: number; dora: HeldDora | null };
+
+/** balance = 推奨, highPoints = 現実的な範囲で最も高い役, highChance = アガリ確率が最も高い牌 */
+export type PickLabel = "balance" | "highPoints" | "highChance";
+export type Choice = { candidateId: Candidate["id"]; labels: PickLabel[]; aims: Aim[] };
+
+/** 数が開いた原因。劣るほうの候補について言う */
+export type Cause =
+  /** isLost = もう狙えない。そうでなければ付きにくくなるだけ */
+  | { code: "YAKU"; id: YakuId; isLost: boolean }
+  /** 推奨なら切る、その役に使えない牌が残る */
+  | { code: "LEFT"; id: YakuId; tile: TileFace }
+  | { code: "DORA"; tile: TileFace }
+  | { code: "BROKEN"; shape: "pair" | "triplet" | "run" | "ryanmen" | "kanchan" | "penchan"; tiles: TileFace[] }
+  /** 受け入れられなくなる牌 */
+  | { code: "TILES"; kinds: TileKind[] }
+  | { code: "FURITEN" }
+  /** テンパイでも、待ちの牌がもう見えている */
+  | { code: "NO_WAITS" }
+  | { code: "NO_YAKU" }
+  | { code: "LATER_WAITS" }
+  /** 受け入れの枚数、テンパイまでの近さで、比べた候補に劣る量 */
+  | { code: "FEWER" | "FARTHER"; count: number }
+  /** テンパイには近いが、受け入れがわずかしかない */
+  | { code: "NARROW"; count: number }
+  /** 鳴くと、アガれる役がほとんど残らない */
+  | { code: "NO_OPEN_YAKU" }
   | { code: "PON"; tile: TileFace }
-  /** endsFirst = どの点数でアガっても、トップで対局が終わる */
-  | { code: "WAIT"; kinds: TileKind[]; count: number; isFuriten: boolean; endsFirst: boolean }
-  /** 鳴いても打点がほとんど下がらない。yakuは、どうアガっても付く役 */
-  | { code: "CALL_KEEPS"; yaku: YakuId | null }
-  | { code: "SAFE_NEXT"; tile: TileFace; isSame: boolean; everyone: boolean };
+  /** holdsは、まだ当たりうる両面の持ち方。なければshapesに残っている待ちの形を、clearedに両面が消えた理由を入れる。safe = 反対側の待ちがその人に安全、gone = 両面に要る牌がもう全部見えている */
+  | { code: "THREAT"; player: PlayerIndex; isRiichi: boolean; melds: number; tile: TileFace; holds: TileKind[][]; shapes: Pick<DangerShape, "shape" | "holds">[]; cleared: { safe: TileKind[]; gone: TileKind[] } | null }
+  | { code: "NO_RIICHI" }
+  /** 手が進まない。鳴いても進まない鳴きと、進む鳴きを見送るときの両方 */
+  | { code: "STAYS"; shanten: number }
+  /** ほかの人がもうリーチしているときだけ */
+  | { code: "LOCKED" }
+  | { code: "STICK_PLACE"; place: Place }
+  | { code: "ENDS_GAME"; place: Place }
+  | { code: "MISS_WIN"; points: number };
 
-/** 選ぶ人の好み。fast/big = 速さか打点か, safe/push = 守るか押すか, steady/first = 着順を守るかトップだけを狙うか */
-export type Trait = "fast" | "big" | "safe" | "push" | "steady" | "first";
-export type SplitOption = { candidateId: string; trait: Trait; gain: Point; cost: Point; /** 押す手がアガったときの平均。ほかの好みではnull */ points: number | null; evidence: TileRef[] };
+/** 「だから推奨」の一文。moreは、比べた候補のほうが上の数 */
+export type Closing =
+  | { code: "ALIKE"; more: Metric | null }
+  | { code: "TRADE"; more: Metric }
+  /** 1位の確率だけなら、比べた候補のほうが高い */
+  | { code: "ALL_PLACES" }
+  | { code: "SAME_WAITS"; count: number }
+  /** isOtherは、危険な牌を切るほうの手の遠さを言うとき。drawsは、残りのツモが少なくてアガるのが難しいときだけ */
+  | { code: "FAR"; shanten: number; isOther: boolean; draws: number | null };
 
-/** 同じ評価の候補に共通すること */
-export type SameTrait =
-  | { code: "IDLE_HONORS" }
-  | { code: "ISOLATED" }
-  /** playersの全員にロンされない。isRiverなら全員が自分で捨てている */
-  | { code: "SAFE"; players: PlayerIndex[]; isRiver: boolean }
-  | { code: "WAITS" | "WIDTH"; count: number; shanten: number };
+/** 推奨と比べる候補。ukeire = 普通ならこれを切る, next = 推奨が普通の切り方なので、次によい牌, ほかは、もう一方の行動 */
+export type Rival = {
+  candidateId: Candidate["id"];
+  by: "ukeire" | "next" | "riichi" | "win" | "call" | "pass";
+  /** 最も大きく開いた数。ownが推奨の値 */
+  gap: { metric: Metric; own: number; other: number } | null;
+  cause: Cause | null;
+  closing: Closing | null;
+  evidence: TileRef[];
+};
 
-/** 危ない牌でも切る価値がある理由 */
-export type PushReason =
-  | { code: "RON"; min: number; max: number }
-  | { code: "AVERAGE"; points: number }
-  /** 最後の局で、アガらなければ今の着順で終わる */
-  | { code: "LAST_CHANCE"; place: Place }
-  /** この牌は両面待ちには当たらない */
-  | { code: "NO_RYANMEN"; player: PlayerIndex; basis: "suji" | "kabe"; block: Extract<Point, { code: "SAFETY" }>["block"] }
-  | { code: "NO_SAFE_TILE" }
-  | { code: "WIDE_WAIT"; count: number }
-  | { code: "FEW_DRAWS"; draws: number }
-  | { code: "LIKELY_WIN"; chance: number }
-  | { code: "LOW_RISK"; chance: number };
+/** topOnly = 1位の確率だけなら推奨より高いが、下の着順まで合わせると劣る */
+export type Verdict = "pick" | "alike" | "topOnly" | "loss";
+export type Review = {
+  candidateId: Candidate["id"];
+  verdict: Verdict;
+  labels: PickLabel[];
+  /** 推奨よりテンパイまで何枚多く要るか */
+  farther: number;
+  /** causeが開いた数。行動そのものの代償ならnull */
+  metric: Metric | null;
+  cause: Cause | null;
+  /** 画面に出る数が推奨と違うもの */
+  changes: { metric: Metric; isMore: boolean; isBetter: boolean }[];
+  evidence: TileRef[];
+};
 
 /** 解説の骨組み。文はexplainが作る */
-export type Guide =
-  | {
-      kind: "clear"; candidateId: string;
-      /** 最も迷う相手を推奨と比べたもの。候補が一つならnull */
-      against: Opinion | null;
-      /** 危ない牌を押すときだけ。計算の中で最も効いている理由。見つからなければwhyがnull */
-      push: { why: PushReason | null } | null;
-      next: NextStep | null; evidence: TileRef[];
-    }
-  | { kind: "split"; options: SplitOption[] }
-  | { kind: "same"; candidateIds: string[]; common: SameTrait | null; /** 守りのために外した、手だけなら一番の牌 */ against: Opinion | null; losses: Point[]; gains: Point[]; longShot: number | null };
+/** 推奨が、一枚だけの字牌を切ること。seenは、ほかに見えている枚数。seatとroundは、自分の風、場の風として役になるか */
+export type LoneHonor = { tile: TileFace; seen: number; isWind: boolean; isSeat: boolean; isRound: boolean; evidence: TileRef[] };
+
+export type Brief = {
+  /** 推奨した候補 */
+  candidateId: Candidate["id"];
+  isFold: boolean;
+  aim: YakuId[];
+  /** 推奨を先頭に、性格の違う候補。分かれなければ推奨だけ、比べるほどアガれない手なら空 */
+  picks: Choice[];
+  loneHonor: LoneHonor | null;
+  /** 迷う相手がいなければnull */
+  rival: Rival | null;
+  /** 今アガる。fromからtoへ着順が動く */
+  win: { points: number; from: Place; to: Place; endsGame: boolean } | null;
+  /** 推奨のほかの、すべての候補 */
+  reviews: Record<Candidate["id"], Review>;
+};
+
+/** カンは評価の計算に入っていない。見えている牌から数えられる、手の進み具合の前後だけを比べる */
+export type Kan = {
+  action: Extract<Action, { type: "ankan" | "kakan" | "minkan" }>;
+  before: Pick<Candidate, "shanten" | "ukeire">;
+  after: Pick<Candidate, "shanten" | "ukeire">;
+  /** 門前が崩れて、リーチできなくなる */
+  losesRiichi: boolean;
+};
 
 export type Limit =
-  | { code: "OUTLINE_VALUE" } // 샹텐이 멀어 타점을 어림했다
+  | { code: "OUTLINE_VALUE" } // シャンテンが遠く、打点を見積もった
   | { code: "CALL_RANKING_PROVISIONAL" };
 
 export type Advice = {
   decisionId: number;
-  /** turn = 내 타패 차례, call = 남의 패에 대한 응답 */
+  /** turn = 自分の打牌の番、call = ほかの人の牌への応答 */
   kind: "turn" | "call";
   me: PlayerIndex;
   dealer: PlayerIndex;
-  /** 0 = 동, 1 = 남. 자풍과 장풍의 이름에 쓴다 */
+  /** 0 = 東、1 = 南。自風と場の風の名前に使う */
   roundWind: 0 | 1;
   goal: Goal;
   candidates: Candidate[];
-  /** 순위 순. 모든 후보가 들어 있다 */
+  /** 順位の順。すべての候補が入る */
   ranking: Rank[];
   flips: FlipCondition[];
-  /** 지금 국면의 예측: 1위 행동을 했을 때의 값 */
+  /** 今の局面の予測。1位の行動を取ったときの値 */
   forecast: Forecast;
-  /** 성향이 보통/보통일 때의 1위. 지금 1위와 같으면 null */
+  /** 打ち方の設定が標準のときの1位。今の1位と同じならnull */
   standardTop: string | null;
   discardConfidence: Confidence;
   /** 候補が一つだけならnull */
   lead: Lead | null;
   planConfidence: Confidence;
-  guide: Guide;
+  brief: Brief;
   /** 候補id → 推奨と比べてどうか。すべての候補が入る */
   opinions: Record<string, Opinion>;
   limits: Limit[];
-  /** 순위의 상수가 사람이 정한 잠정값인가. 화면에 推定을 붙인다 */
+  /** 順位の定数が、人が決めた暫定値か */
   isProvisional: boolean;
-  /** 아직 평가하지 않는 합법 행동(깡, 구종구패) */
+  /** 候補にも順位にも入れない合法な行動(カン、九種九牌) */
   unrated: Action[];
+  kans: Kan[];
+  wallCount: number;
 };

@@ -3,7 +3,7 @@ import type { PlayerView } from "@contract";
 import { randomFrom } from "./rollout";
 import { shuffledWall } from "./walls";
 
-/** 씨앗마다 다른 동1국에서, 리치가 없는 내 멘젠 타패 결정 하나를 고른다 */
+/** シードごとに違う東1局から、リーチのない自分の門前の打牌を一つ選ぶ */
 export function quietPosition(seed: number): PlayerView | null {
   const random = randomFrom(seed * 7919);
   let { state } = core.createRound({

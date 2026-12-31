@@ -23,21 +23,21 @@ function read(view: PlayerView) {
 const has = ({ reasons }: Candidate, code: ReasonCode) => reasons.some((reason) => reason.code === code);
 const lines = (sentences: { inlines: Parameters<typeof plainText>[0] }[]) => sentences.map(({ inlines }) => plainText(inlines));
 
-test("리치 중에 론을 넘기면 쯔모로만 화료한다", () => {
+test("リーチ中にロンを見逃すと、ツモでしかアガれない", () => {
   const { candidateOf } = read(viewAt(247, 78));
   expect(candidateOf("ロン").rank).toBe(1);
   const { rank, candidate, card } = candidateOf("スルー");
   expect(rank).toBeGreaterThan(1);
   expect(candidate.isFuriten).toBe(true);
   expect(candidate.forecast.win).toBeLessThan(0.3);
-  // 남은 화료가 전부 쯔모다.
+  // 残るアガリはすべてツモ。
   expect(candidate.forecast.yaku.find(({ id }) => id === "menzenTsumo")!.chance).toBeCloseTo(1);
   expect(candidate.outcomes.some(({ event }) => event === "ron")).toBe(false);
   expect(has(candidate, "WAIT_VALUES")).toBe(false);
   expect(lines(card.demerits)).toContain("見逃すと、この局はもうロンできない");
 });
 
-test("리치가 아닐 때 론을 넘기면 다음 쯔모까지만 론할 수 없다", () => {
+test("リーチしていないときにロンを見逃すと、次のツモまでだけロンできない", () => {
   const view = viewAt(355, 36);
   const { candidateOf } = read(view);
   const { candidate, card } = candidateOf("スルー");
@@ -46,7 +46,7 @@ test("리치가 아닐 때 론을 넘기면 다음 쯔모까지만 론할 수 �
   expect(lines(card.demerits)).toContain("次にツモるまでロンできない");
 });
 
-test("적5로 기다리면 그 타점까지 순위에 들어가고, 울면서 버린 패의 후리텐을 알린다", () => {
+test("赤5で待てばその打点まで順位に入り、鳴いて切った牌のフリテンを伝える", () => {
   const { candidateOf } = read(viewAt(355, 36));
   const pass = candidateOf("スルー");
   expect(pass.rank).toBe(1);
@@ -57,7 +57,7 @@ test("적5로 기다리면 그 타점까지 순위에 들어가고, 울면서 �
   expect(lines(call.card.demerits)).toContain("フリテンで、ロンできない");
 });
 
-test("역이 붙을 길이 남은 치를 화료할 수 없다고 단정하지 않는다", () => {
+test("役が付く道が残るチーを、アガれないと言い切らない", () => {
   const { candidateOf } = read(viewAt(114, 18));
   const { candidate, card } = candidateOf("45索でチー → 6萬切り");
   expect(candidate.forecast.win).toBeGreaterThan(0.05);
@@ -65,7 +65,7 @@ test("역이 붙을 길이 남은 치를 화료할 수 없다고 단정하지 �
   expect(lines(card.demerits)[0]).toBe("役の見込みが立っていない");
 });
 
-test("쯔모일 때만 역이 붙는 치는 론만 할 수 없다고 말한다", () => {
+test("ツモのときだけ役が付くチーは、ロンだけできないと伝える", () => {
   const view = viewAt(6172, 57);
   const { advice, explanation } = read(view);
   const call = advice.candidates.find(({ steps }) => steps[0].type === "chi" && steps[1]?.type === "discard" && steps[1].tile === "4m")!;
@@ -74,7 +74,7 @@ test("쯔모일 때만 역이 붙는 치는 론만 할 수 없다고 말한다",
   expect(has(call, "CALL_NO_YAKU")).toBe(false);
 });
 
-test("쯔모로 역전할 수 있으면 목표를 닿기 어렵다고 하지 않는다", () => {
+test("ツモで逆転できるなら、目標に届きにくいとは言わない", () => {
   const view = viewAt(327, 35);
   const { advice, explanation } = read(view);
   expect(advice.goal).toMatchObject({ kind: "final", target: 1, reach: "realistic" });
@@ -84,7 +84,7 @@ test("쯔모로 역전할 수 있으면 목표를 닿기 어렵다고 하지 않
   expect(settleWin(view, view.me, null, { fromDealer: 1300, fromNonDealer: 700 })).toMatchObject({ endsGame: true });
 });
 
-test("역만은 판수를 말하지 않고, 도라나 몸통을 잃는다고 하지 않는다", () => {
+test("役満では翻数を言わず、ドラやメンツを失うとも言わない", () => {
   const { candidateOf } = read(viewAt(151, 59));
   for (const title of ["赤5萬切り", "3萬切り"]) {
     const { candidate, card } = candidateOf(title);
@@ -95,7 +95,7 @@ test("역만은 판수를 말하지 않고, 도라나 몸통을 잃는다고 하
   }
 });
 
-test("패산이 모자라면 리치와 텐파이료를 말하지 않는다", () => {
+test("山が足りなければ、リーチとテンパイ料の話をしない", () => {
   const { candidateOf } = read(viewAt(307, 90));
   const pass = candidateOf("スルー");
   expect(lines(pass.card.merits).join()).not.toContain("リーチ");
@@ -103,14 +103,14 @@ test("패산이 모자라면 리치와 텐파이료를 말하지 않는다", () 
   expect(has(candidateOf("12索でチー → 6萬切り").candidate, "DRAW_TENPAI")).toBe(true);
 });
 
-test("이미 퐁한 역은 새로 확정된다고 하지 않는다", () => {
+test("すでにポンした役を、新しく確定するとは言わない", () => {
   const { candidateOf } = read(viewAt(105, 10));
   const { candidate, card } = candidateOf("ポン → 1筒切り");
   expect(has(candidate, "YAKU_CONFIRMED")).toBe(false);
   expect(lines(card.merits)).toContain("すでに中があり、役は残る");
 });
 
-test("이번 타패의 방총률은 리치한 사람이 있을 때 버리는 후보에만 나온다", () => {
+test("この打牌の放銃率は、リーチした人がいるときに牌を切る候補にだけ出る", () => {
   const threatened = read(viewAt(119, 72));
   for (const { id } of threatened.advice.candidates) {
     expect(threatened.explanation.cards[id]!.forecast.map((each) => each.id)).toContain("dealInNow");
@@ -119,7 +119,7 @@ test("이번 타패의 방총률은 리치한 사람이 있을 때 버리는 후
   expect(quiet.explanation.forecast.map(({ id }) => id)).not.toContain("dealInNow");
 });
 
-test("무작위 국면에서 서로 어긋나는 말이 없다", () => {
+test("無作為な局面で、互いに食い違う文がない", () => {
   const flaws = [3037, 3168, 3251, 3253].flatMap(measureConsistency).filter(({ found }) => Object.keys(found).length > 0);
   expect(flaws).toEqual([]);
 });

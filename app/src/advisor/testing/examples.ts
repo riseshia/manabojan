@@ -5,7 +5,6 @@ const TWO = {
   hand: "578m234456p33678s", me: "西", dora: "9p", drawn: "7m",
 } as const;
 
-/** docs/plan.md 6장의 예문 ①~⑨ */
 export const EXAMPLES = {
   one: positionView({
     rivers: ["9s2z1m5z3z", "4z3z1s7z", "1z9s8s4z", "1z2z6z1m"], hand: "234m67m55699p678s1z", me: "南", dora: "3m",

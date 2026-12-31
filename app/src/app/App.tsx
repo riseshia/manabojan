@@ -1,4 +1,5 @@
-import { useState, useEffect, useEffectEvent, useMemo, useRef } from "react";
+import { type Ref, useState, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, type PointerEvent } from "react";
+import { plainText } from "../explain/inline";
 import type { Action, PlayerView } from "@contract";
 import type { Candidate } from "../advisor/index";
 import { playEffect, playVoice } from "../audio/player";
@@ -18,14 +19,18 @@ import { evidenceKeys, respondingKey, sideOf, stepMarks } from "./marks";
 import { Overlay } from "./Overlay";
 import { badgeRank, bestOf } from "./ranking";
 import { Result } from "./Result";
-import { sceneOf } from "./scene";
+import { openHands, sceneOf } from "./scene";
 import { FinalStandings, type Round } from "./FinalStandings";
 import { candidatesFor } from "./study";
 import { cardCandidates, cardEvidence, type Shown, StudyCard } from "./StudyCard";
+import { CROSSING_MS, LEAVE_DELAY_MS, useLinger } from "./useLinger";
+import { TileFaceImage } from "./Tile";
+import { tileCommand } from "./tileCommand";
 import { useStudy } from "./useStudy";
 import "../ui/theme.css";
 import "./app.css";
 import "./study.css";
+import "./termNote.css";
 
 const CPU_DELAY_MS = 550;
 /** 宣言と開いた手牌を見てから精算に移るまで */
@@ -46,9 +51,12 @@ type Props = {
   mode: MatchMode;
   isRubyOn: boolean;
   onExit: () => void;
+  /** 今の局面と、出ている解説を写したJSON。プレイヤーが見られる情報だけを入れる */
+  snapshot: Ref<Snapshot>;
 };
+export type Snapshot = { read: () => string };
 
-export function App({ mode, isRubyOn, onExit }: Props) {
+export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
   const lang = useLang();
   const text = useText();
   const { controls: say } = text;
@@ -60,17 +68,23 @@ export function App({ mode, isRubyOn, onExit }: Props) {
   const [rounds, setRounds] = useState(NEW_MATCH);
   const [isFinalShown, setFinalShown] = useState(false);
   const [replayed, setReplayed] = useState<{ round: Round; index: number } | null>(null);
-  const [openedView, setOpenedView] = useState<PlayerView | null>(null);
+  /** 一度開いたら、番や局が変わっても、プレイヤーが閉じるまで開いたままにする */
+  const [isAnswerOn, setAnswerOn] = useState(false);
+  const [isReplayAnswerOn, setReplayAnswerOn] = useState(true);
+  const [areHandsOpen, setHandsOpen] = useState(false);
   const [hover, setHover] = useState<Hover | null>(null);
   /** 解説を開いている間に見ているもの。nullなら最初の1位 */
   const [viewed, setViewed] = useState<Focus | null>(null);
-  /** クリックか矢印キーで選んだもの。カーソルが牌やボタンを離れたら、ここへ戻る */
+  /** 矢印キーか指で選んだもの。カーソルが牌やボタンを離れてしばらくたったら、ここへ戻る */
   const [pinned, setPinned] = useState<Focus | null>(null);
   const isTouch = useIsTouch();
   const table = useRef<TableHandle>(null);
   const viewedAt = useRef(0);
   const pointer = useRef({ x: 0, y: 0 });
   const restingAt = useRef({ x: 0, y: 0 });
+  const linger = useLinger();
+  /** 前の番に押し始めて、自分の番になってから離したクリックを見分ける */
+  const pressedView = useRef<PlayerView | null>(null);
 
   const { result } = game;
   const isSettled = settledGame === game;
@@ -78,10 +92,14 @@ export function App({ mode, isRubyOn, onExit }: Props) {
   const nextRound = result && stepAfter(mode, round.start, result);
   const past = replayed?.round.decisions[replayed.index];
   const view = past?.view ?? game.view;
-  const scene = useMemo(() => (past ? sceneOf(past.view, undefined, {}, { keys: REPLAY_KEYS }) : game.scene), [past, game]);
+  const scene = useMemo(() => {
+    if (!past) return game.scene;
+    const replayScene = sceneOf(past.view, undefined, {}, { keys: REPLAY_KEYS });
+    return areHandsOpen ? openHands(replayScene, past.view.me, past.hands) : replayScene;
+  }, [past, game, areHandsOpen]);
   const isChoosingRiichi = past ? isRiichi(past.action) : isPickingRiichi;
   const canStudy = past !== undefined || (!result && view.decisionId !== null);
-  const isOpen = canStudy && openedView === view;
+  const isOpen = canStudy && (past ? isReplayAnswerOn : isAnswerOn);
   const studyState = useStudy(canStudy ? view : null);
   const study = studyState.kind === "ready" ? studyState.study : null;
 
@@ -125,6 +143,8 @@ export function App({ mode, isRubyOn, onExit }: Props) {
     show(null);
   }
   function show(next: Focus | null) {
+    // 局や見ている番が変わるときも必ずここを通るので、古い解説への切り替えは残らない
+    linger.cancel();
     viewedAt.current = performance.now();
     setViewed(next);
     setPinned(next?.isPicked ? next : null);
@@ -133,21 +153,32 @@ export function App({ mode, isRubyOn, onExit }: Props) {
     setHover(target);
     if (!isOpen) return;
     const next = target?.kind === "tile" ? tileFocus(target.key) : target && { ...target.target, key: null };
-    setViewed(next ?? pinned);
+    if (!next) return leaveLater();
+    // カードへ斜めに上がる途中で隣の牌をかすめても、読もうとした解説を替えない。牌のすき間ではhoverが空になるので、待っている間も含める
+    if (viewed && (hover || linger.isWaiting()) && linger.isRising()) return linger.changeLater(() => setViewed(next), CROSSING_MS);
+    linger.cancel();
+    setViewed(next);
   }
-  function openAnswer(target: PlayerView | null) {
-    setOpenedView(target);
+  function trackPointer(event: PointerEvent) {
+    pointer.current = { x: event.clientX, y: event.clientY };
+    if (event.pointerType === "mouse") linger.track(event);
+  }
+  function leaveLater() {
+    linger.changeLater(() => setViewed(pinned), LEAVE_DELAY_MS);
+  }
+  function toggleAnswer() {
+    if (past) setReplayAnswerOn(!isOpen);
+    else setAnswerOn(!isOpen);
     // 迷っている牌や切ると決めた牌があれば、1位ではなくその牌の判定から見せる
     const isPointing = Math.hypot(pointer.current.x - restingAt.current.x, pointer.current.y - restingAt.current.y) > REST_DISTANCE;
-    const chosen = target && target === view && !past ? (selected ? { ...tileFocus(selected)!, isPicked: true } : isPointing ? hovered() : null) : null;
+    const chosen = !isOpen && !past ? (selected ? { ...tileFocus(selected)!, isPicked: true } : isPointing ? hovered() : null) : null;
     show(chosen);
-    if (target === null && viewed?.isPicked && viewed.key && discards.has(viewed.key)) select(viewed.key);
+    if (isOpen && viewed?.isPicked && viewed.key && discards.has(viewed.key)) select(viewed.key);
     else select(null);
   }
   function submit(action: Action, key: string | null = null) {
     // A forced discard after riichi leaves nothing to look back on.
-    if (view.legalActions.length > 1) setRounds([...rounds.slice(0, -1), { ...round, decisions: [...round.decisions, { view, action }] }]);
-    openAnswer(null);
+    if (view.legalActions.length > 1) setRounds([...rounds.slice(0, -1), { ...round, decisions: [...round.decisions, { view, action, hands: game.handsNow() }] }]);
     chooseRiichi(false);
     restingAt.current = pointer.current;
     setGame(game.play(action, key ?? undefined));
@@ -156,11 +187,6 @@ export function App({ mode, isRubyOn, onExit }: Props) {
     const action = discards.get(key);
     if (action) submit(action, key);
   }
-  function choose(key: string) {
-    if (!discards.has(key)) return;
-    if (selected === key) discard(key);
-    else select(key);
-  }
   function perform({ kind, actions }: Pick<Focus, "kind" | "actions">) {
     if (kind === "riichi") chooseRiichi(true);
     else submit(actions[0]!);
@@ -168,7 +194,9 @@ export function App({ mode, isRubyOn, onExit }: Props) {
   function replay(target: typeof replayed) {
     setHover(null);
     setReplayed(target);
-    openAnswer(target && target.round.decisions[target.index]!.view);
+    setReplayAnswerOn(true);
+    show(null);
+    select(null);
   }
   function replayStep(offset: number) {
     const { round, index } = replayed!;
@@ -212,7 +240,7 @@ export function App({ mode, isRubyOn, onExit }: Props) {
     if (isElsewhere(e)) return;
     if (e.key === " " && canStudy) {
       e.preventDefault();
-      if (!e.repeat) openAnswer(isOpen ? null : view);
+      if (!e.repeat) toggleAnswer();
     } else if (past) {
       if (e.key === "Escape") replay(null);
       if (e.key === "ArrowLeft") replayStep(-1);
@@ -228,11 +256,11 @@ export function App({ mode, isRubyOn, onExit }: Props) {
       e.preventDefault();
       if (isOpen) step(e.key === "ArrowLeft" ? -1 : 1);
       else if (keys.length) select(neighbor(keys, selected, e.key === "ArrowLeft" ? -1 : 1));
-    } else if (e.key === "Enter" && !(e.target instanceof Element && e.target.closest(".study, .actions"))) {
+    } else if (e.key === "Enter" && !(e.target instanceof Element && e.target.closest(".study button, .actions"))) {
       if (isOpen ? !viewed?.isPicked : !selected) return;
       e.preventDefault();
       if (e.repeat) return;
-      if (!isOpen) choose(selected!);
+      if (!isOpen) discard(selected!);
       else if (viewed!.key) discard(viewed!.key);
       else perform(viewed!);
     }
@@ -269,8 +297,6 @@ export function App({ mode, isRubyOn, onExit }: Props) {
   }
   function firstShown(): Focus | null {
     if (past) return selected ? tileFocus(selected) : { kind: kindOf(past.action), actions: [past.action], key: null };
-    // 推奨が一つに決まらないときは、どれかを選んだように見せない
-    if (isMain && study && study.guide.kind !== "clear") return null;
     const best = study && bestOf(study, available);
     return best && focusOf(best);
   }
@@ -279,12 +305,28 @@ export function App({ mode, isRubyOn, onExit }: Props) {
   const shown = focus && study ? cardCandidates(study, candidatesFor(study, focus.actions)) : [];
   const explained: Shown | null = isMain ? { kind: "main" } : shown[0] ? { kind: "note", candidate: shown[0] } : null;
   const evidence = isOpen && study && explained ? cardEvidence(study, explained) : [];
+  useImperativeHandle(snapshot, () => ({
+    read() {
+      const told = isOpen && study && explained ? study.guide.notes[explained.kind === "main" ? study.advice.brief.candidateId : explained.candidate.id] : undefined;
+      return JSON.stringify({
+        mode, lang, view, isReplay: past !== undefined,
+        looking: focus && { kind: focus.kind, actions: focus.actions },
+        shown: explained?.kind === "note" ? explained.candidate.id : study?.advice.brief.candidateId,
+        text: told?.map(({ inlines }) => plainText(inlines, lang)),
+        previous: past ? undefined : round.decisions.at(-1),
+      });
+    },
+  }));
   const shownSelected = isOpen ? focus?.key ?? null : selected;
 
   return (
     <main
       className={isRubyOn ? "ui" : "ui is-ruby-off"}
-      onPointerMove={(event) => (pointer.current = { x: event.clientX, y: event.clientY })}
+      // 牌の出入りはmoveより先に、outの合図で届く。そのときに向きがわかるよう、三つとも記録する
+      onPointerOutCapture={trackPointer}
+      onPointerOverCapture={trackPointer}
+      onPointerMoveCapture={trackPointer}
+      onPointerDownCapture={() => (pressedView.current = view)}
       onClick={result && !isSettled ? () => setSettledGame(game) : undefined}
     >
       <link
@@ -301,21 +343,27 @@ export function App({ mode, isRubyOn, onExit }: Props) {
           if (intent.kind === "hover") point(intent.key ? { kind: "tile", key: intent.key } : null);
           else if (intent.kind === "clear") {
             if (!past && (!isOpen || isChoosingRiichi)) chooseRiichi(false);
-          } else if (past) show(tileFocus(intent.key));
-          else if (!isOpen) intent.kind === "pick" ? select(intent.key) : choose(intent.key);
-          else if (isTouch ? intent.kind === "flick" && focus?.key === intent.key : viewed?.isPicked && viewed.key === intent.key) discard(intent.key);
-          else show({ ...tileFocus(intent.key)!, isPicked: !isTouch });
+          } else if (intent.kind !== "click" || pressedView.current === view) {
+            const pickedKey = !isOpen ? selected : viewed?.isPicked ? viewed.key : null;
+            const command = tileCommand(intent, { isPast: !!past, isOpen, isTouch, shownKey: focus?.key ?? null, pickedKey });
+            if (command === "discard") discard(intent.key);
+            else if (command === "select") select(intent.key);
+            else show({ ...tileFocus(intent.key)!, isPicked: !past && !isTouch });
+          }
         }}
       />
       <div className="study">
         {canStudy && (
-          <Overlay table={table} view={view} scene={scene} ranks={handRanks()} selected={shownSelected} evidence={evidence} />
+          <Overlay table={table} view={view} scene={scene} ranks={handRanks()} discarded={past ? selected : null} selected={tableMarks().find(({ kind }) => kind === "selected")?.key ?? null} evidence={evidence} />
         )}
         {isOpen && (
           <StudyCard
             state={studyState}
             shown={explained}
             kind={focus?.kind ?? null}
+            action={focus?.actions[0] ?? null}
+            onEnter={linger.cancel}
+            onLeave={leaveLater}
             onPick={(candidate) => {
               const next = focusOf(candidate);
               if (next) show(next);
@@ -345,23 +393,31 @@ export function App({ mode, isRubyOn, onExit }: Props) {
           onHold={(target) => isOpen && show({ ...target, key: null })}
         />
       )}
+      {past && areHandsOpen && (
+        <ul className="openHands ui-panel">
+          {(["left", "across", "right"] as const).map((side) => (
+            <li key={side}><span className="ui-sub">{text.winds[scene.seats[side].wind]}</span>{scene.seats[side].hand.map(({ key, face }) => <TileFaceImage key={key} face={face!} />)}</li>
+          ))}
+        </ul>
+      )}
       {past && (
-        <nav className="actions" aria-label={say.replay}>
+        <nav className="actions is-replay" aria-label={say.replay}>
           <span className="actionsLead ui-panel">{replayed!.index + 1} / {replayed!.round.decisions.length}</span>
           <button className="ui-button" disabled={replayed!.index === 0} onClick={() => replayStep(-1)}>{say.previous}</button>
           <button className="ui-button" disabled={replayed!.index === replayed!.round.decisions.length - 1} onClick={() => replayStep(1)}>{say.next}</button>
+          <button className="handsToggle ui-button" onClick={() => setHandsOpen(!areHandsOpen)}>{areHandsOpen ? say.hideHands : say.showHands}</button>
           <button className="ui-button" onClick={() => replay(null)}>{say.backToResult}</button>
         </nav>
       )}
       {canStudy && isTouch && (
-        <AnswerToggle isOpen={isOpen} onToggle={() => openAnswer(isOpen ? null : view)} />
+        <AnswerToggle isOpen={isOpen} onToggle={toggleAnswer} />
       )}
       {canStudy && !isTouch && (
         <p className="keys ui-sub">
           {(past || isOpen) && <span><kbd className="ui-key">←</kbd><kbd className="ui-key">→</kbd> {past ? say.step : say.compare}</span>}
           {!past && (isOpen ? viewed?.isPicked : selected) && <span><kbd className="ui-key">Enter</kbd> {isOpen && !viewed?.key ? say.confirm : say.discard}</span>}
           {(past || isChoosingRiichi || (selected && !isOpen)) && <span><kbd className="ui-key">Esc</kbd> {past ? say.backToResult : say.cancel}</span>}
-          <button onPointerDown={(e) => e.preventDefault()} onClick={() => openAnswer(isOpen ? null : view)}>
+          <button onPointerDown={(e) => e.preventDefault()} onClick={toggleAnswer}>
             <kbd className="ui-key">Space</kbd> {isOpen ? text.close : say.answer}
           </button>
         </p>

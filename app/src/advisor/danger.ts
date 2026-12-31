@@ -3,12 +3,12 @@ import { type Sight, genbutsuOf, locationsOf } from "./sight";
 import { isHonor, shifted } from "./tiles";
 import type { DangerByOpponent, DangerShape, SafetyLabel, SafeTurns, TileRef } from "./types";
 
-/** 남은 대기가 샨퐁과 단기뿐일 때 나올 수 있는 가장 큰 가짓수(안 보이는 3장: 3 + 3) */
+/** 残る待ちがシャンポンと単騎だけのときに、ありうる最大の組み合わせの数(見えない牌が3枚: 3 + 3) */
 const LOW_RISK_COMBINATIONS = 6;
 
 type Path = Pick<DangerShape, "shape" | "holds" | "waits">;
 
-/** 이 패를 끼워 슌쯔가 완성되는 두 장 모양 */
+/** この牌が入ると順子になる2枚の形 */
 function runPaths(kind: TileKind): Path[] {
   const at = (offset: number) => shifted(kind, offset);
   const paths: Path[] = [];
@@ -78,7 +78,7 @@ export function isLowRisk({ label, combinations, shapes }: DangerByOpponent): bo
   return isOnlyPairWait && combinations <= LOW_RISK_COMBINATIONS;
 }
 
-/** 이번 타패를 포함해, 손에 있는 안전패로 버티는 턴 수 */
+/** この打牌を含めて、手にある安全牌でしのげる巡数 */
 export function safeTurnsOf(discarded: TileKind, rest: TileKind[], dangers: Map<TileKind, DangerByOpponent[]>): SafeTurns {
   const isGenbutsu = (kind: TileKind) => dangers.get(kind)!.every(({ label }) => label === "genbutsu");
   const isLow = (kind: TileKind) => dangers.get(kind)!.every(isLowRisk);

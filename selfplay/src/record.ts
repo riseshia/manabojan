@@ -2,7 +2,7 @@ import { mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { gunzipSync, gzipSync } from "node:zlib";
 import type { Standing } from "../../app/src/match/match.ts";
-import type { CoreEvent } from "../../bakeoff/claude/index.ts";
+import type { CoreEvent } from "../../core/index.ts";
 
 export type RoundRecord = {
   /** 先頭から何個切ってcore.replayに入れても、その時点の局面になる */

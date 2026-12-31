@@ -20,7 +20,7 @@ const discardOf = ({ steps }: Candidate) => {
   return first.type === "discard" ? first : null;
 };
 
-test("6만 두 장을 가르면 대자가 무너지고 유효패를 잃는다고 알린다", () => {
+test("6萬2枚を分けると、対子が崩れて受け入れを失うと伝える", () => {
   const advice = advise(positionView({
     rivers: ["", "", "", ""], hand: "4066m2334p1069s14z",
     me: "南", dora: "9m", drawn: "6s",
@@ -31,7 +31,7 @@ test("6만 두 장을 가르면 대자가 무너지고 유효패를 잃는다고
   expect(demerits.map(({ code }) => code)).toContain("UKEIRE_LOST");
 });
 
-test("비교하는 이유와 다른 후보의 이름이 나오지 않는다", () => {
+test("比較の理由と、ほかの候補の名前が出ない", () => {
   for (const advice of advices) {
     for (const { merits, demerits, safety, noYaku } of all(advice)) {
       const sentences = [...merits, ...demerits, ...safety, ...(noYaku ? [noYaku] : [])];
@@ -41,7 +41,7 @@ test("비교하는 이유와 다른 후보의 이름이 나오지 않는다", ()
   }
 });
 
-test("순위, 방침, 비교 이유를 뒤바꿔도 힌트는 같다", () => {
+test("順位、方針、比較の理由を入れ替えても、ヒントは同じ", () => {
   for (const advice of advices) {
     const disguised: Advice = {
       ...advice,
@@ -53,7 +53,7 @@ test("순위, 방침, 비교 이유를 뒤바꿔도 힌트는 같다", () => {
   }
 });
 
-test("성향 때문에 1위가 바뀌어도 힌트는 같다", () => {
+test("打ち方の設定で1位が変わっても、ヒントは同じ", () => {
   let changed = 0;
   for (const [index, view] of views.entries()) {
     const other = advise(view, { firstPlaceDrive: "low", bigLossAversion: "high" })!;
@@ -63,7 +63,7 @@ test("성향 때문에 1위가 바뀌어도 힌트는 같다", () => {
   expect(changed).toBeGreaterThan(0);
 });
 
-test("형태나 유효패를 잃는 타패에는 단점이 비어 있지 않다", () => {
+test("形や受け入れを失う打牌では、短所が空にならない", () => {
   let checked = 0;
   for (const advice of advices.filter(({ kind }) => kind === "turn")) {
     const hints = explainHints(advice);
@@ -81,7 +81,7 @@ test("형태나 유효패를 잃는 타패에는 단점이 비어 있지 않다"
   expect(checked).toBeGreaterThan(100);
 });
 
-test("모든 이유 문장에 코드가 있고, 결론에는 없다", () => {
+test("すべての理由の文にコードがあり、結論にはない", () => {
   for (const advice of advices) {
     const { cards, ranking, summary, goal } = explain(advice);
     for (const { merits, demerits, safety } of Object.values(cards)) {

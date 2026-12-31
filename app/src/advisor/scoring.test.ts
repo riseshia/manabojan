@@ -16,7 +16,7 @@ const SCORES: Scores[] = [
 const situation = (roundWind: 0 | 1, roundNumber: 1 | 2 | 3 | 4, scores: Scores, me: PlayerIndex) =>
   ({ ...EXAMPLES.six, roundWind, roundNumber, dealer: (roundNumber - 1) as PlayerIndex, scores, me, honba: 0, deposits: 0 });
 
-test("화료로 대국이 끝나는지와 그때의 등수가 진행 규칙과 같다", () => {
+test("アガリで対局が終わるかと、そのときの着順が進行のルールと一致する", () => {
   let ended = 0;
   for (const roundWind of [0, 1] as const) for (const roundNumber of [1, 2, 3, 4] as const) for (const scores of SCORES) {
     for (const winner of PLAYERS) for (const from of [...PLAYERS.filter((player) => player !== winner), null]) {
@@ -38,7 +38,7 @@ test("화료로 대국이 끝나는지와 그때의 등수가 진행 규칙과 �
   expect(ended).toBeGreaterThan(100);
 });
 
-test("목표의 조건은 대국이 실제로 끝나는 가장 싼 화료다", () => {
+test("目標の条件は、対局が実際に終わる最も安いアガリになる", () => {
   for (const roundWind of [0, 1] as const) for (const scores of SCORES) for (const me of PLAYERS) {
     const view = situation(roundWind, 4, scores, me);
     const goal = goalOf(view, []);
@@ -57,17 +57,17 @@ test("목표의 조건은 대국이 실제로 끝나는 가장 싼 화료다", (
 
 const goalText = (view: ReturnType<typeof situation>) => plainText(explain(advise(view)!).goal.inlines);
 
-test("동4국 8000점 4위: 4위를 목표라고 하지 않고, 위 등수에 필요한 점수를 말한다", () => {
+test("東4局8000点の4着: 4着を目標とは言わず、上の着順に必要な点数を伝える", () => {
   expect(goalText(situation(0, 4, [8000, 33000, 19000, 40000], 0)))
     .toMatch(/^目標：(3着|2着|トップ)終了 — 安いアガリでは4着のまま終わります。.*点以上のロン.*が条件です/);
 });
 
-test("동4국 친 2위: 화료하면 친이 이어진다고 말한다", () => {
+test("東4局で親の2着: アガると連荘になると伝える", () => {
   expect(goalText(situation(0, 4, [45000, 19000, 16000, 20000], 3)))
     .toMatch(/^目標：トップ終了 — 安いアガリでは親が続き、対局は終わりません。/);
 });
 
-test("남2국 26000점 1위: 30000점에 못 미치면 이어진다고 말한다", () => {
+test("南2局26000点のトップ: 30000点に届かなければ続くと伝える", () => {
   const text = goalText(situation(1, 2, [26000, 25000, 24500, 24500], 0));
   expect(text).toMatch(/^目標：トップ終了 — 安いアガリでは30000点に届かず、次の局に続きます。/);
 });

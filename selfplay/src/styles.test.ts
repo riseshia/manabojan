@@ -1,9 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { core } from "../../bakeoff/claude/index.ts";
-import { createRandom, shuffle } from "../../bakeoff/claude/testing/random.ts";
-import { FULL_SET, countKinds } from "../../bakeoff/claude/tiles.ts";
-import type { Meld, PlayerView } from "../../bakeoff/contract/types.ts";
+import { core } from "../../core/index.ts";
+import { createRandom, shuffle } from "../../core/testing/random.ts";
+import { FULL_SET, countKinds } from "../../core/tiles.ts";
+import type { Meld, PlayerView } from "../../core/contract.ts";
 import { core as fastCore } from "./styles/fastCore.ts";
 import type { Forecast, Option } from "./styles/engine.ts";
 import { type Leaning, lean, styleOf } from "./styles/styles.ts";

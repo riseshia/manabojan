@@ -5,12 +5,12 @@ import { type Sight, genbutsuOf, passedSinceChange } from "./sight";
 import { doraKindOf, isDragon, isHonor, isRed, isYaochu, kindOf, shifted } from "./tiles";
 import type { DangerByOpponent } from "./types";
 
-/** 이 타패로 이 사람에게 쏘일 확률과, 그때 잃는 점수의 분포 */
+/** この打牌でこの人に放銃する確率と、そのとき失う点数の分布 */
 export type Exposure = {
   player: PlayerIndex;
   rate: number;
   loss: "riichi" | "open" | "openDora";
-  /** 울기만 한 사람일 때 위험을 키우는 까닭 */
+  /** 鳴いただけの人の場合に、危険を大きくする理由 */
   cause: "suit" | "dora" | null;
 };
 
@@ -22,7 +22,7 @@ const MANY_MELDS = 3;
 const rankGroupOf = (kind: TileKind) => Math.min(kind % 9, 8 - (kind % 9), 3);
 const suitOf = (kind: TileKind) => Math.floor(kind / 9);
 
-/** 그 사람에게 아직 남아 있는 양면 대기의 수(많아야 18). 하나가 통과할 때마다 남은 것에 걸려 있을 확률이 오른다 */
+/** その人にまだ残っている両面待ちの数(多くて18)。一つ通るたびに、残りで当たる確率が上がる */
 function openRyanmenCount({ unseen }: Sight, safe: ReadonlyMap<TileKind, unknown>): number {
   let count = 0;
   for (let low = 0; low < 27; low++) {
@@ -32,7 +32,7 @@ function openRyanmenCount({ unseen }: Sight, safe: ReadonlyMap<TileKind, unknown
   return count;
 }
 
-/** 상대 한 명에게 어떤 패가 쏘일 확률을 구하는 함수. 보이는 정보만 쓴다 */
+/** 相手1人に、ある牌で放銃する確率を求める関数。見えている情報だけを使う */
 export function exposureTo(sight: Sight, player: PlayerIndex, turn: number): (kind: TileKind, known?: DangerByOpponent) => Exposure {
   const { view, unseen } = sight;
   const { melds, riichi } = view.players[player];
@@ -45,7 +45,7 @@ export function exposureTo(sight: Sight, player: PlayerIndex, turn: number): (ki
   const doras = view.doraIndicators.map(doraKindOf);
   const openTiles = open.flatMap(({ tiles }) => tiles);
   const suits = new Set(openTiles.map(kindOf).filter((kind) => !isHonor(kind)).map(suitOf));
-  /** 세 번 이상 울었는데 자패를 빼면 한 색뿐이다 */
+  /** 3回以上鳴いていて、字牌を除くと一色しかない */
   const isOneSuit = !isRiichi && open.length >= MANY_MELDS && suits.size === 1;
   const isYakuhai = (kind: TileKind) =>
     isDragon(kind) || kind === 27 + ((player - view.dealer + 4) % 4) || kind === 27 + view.roundWind;
@@ -56,13 +56,13 @@ export function exposureTo(sight: Sight, player: PlayerIndex, turn: number): (ki
     .reduce((han, tile) => han + (isRed(tile) ? 1 : 0) + doras.filter((dora) => dora === kindOf(tile)).length, 0);
   const loss = isRiichi || open.length === 0 ? "riichi" : shownDora >= SHOWN_DORA_THREAT ? "openDora" : "open";
 
-  /** 울어 둔 몸통을 보고 짐작하는 몫 */
+  /** 鳴いたメンツから推し量る分 */
   function meldFactor(kind: TileKind): number {
     if (isRiichi || open.length === 0) return 1;
     const at = Math.min(open.length, MANY_MELDS) - 1;
     const { melds: byMelds, turn: slopes, yakuhai, tanyao, tanyaoYaochu, oneSuit, otherSuit } = OPEN_HAND_FACTORS;
     let factor = byMelds[at]! * elapsed ** slopes[at]!;
-    // 역이 이미 있거나 탕야오로 보이면 텐파이하는 대로 론할 수 있다.
+    // 役がすでにあるか、タンヤオに見えるなら、テンパイすればすぐロンできる。
     if (hasYakuhai) factor *= yakuhai;
     if (isTanyao) factor *= isYaochu(kind) ? tanyao * tanyaoYaochu : tanyao;
     if (isOneSuit && !isHonor(kind)) factor *= suits.has(suitOf(kind)) ? oneSuit : otherSuit;

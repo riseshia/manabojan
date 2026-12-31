@@ -1,8 +1,11 @@
 import type { Meld, PlayerView, TileFace, PlayerIndex } from "@contract";
-import type { SeatScene, TableScene, WallSceneTile, Side } from "../table/types";
+import type { RiverSceneTile, SceneTile, SeatScene, TableScene, WallSceneTile, Side } from "../table/types";
 
 export const SIDES = ["me", "right", "across", "left"] as const;
 export type Reveals = Partial<Record<PlayerIndex, { hand: TileFace[]; drawn?: TileFace }>>;
+
+/** PlayerIndex順の、ツモ牌を除いた手牌 */
+export type Hands = TileFace[][];
 
 export type Identity = { keys: string[]; previous?: TableScene; selected?: string };
 function wallOf(view: PlayerView, keys: string[]) {
@@ -98,8 +101,8 @@ export function sceneOf(
         meldOf(m, index, side + "-meld-" + i, m.seq === null ? undefined : addedTiles[m.seq]),
       ),
     };
-    if (previous) keepKeys(seats[side], previous, side, selected);
   }
+  if (previous) keepKeys(seats, previous, selected);
   return {
     seats,
     wall,
@@ -111,26 +114,51 @@ export function sceneOf(
   };
 }
 
+/** 相手の手牌を開いて見せる。番や河はそのまま */
+export function openHands(scene: TableScene, me: PlayerIndex, hands: Hands): TableScene {
+  const seats = { ...scene.seats };
+  for (const [offset, side] of SIDES.entries()) {
+    if (side === "me") continue;
+    const faces = hands[(me + offset) % 4]!;
+    seats[side] = { ...seats[side], hand: seats[side].hand.map((tile, i) => ({ ...tile, face: faces[i] ?? null })) };
+  }
+  return { ...scene, seats };
+}
+
 // Only public transitions are matched. Hidden hands never use a tile's real sorted index.
-function keepKeys(seat: SeatScene, previous: TableScene, side: Side, selected?: string) {
-  const old = previous.seats[side];
+function keepKeys(seats: TableScene["seats"], previous: TableScene, selected?: string) {
+  // 捨てた牌がすぐ鳴かれると一度の更新で副露まで進むので、全員の河を先に決めて、鳴かれた牌の実物を見つける
+  const rivers = SIDES.map((side) => ({ side, ...keepRiverKeys(seats[side], previous.seats[side], side, selected) }));
+  const calledKey = rivers.find((each) => each.calledKey !== undefined)?.calledKey;
+  for (const { side, pool } of rivers) keepHandKeys(seats[side], previous.seats[side], side, pool, calledKey);
+}
+
+const takeKey = (pool: SceneTile[], index: number) => pool.splice(index, 1)[0]!.key;
+
+/** poolは、河へ出したあとに残る牌 */
+function keepRiverKeys(seat: SeatScene, old: SeatScene, side: Side, selected?: string): { pool: SceneTile[]; calledKey?: string } {
   const pool = [...old.hand];
   if (old.drawn && old.drawn.key !== seat.drawn?.key) pool.push(old.drawn);
-  const take = (index: number) => pool.splice(index, 1)[0]!.key;
+  const discard = (tile: RiverSceneTile) => {
+    if (tile.isTsumogiri) return takeKey(pool, pool.length - 1);
+    if (side !== "me") return takeKey(pool, Math.floor(old.hand.length / 2));
+    const exact = pool.findIndex((t) => t.key === selected && t.face === tile.face);
+    return takeKey(pool, exact >= 0 ? exact : pool.findIndex((t) => t.face === tile.face));
+  };
+  let calledKey: string | undefined;
   seat.river.forEach((tile, i) => {
     const before = old.river[i];
-    if (tile.isCalled) return; // The empty slot keeps its own marker, not the called tile's identity.
-    if (before) {
-      tile.key = before.key;
-      return;
-    }
-    if (tile.isTsumogiri) tile.key = take(pool.length - 1);
-    else if (side !== "me") tile.key = take(Math.floor(old.hand.length / 2));
-    else {
-      const exact = pool.findIndex((t) => t.key === selected && t.face === tile.face);
-      tile.key = take(exact >= 0 ? exact : pool.findIndex((t) => t.face === tile.face));
-    }
+    if (before?.isCalled) return;
+    const key = before?.key ?? discard(tile);
+    // The empty slot keeps its own marker, not the called tile's identity.
+    if (tile.isCalled) calledKey = key;
+    else tile.key = key;
   });
+  return { pool, calledKey };
+}
+
+function keepHandKeys(seat: SeatScene, old: SeatScene, side: Side, pool: SceneTile[], calledKey?: string) {
+  const take = (index: number) => takeKey(pool, index);
   seat.melds.forEach((meld, i) => {
     const prior = old.melds[i];
     if (prior && prior.tiles.length === meld.tiles.length) {
@@ -144,10 +172,7 @@ function keepKeys(seat: SeatScene, previous: TableScene, side: Side, selected?: 
         continue;
       }
       if (tile.sideways && !tile.isStacked) {
-        const called = Object.values(previous.seats)
-          .find((s) => s.isTurn)
-          ?.river.at(-1);
-        if (called) tile.key = called.key;
+        if (calledKey !== undefined) tile.key = calledKey;
       } else if (tile.face !== null) {
         tile.key = take(side === "me" ? pool.findIndex((t) => t.face === tile.face) : 0);
       }

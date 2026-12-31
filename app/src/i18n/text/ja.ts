@@ -28,7 +28,6 @@ export const ja = {
   close: "閉じる",
   cancel: "キャンセル",
   listDot: "・",
-  listComma: "、",
   computing: "計算中",
   explainFailed: "解説を計算できませんでした。",
   /** 単位を付けない点数。途中の計算にも使う */
@@ -47,6 +46,9 @@ export const ja = {
     voice: (isOn: boolean) => `ボイス：${isOn ? "オン" : "オフ"}`,
     estimateNote: "解説の確率と平均[打点 ダテン]は、CPUを相手にしたときの[推定 スイテイ]です。",
     language: "表示する言語",
+    copy: "今の局面をコピー（C）",
+    copied: "コピーしました",
+    copyFailed: "コピーできませんでした",
     quit: "対局をやめる",
     quitNote: "やめると、この対局は再開できません。",
   },
@@ -62,6 +64,8 @@ export const ja = {
     replay: "振り返り",
     previous: "前へ",
     next: "次へ",
+    showHands: "相手の手を見る",
+    hideHands: "相手の手を隠す",
     backToResult: "結果に戻る",
     answer: "解説",
     step: "前後へ",
@@ -70,7 +74,7 @@ export const ja = {
     compare: "見比べる",
     confirm: "決定",
   },
-  marks: { use: "使う", discard: "切る" },
+  marks: { use: "使う", discard: "切る", discarded: "切った牌" },
 
   answer: {
     rank: (rank: number) => `${rank}位`,
@@ -79,10 +83,24 @@ export const ja = {
     candidates: "候補",
     /** 狭い表の中での呼び名。牌の絵が横に付く */
     discardName: (face: TileFace, mode: "riichi" | "dama" | null) => `${tileOf(face)}切り${mode === "riichi" ? "リーチ" : mode === "dama" ? "（ダマ）" : ""}`,
-    columns: { count: "受け入れ", wait: "待ち", shanten: "進み具合", safety: "安全度" },
-    /** 比べる相手の名前のあとに置く */
+    /** 役を問わない、アガリ全体の行 */
+    overall: "全体",
+    basis: {
+      open: "根拠を見る", close: "根拠を閉じる", title: "根拠",
+      counted: "見えている牌から数えたもの", estimated: "推定したもの",
+      toTenpai: "テンパイまで", waits: "待ちの牌", total: "合わせて", ronPoints: "ロンの点数", ifRiichi: "リーチした場合",
+      noYaku: "役がなくロンできません", furiten: "フリテンでロンできません",
+      threat: (name: string) => `${name}に当たる形`, safe: "現物なのでロンされません", noShape: "残っている形はありません",
+      aims: "狙える役", undecided: "まだ遠くて決まりません", dealIn: "この牌で放銃", top: "トップの確率",
+      beforeKan: "カンの前", afterKan: "カンの後",
+      footTiles: (wall: number) => `牌の横の数字は、まだ見えていない枚数です。相手の手にある牌も入っています。残りの牌山は${wall}枚です。`,
+      footShapes: "当たる形の数は組み合わせの数で、確率ではありません。",
+      footEstimated: "推定値はこのゲームのCPUに合わせたものです。推奨は、トップの確率に、2〜4着になる見込みまで合わせて決めます。",
+    },
     unsupported: "この行動の解説には、まだ対応していません。",
     absentSuffix: "なし",
+    /** 用語の窓に出す役の翻数。calledは鳴いたときの翻数で、門前でしか付かない役はnull */
+    yakuHan: (closed: number, called: number | null) => `${closed}翻${called === null ? "（門前だけ）" : called < closed ? `（鳴くと${called}翻）` : ""}`,
   },
 
   table: {
@@ -92,10 +110,8 @@ export const ja = {
     reload: "もう一度読み込む",
     remaining: "残り",
     dora: "[ドラ表示牌 ドラヒョウジハイ]",
-    doraName: "ドラ表示牌",
     honbaCount: (count: number) => `${count}本場`,
     depositPoints: (points: number) => `供託${points}`,
-    called: "鳴",
   },
 
   yaku: yakuTexts("ja"),

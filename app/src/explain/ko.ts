@@ -10,12 +10,12 @@ const kindList = (kinds: TileKind[]) => kindListOf(kinds, "ko");
 const shantenName = (shanten: number) => shantenNameOf(shanten, "ko");
 const pictures = (kinds: TileKind[]): Inline => tiles(kinds.map(faceOf));
 
-/** 56통 양면, 34통 양면 */
+/** 「56통 양면, 34통 양면」 */
 function ryanmenList(blocked: TileKind[][]): Inline[] {
   return join(blocked.map((holds) => line`${pictures(holds)} ${term("ryanmen")}`), ", ");
 }
 
-/** 68통 간짱, 89통 변짱, 샨퐁, 단기 */
+/** 「68통 간짱, 89통 변짱, 샨퐁, 단기」 */
 function remainingList(remaining: DangerShape[]): Inline[] {
   return join(remaining.map(({ shape, holds }) =>
     shape === "shanpon" || shape === "tanki" ? [shapeName(shape)] : line`${pictures(holds)} ${shapeName(shape)}`,
@@ -23,7 +23,7 @@ function remainingList(remaining: DangerShape[]): Inline[] {
 }
 
 function patterns(combinations: number): Inline[] {
-  return line`쏘이는 조합은 ${num(combinations, "通り")}[이에요](${term("houjuu")}률이 아니에요).`;
+  return line`쏘이는 조합은 ${num(combinations, "通り")}[이에요](쏘일 확률이 아니에요).`;
 }
 
 function stillDangerous({ level, shapes, combinations }: Rest): Inline[] {
@@ -117,7 +117,7 @@ export const ko: Phrasebook = {
       line: line`${shantenName(to)}[으로] 돌아간다`, body: line`${shantenName(from)}에서 ${shantenName(to)}[으로] 돌아가요.`,
     }),
     shantenAdvanced: ({ from, to }) => ({
-      line: line`${shantenName(to)}[이] 된다`, body: line`${shantenName(from)}에서 ${shantenName(to)}[으로] 나아가요.`,
+      line: line`${shantenName(to)}[이] 된다`, body: line`${shantenName(from)}에서 ${shantenName(to)}[이] 돼요.`,
     }),
     farFromWin: ({ shanten }) => ({
       line: line`아직 ${shantenName(shanten)}[이라] 화료가 멀다`, body: line`내 손은 아직 ${shantenName(shanten)}[이에요].`,
@@ -345,7 +345,7 @@ export const ko: Phrasebook = {
 
   forecast: {
     labels: {
-      win: line`화료율`, dealIn: line`이번 국 ${term("houjuu")}률`, dealInNow: line`이 패 ${term("houjuu")}률`,
+      win: line`화료율`, dealIn: line`이번 국에 쏘일 확률`, dealInNow: line`이 패로 쏘일 확률`,
       points: line`평균 ${term("daten")}`, han: line`평균 판수`, yaku: line`잘 붙는 ${term("yaku")}`, top: line`${term("top")} 확률`,
     },
     rate: ({ percent, bound }) => {
@@ -386,7 +386,7 @@ export const ko: Phrasebook = {
   conditions: {
     style: ({ axis, level }) => axis === "firstPlaceDrive"
       ? line`${term("top")}를 노리는 설정을 ${LEVEL_WORDS[level]}`
-      : line`큰 ${term("houjuu")}을 피하는 설정을 ${LEVEL_WORDS[level]}`,
+      : line`크게 쏘이는 걸 피하는 설정을 ${LEVEL_WORDS[level]}`,
     moreWaits: (count) => line`대기가 ${num(count, "枚")} 더 남아 있을 때`,
     fewerWaits: (count) => line`대기가 ${num(count, "枚")} 적을 때`,
     riichiByDealer: (seat) => line`${seat}의 리치가 ${term("oya")}의 리치였을 때`,
@@ -408,7 +408,7 @@ export const ko: Phrasebook = {
   },
 };
 
-/** 난차나 페차, 친이나 샤차 */
+/** 「난차나 페차」「친이나 샤차」 */
 function joinOr(items: Inline[][]): Inline[] {
   return items.reduce((all, item) => line`${all}[이나] ${item}`);
 }

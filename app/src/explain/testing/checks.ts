@@ -2,7 +2,7 @@ import { type Explanation, type HintCard, type Inline, type Sentence, plainText,
 
 type Explained = { explanation: Explanation; hints: Record<string, HintCard> };
 
-/** 해설과 힌트에 나오는 글 전부 */
+/** 解説とヒントに出る文のすべて */
 export function allLines({ explanation, hints }: Explained): Inline[][] {
   const { recommended, discardVerdict, planVerdict, goal, summary, ranking, notices, forecast } = explanation;
   const cards = [...Object.values(explanation.cards), ...Object.values(hints)];
@@ -19,7 +19,7 @@ export function allLines({ explanation, hints }: Explained): Inline[][] {
   ];
 }
 
-/** 가나, 한자, 바뀌지 않은 조사 표시, 값이 빠진 자국 */
+/** 仮名、漢字、置き換わっていない助詞の印、値が抜けた跡 */
 const FOREIGN = /[\u3000-\u30ff\u3400-\u9fff\uff00-\uffef]|\[|\]|undefined|NaN|null|  /;
 export const isKorean = (text: string): boolean => !FOREIGN.test(text);
 
@@ -28,7 +28,7 @@ const OPEN = /^(는|가|를|와|예요|라|라서|나|고|면)(?=[ ,.]|$)/;
 const hasFinal = (letter: string) => /[가-힣]/.test(letter) && letter.normalize("NFD").length === 3;
 const hasRieul = (letter: string) => letter.normalize("NFD").endsWith("ᆯ");
 
-/** 패, 용어, 숫자 조각 바로 뒤에 어긋난 조사가 붙은 곳. josa.ts와 따로 센다 */
+/** 牌、用語、数字の部品のすぐ後ろに、合わない助詞が付いた場所。josa.tsとは別に数える */
 export function wrongJosa(inlines: Inline[]): string[] {
   return inlines.flatMap((inline, index) => {
     const next = inlines[index + 1];
@@ -41,23 +41,23 @@ export function wrongJosa(inlines: Inline[]): string[] {
   });
 }
 
-/** 문장이 말하는 패와 숫자. 어순과 되풀이는 언어마다 다를 수 있으므로 무엇이 나왔는지만 본다 */
+/** 文が挙げる牌と数字。語順と繰り返しは言語ごとに違うことがあるので、何が出たかだけを見る */
 export function factsOf(inlines: Inline[]): string[] {
   const facts = inlines.flatMap((inline) => {
     switch (inline.t) {
-      // 일본어의 "4シャンテン"은 한국어로 "스샹텐"이라 숫자가 없다.
+      // 日本語の「4シャンテン」は韓国語で「스샹텐」になり、数字がない。
       // 三桁ごとの区切りは韓国語だけにある
       case "text": return inline.s.replace(/\dシャンテン|(?<=\d),(?=\d{3})/g, "").match(/\d+/g) ?? [];
       case "tile": return [inline.face];
       case "tiles": return [inline.faces.join("")];
       case "num": return [`${inline.value}${inline.unit}`];
-      case "term": return [];
+      case "term": return inline.as ? factsOf([inline.as]) : [];
     }
   });
   return [...new Set(facts)].sort();
 }
 
-/** 문장에서 언어를 뺀 나머지: 어떤 이유를 어떤 순서로 말하고, 어떤 패와 숫자를 대는가 */
+/** 文から言語を除いた残り。どの理由をどの順番で伝え、どの牌と数字を挙げるか */
 export function skeletonOf(value: unknown): unknown {
   if (Array.isArray(value)) {
     const isLine = value.length > 0 && value.every((each) => typeof each === "object" && each !== null && "t" in each);

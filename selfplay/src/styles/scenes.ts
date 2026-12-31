@@ -1,6 +1,6 @@
-import { type RoundState, core } from "../../../bakeoff/claude/index.ts";
-import { createRandom, shuffle } from "../../../bakeoff/claude/testing/random.ts";
-import type { Action, PlayerIndex, PlayerView, RoundResult } from "../../../bakeoff/contract/types.ts";
+import { type RoundState, core } from "../../../core/index.ts";
+import { createRandom, shuffle } from "../../../core/testing/random.ts";
+import type { Action, PlayerIndex, PlayerView, RoundResult } from "../../../core/contract.ts";
 import { decisionsOf, resultOf } from "../decisions.ts";
 import type { StyleMatch } from "./run.ts";
 import { type Deviation, roundKey, seat } from "./styles.ts";

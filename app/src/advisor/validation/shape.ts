@@ -1,10 +1,10 @@
 import { improvingKinds, shantenOf } from "./fastHand";
 import { randomFrom } from "./rollout";
 
-/** width는 유효패 장수. upgrades는 샹텐은 그대로인데 손이 넓어지는 쯔모의 장수와 넓어진 뒤의 유효패 */
-export type ShapeRecord = { shanten: number; width: number; hasArrived: boolean; upgradeCount: number; upgradedWidth: number; unseen: number; /** 직전 샹텐을 떠날 때의 유효패 */ previousWidth: number }[];
+/** widthは受け入れの枚数。upgradeCountとupgradedWidthは、シャンテンはそのままで手が広がるツモの枚数と、広がったあとの受け入れ */
+export type ShapeRecord = { shanten: number; width: number; hasArrived: boolean; upgradeCount: number; upgradedWidth: number; unseen: number; /** 一つ手前のシャンテンを抜けるときの受け入れ */ previousWidth: number }[];
 
-/** 유효패 최다로 혼자 두면서, 샹텐마다 손이 얼마나 넓고 얼마나 자주 더 넓어지는지 잰다 */
+/** 受け入れが最も多い牌を切って一人で打ち、シャンテンごとに、手がどれだけ広く、どれだけの頻度でさらに広がるかを測る */
 export function measureShape(seed: number): ShapeRecord {
   const random = randomFrom(seed);
   const unseen = new Uint8Array(34).fill(4);
@@ -39,7 +39,7 @@ export function measureShape(seed: number): ShapeRecord {
   let previous = { shanten: 99, width: 0 };
   for (let turn = 1; turn <= 17; turn++) {
     counts[draw()]!++;
-    // 남들이 버린 세 장도 보이게 된다.
+    // ほかの人が捨てた3枚も見えるようになる。
     for (let other = 0; other < 3; other++) draw();
     const { kind, shanten, width } = bestDiscard();
     counts[kind]!--;

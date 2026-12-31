@@ -1,4 +1,4 @@
-import type { Action, PlayerIndex, PlayerView } from "../../../bakeoff/contract/types.ts";
+import type { Action, PlayerIndex, PlayerView } from "../../../core/contract.ts";
 import { existsSync } from "node:fs";
 import { registerHooks } from "node:module";
 import { join, resolve } from "node:path";
@@ -8,7 +8,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 export const ENGINE_DIR = resolve(process.env.ENGINE_DIR ?? fileURLToPath(new URL("../../..", import.meta.url)));
 const ALIASES: Record<string, string> = {
   "@core": new URL("./fastCore.ts", import.meta.url).href,
-  "@contract": pathToFileURL(join(ENGINE_DIR, "bakeoff/contract/types.ts")).href,
+  "@contract": pathToFileURL(join(ENGINE_DIR, "core/contract.ts")).href,
 };
 
 // エンジンはバンドラに合わせ拡張子なしで読み込む。Nodeがそのまま読めるようここでだけ補う。

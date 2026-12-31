@@ -3,7 +3,7 @@ import type { Hand, Meld, PlayerIndex, RoundResult, RoundSetup, TileFace, WinCon
 import { describe, expect, it } from "vitest";
 import { countKinds, isMenzen, isYaochu, kindOf } from "../advisor/tiles";
 import {
-  CLOSED_HAN, LIMITS, changeOf, fuItemOf, fuStepsOf, handPoints, incomeOf, nagashiChanges, notenSharesOf, payersOf, pointStepsOf,
+  CLOSED_HAN, LIMITS, changeOf, doraTilesOf, fuItemOf, fuStepsOf, handPoints, incomeOf, nagashiChanges, notenSharesOf, payersOf, pointStepsOf,
   type FuLine, type Seating,
 } from "./settlement";
 
@@ -176,6 +176,23 @@ function checkWin(win: WinRecord, seating: Seating) {
   count(value.limit ?? "満貫未満");
   if (points.product === 1920) count("基本点1920");
 }
+
+it("点数の行に並べるドラの牌は、手の中の実物で、数え方はエンジンと合う", () => {
+  let checked = 0;
+  for (let seed = 1; seed <= ROUNDS; seed++) {
+    const { result: { outcome }, view: { doraIndicators } } = play(seed, { honba: 0, deposits: 0, scores: [25000, 25000, 25000, 25000], roundWind: 0, roundNumber: 1 });
+    if (outcome.type !== "win") continue;
+    for (const win of outcome.wins) {
+      const tiles = doraTilesOf(win, doraIndicators);
+      const isUnique = (faces: TileFace[]) => new Set(faces.map(kindOf)).size === faces.length;
+      expect(tiles.red.length).toBe(win.value.dora.red);
+      if (isUnique(doraIndicators)) expect(tiles.dora.length).toBe(win.value.dora.dora);
+      if (isUnique(win.uraIndicators)) expect(tiles.ura.length).toBe(win.value.dora.ura);
+      checked += tiles.dora.length + tiles.ura.length + tiles.red.length;
+    }
+  }
+  expect(checked).toBeGreaterThan(0);
+});
 
 describe("点数の解説", () => {
   it("実際に打った局の点数移動を過不足なく説明できる", () => {

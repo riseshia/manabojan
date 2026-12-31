@@ -3,7 +3,7 @@ import type { PlayerIndex } from "@contract";
 import { randomFrom } from "./rollout";
 import { shuffledWall } from "./walls";
 
-/** 타패 한 번과, 그다음 내 차례가 오기 전에 벌어진 일. 끝까지 미는 simpleCpu 넷의 국에서 센다 */
+/** 打牌1回と、次の自分の番が来るまでに起きたこと。最後まで押すsimpleCpu4人の局で数える */
 export type HazardRecord = { turn: number; threats: number; isRiichi: boolean; dealtIn: number; othersWon: number; lost: number }[];
 
 export function measureHazard(seed: number): HazardRecord {

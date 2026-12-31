@@ -2,8 +2,8 @@
 import { copyFileSync, existsSync, mkdirSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { doraKindOf, faceOf, kindOf, sortTiles } from "../../../bakeoff/claude/tiles.ts";
-import type { Action, Meld, PlayerIndex, PlayerView, RoundResult, TileFace, WinRecord, YakuId } from "../../../bakeoff/contract/types.ts";
+import { doraKindOf, faceOf, kindOf, sortTiles } from "../../../core/tiles.ts";
+import type { Action, Meld, PlayerIndex, PlayerView, RoundResult, TileFace, WinRecord, YakuId } from "../../../core/contract.ts";
 import { filesIn, readJsonLines } from "../record.ts";
 import type { Overlap } from "./run.ts";
 import type { Scene } from "./scenes.ts";

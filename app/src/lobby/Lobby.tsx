@@ -1,5 +1,6 @@
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { tileImageUrl } from "../table3d/tileImages";
+import type { Snapshot } from "../app/App";
 import { MATCH_MODES, type MatchMode } from "../match/match";
 import { markCompact } from "../ui/device";
 import { isSoundOn, setSoundOn, type SoundGroup, wakeSound } from "../audio/player";
@@ -13,6 +14,7 @@ markCompact();
 const gameModule = import("../app/App");
 const Game = lazy(async () => ({ default: (await gameModule).App }));
 
+const COPIED_MS = 1600;
 const MODE_KEY = "majang.match";
 const savedMode = (): MatchMode => MATCH_MODES.find((mode) => mode === localStorage.getItem(MODE_KEY)) ?? "east";
 
@@ -23,7 +25,32 @@ function Match({ mode }: { mode: MatchMode }) {
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [isRubyOn, setRubyOn] = useState(true);
   const [sounds, setSounds] = useState({ effects: isSoundOn("effects"), voice: isSoundOn("voice") });
+  const snapshot = useRef<Snapshot>(null);
+  const [copied, setCopied] = useState<{ isDone: boolean } | null>(null);
   const { menu: say } = useText();
+
+  async function copySnapshot() {
+    try {
+      await navigator.clipboard.writeText(snapshot.current!.read());
+      setCopied({ isDone: true });
+    } catch {
+      setCopied({ isDone: false });
+    }
+  }
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(null), COPIED_MS);
+    return () => clearTimeout(timer);
+  }, [copied]);
+  const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
+    // 韓国語入力のままでも効くよう、文字ではなくキーの位置で見る
+    if (event.code === "KeyC" && !event.repeat && !event.altKey && !event.ctrlKey && !event.metaKey) void copySnapshot();
+  });
+  useEffect(() => {
+    const keydown = (event: KeyboardEvent) => onKeyDown(event);
+    window.addEventListener("keydown", keydown);
+    return () => window.removeEventListener("keydown", keydown);
+  }, []);
 
   useLayoutEffect(() => {
     const root = container.current!;
@@ -69,7 +96,8 @@ function Match({ mode }: { mode: MatchMode }) {
 
   return (
     <div ref={container}>
-      <Game mode={mode} isRubyOn={isRubyOn} onExit={() => history.back()} />
+      <Game mode={mode} isRubyOn={isRubyOn} onExit={() => history.back()} snapshot={snapshot} />
+      {copied && !isMenuOpen && <p className="copied ui ui-panel" role="status">{copied.isDone ? say.copied : say.copyFailed}</p>}
       <button ref={menuButton} className="matchMenu ui-button is-icon" aria-label={say.title} aria-haspopup="dialog" onClick={openMenu}>
         <svg viewBox="0 0 22 22" aria-hidden="true">
           <path d="M2 5H20 M2 11H20 M2 17H20" stroke="currentColor" strokeWidth="2" />
@@ -89,6 +117,7 @@ function Match({ mode }: { mode: MatchMode }) {
         {/* 音声の規約で求められている表示 */}
         <p className="ui-sub" lang="ja">VOICEVOX:ずんだもん</p>
         <LangPicker />
+        <button className="ui-button" onClick={copySnapshot}>{copied ? (copied.isDone ? say.copied : say.copyFailed) : say.copy}</button>
         <button className="ui-button" onClick={() => history.back()}>{say.quit}</button>
         <p className="ui-sub">{say.quitNote}</p>
       </dialog>

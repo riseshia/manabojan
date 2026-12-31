@@ -27,6 +27,8 @@
 .result-rows dt, .result-rows dd { white-space: nowrap; }
 .result-rows dd { font-weight: 700; }
 .result-rows .ui-tile { display: inline-block; width: calc(17 * var(--u)); height: calc(23 * var(--u)); margin: calc(-4 * var(--u)) calc(5 * var(--u)); vertical-align: middle; border-radius: calc(2 * var(--u)); box-shadow: 0 calc(2 * var(--u)) 0 #b98a43; }
+.result-rows dt .result-meld { position: relative; top: calc(-2 * var(--u)); display: inline-flex; gap: calc(2 * var(--u)); margin-left: var(--ui-space-2); vertical-align: middle; }
+.result-rows dt .result-meld .ui-tile { margin-inline: 0; }
 .result-total { display: grid; justify-items: end; gap: calc(2 * var(--u)); line-height: 1.3; }
 .result-sum { display: flex; align-items: baseline; gap: var(--ui-space-3); white-space: nowrap; }
 .result-points { font: 700 calc(60 * var(--u)) / 1 var(--ui-digits); font-variant-numeric: tabular-nums; }
@@ -103,6 +105,8 @@
 .is-compact .is-calculation .result-head { display: none; }
 .is-compact .is-calculation .result-hand { margin-right: 50px; }
 .is-compact .result-nav { gap: 8px; }
+.is-compact .result-nav .ui-button { padding: 0 6px; }
+.is-compact .result-nav .ui-sub { font-size: 12px; }
 .is-compact .result-steps > div { grid-template-columns: 104px 1fr auto; column-gap: 8px; }
 .is-compact .result-detail { flex-wrap: wrap; }
 
@@ -114,9 +118,11 @@
 
 /* 卓を続けて押していると、出てきたばかりのボタンまで押してしまう */
 /* 続きがあるときだけ、下の縁を明るくする */
-.is-compact :is(.result-body, .result-step) { background: linear-gradient(to top, #0b2422 60%, transparent) bottom / 100% 30px no-repeat local, linear-gradient(to top, #f3ecd966, transparent) bottom / 100% 16px no-repeat scroll; }
+.is-compact :is(.result-body, .result-step) { --result-fade: #0b2422; background: linear-gradient(to top, var(--result-fade) 60%, transparent) bottom / 100% 30px no-repeat local, linear-gradient(to top, #f3ecd966, transparent) bottom / 100% 16px no-repeat scroll; }
 /* 役が多くて左の列が続くときも、本場と供託を足した受け取りは見えたままにする */
 .is-compact .result-total { position: sticky; top: 0; }
+/* 縦では役の下に続くので、下に留める */
+.is-portrait .result-total { top: auto; bottom: 0; background: var(--result-fade); }
 
 @media (pointer: coarse) {
   .result-scrim { animation: result-guard 350ms step-end; }
@@ -130,8 +136,13 @@
   .is-compact .result.is-calculation { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 124px; gap: 5px 12px; padding: 5px 12px; }
   .is-compact .is-calculation .result-hand { grid-column: 1; margin: 0; padding: 4px 8px 7px; }
   .is-compact .is-calculation .result-hand .is-win > span { left: 100%; bottom: 50%; transform: translate(8px, 50%); }
-  .is-compact .is-calculation .result-nav { grid-area: 2 / 1; }
-  .is-compact .is-calculation .result-nav .ui-button { height: 40px; }
+  /* 右に副露が続くときは、列の左の端に書く */
+  .is-compact .is-calculation .result-hand { position: relative; }
+  .is-compact .is-calculation .result-hand .is-win:not(:last-child) { position: static; }
+  .is-compact .is-calculation .result-hand .is-win:not(:last-child) > span { left: 8px; transform: translateY(50%); }
+  /* 名前の長い「受け取り」に、短い「翻」と「符」の余りを回す */
+  .is-compact .is-calculation .result-nav { grid-area: 2 / 1; grid-template-columns: repeat(4, auto); }
+  .is-compact .is-calculation .result-nav .ui-button { gap: 4px; height: 40px; }
   .is-compact .is-calculation .result-step { grid-area: 3 / 1; gap: 4px; line-height: 1.3; }
   .is-compact .is-calculation .result-rows > div { padding: 1px 0; line-height: 1.2; }
   .is-compact .is-calculation .result-limits li { padding: 2px; line-height: 1.2; }
@@ -140,12 +151,31 @@
   .is-compact .is-calculation .result-foot .result-tabs { flex-direction: column; margin: 50px 0 0; }
 }
 
+/* 副露が多いと牌が横いっぱいに並び、「アガリ牌」を書く場所が残らない */
+@media (pointer: coarse) and (max-height: 379px) and (max-width: 740px) {
+  .is-compact .is-calculation .result-hand:has(.is-win:not(:last-child)) { justify-content: flex-end; }
+  .is-compact .is-calculation .result-hand:has(.is-win:not(:last-child)) .ui-tile { width: 21px; height: 29px; }
+}
+
+/* 点数の計算と同じく、ボタンを右の列に積む。受け取る点数の行まで一度に見える */
+@media (pointer: coarse) and (max-height: 349px) {
+  .is-compact .result:has(> .result-body) { display: grid; grid-template: auto auto minmax(0, 1fr) auto / minmax(0, 1fr) 124px; column-gap: 12px; height: calc(100dvh - var(--ui-safe-bottom) - 8px); }
+  .is-compact .result:has(> .result-body) > * { grid-column: 1; }
+  .is-compact .result:has(> .result-body) > .result-scores { grid-column: 1 / -1; }
+  .is-compact .result:has(> .result-body) > .result-foot { grid-area: 1 / 2 / 4 / 3; flex-direction: column; justify-content: flex-end; gap: 4px; }
+  .is-compact .result:has(> .result-body) .result-foot .ui-button { min-width: 0; width: 100%; padding: 0; }
+  .is-compact .result:has(> .result-body) .result-open { margin: 0; }
+  .is-compact .result:has(> .result-body) .result-head { padding-right: 0; }
+}
+
 @media (pointer: coarse) and (max-height: 319px) {
   .is-compact .result { padding: 4px 14px 6px; gap: 3px; }
   .is-compact .result-hand { padding: 17px 8px 5px; }
   .is-compact .result-hand .ui-tile, .is-compact .result-hand.is-tight .ui-tile { width: 21px; height: 29px; }
   .is-compact .result-total .result-points { font-size: 28px; line-height: 1.1; }
   .is-compact .result-scores > div { padding: 1px 8px; }
+  /* 四つ積むと、一番上がメニューの横に来る */
+  .is-compact .result:has(> .result-body) .result-foot .result-open { align-self: flex-start; width: calc(100% - 40px); font-size: 14px; }
 }
 
 .is-portrait .result-hand .ui-tile, .is-portrait .result-hand.is-tight .ui-tile { width: calc((100vw - 56px) / 16.6); height: calc((100vw - 56px) / 16.6 * 1.38); }
@@ -153,6 +183,9 @@
 .is-portrait .result > .result-body { grid-template-columns: minmax(0, 1fr); }
 .is-portrait .result-head { flex-wrap: wrap; }
 .is-portrait .result-scores { grid-template-columns: 1fr 1fr; }
+.is-portrait .result-scores > div:nth-child(odd) { border-left: 0; }
+.is-portrait .result-score { white-space: nowrap; }
+.is-portrait .result-sum { flex-wrap: wrap; justify-content: flex-end; row-gap: 0; }
 .is-portrait .result-foot { flex-wrap: wrap; }
 .is-portrait .result-foot .ui-button { flex: 1 1 40%; white-space: nowrap; }
 .is-portrait .is-calculation .result-hand { margin: 46px 0 0; }
@@ -167,6 +200,12 @@
 .is-portrait .result-nav .ui-button { display: grid; justify-items: center; align-content: center; height: 52px; padding: 0 2px; font-size: 14px; line-height: 1.25; }
 .is-portrait .result-nav .ui-button rt { display: none; }
 .is-portrait .result-rows dd.result-detail { white-space: normal; }
+
+@media (max-width: 359px) {
+  .is-portrait .result-scores > div { padding: 3px 5px; column-gap: 4px; }
+  .is-portrait .result-score, .is-portrait .result-score b { font-size: 14px; }
+  .is-portrait .result-nav .ui-button { font-size: 12px; }
+}
 
 /* ふりがなのある行とない行が左右の列に混じっても、行の高さをそろえる */
 main:not(.is-ruby-off) .result-total dl > div { min-height: calc(27 * var(--u)); align-items: end; }

@@ -1,4 +1,4 @@
-import type { TileFace } from "@contract";
+import type { TileFace, TileKind } from "@contract";
 import { forwardRef, type PointerEvent, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { ScreenBox, Side, TableHandle, TableMark, TableProps } from "../table/types.ts";
 import { tileText } from "../explain/inline.ts";
@@ -8,13 +8,14 @@ import { isClickOfTouch, usePress } from "../ui/press.ts";
 import { term } from "../ui/ruby.tsx";
 import { createCompactStage, createPortraitStage, createWideStage, type Insets, PORTRAIT_ROWS, project, projectTile, type Stage } from "./camera.ts";
 import { drawCenterPanel, panelSignature } from "./centerPanel.ts";
+import { doraKindOf, isRed, kindOf } from "../advisor/tiles";
 import { doraIndicators, layoutTable, type Placement, SIDES, type TableStyle } from "./layout.ts";
 import { add, type Pose, type Vec3 } from "./math.ts";
 import { createRenderer, type Glow, type Renderer, type RenderTile } from "./renderer.ts";
 import "../ui/theme.css";
 import "./table3d.css";
 import { type Callout, calloutsBetween, RIICHI_HOLD_MS } from "./callouts.ts";
-import { loadTileImages, tileImageUrl } from "./tileImages.ts";
+import { loadTileImages } from "./tileImages.ts";
 
 type Status = "loading" | "ready" | "noWebgl" | "noImages";
 
@@ -60,18 +61,23 @@ const CALLOUT_ANCHOR: Record<Side, Vec3> = { me: [0, 0, 6.8], right: [7.3, 0, 0]
 const CALLOUT_MS = 1400;
 /** 画面の端で切れないための、宣言の札の幅の半分 */
 const CALLOUT_REACH = 70;
+/** 同じく、牌に付ける札の幅の半分。「切る」の札は隣の「使う」の札に近いので、狭く見積もる */
+const LABEL_REACH = { discard: 23, name: 36 };
 
 /** スマホの名札 */
 const COMPACT_PLATE = { width: 108, height: 44, margin: 6 };
 /** 右上のメニューと「解説」のボタンの幅。study.cssと同じ */
 const COMPACT_TOP_BUTTONS = 138;
+/** 自分の名札の下に空ける、選んだ牌とその名前の札の高さ */
+const COMPACT_RAISED_ROOM = 46;
 
 /** 横の画面では、右の列の上にあるボタンの並びに下家と対面の名札を続ける */
 function compactPlateAt(side: Side, { table, handTop }: Stage, insets: Insets): { x: number; y: number } {
   const { width, height, margin } = COMPACT_PLATE;
   const x = insets.left + margin;
-  if (side === "me") return { x, y: handTop - margin - height / 2 };
-  if (side === "left") return { x, y: project(table, [-RIVER_SIDE, 0, 0]).y };
+  const mine = handTop - COMPACT_RAISED_ROOM - height / 2;
+  if (side === "me") return { x, y: mine };
+  if (side === "left") return { x, y: Math.min(project(table, [-RIVER_SIDE, 0, 0]).y, mine - margin - height) };
   const right = table.width - insets.right - COMPACT_TOP_BUTTONS - width;
   return { x: side === "right" ? right : right - margin - width, y: insets.top + margin + height / 2 };
 }
@@ -87,6 +93,8 @@ function portraitPlateAt(side: Side, { table, bandTop }: Stage, insets: Insets):
   return { x: insets.left + gap + index * (width + gap), y: insets.top + 2 + height / 2, width };
 }
 
+/** 選んだ牌が持ち上がって写る高さ（--u単位）。縦の画面はraisedPoseで持ち上げる */
+const SELECTED_RISE = 24;
 const RAISED_SCALE = 1.5;
 
 /** 細い手牌は指に隠れるので、選んだ牌を大きくして手牌の列の上へ出す。両端の牌は画面からはみ出さないよう内へ寄せる */
@@ -104,7 +112,7 @@ const contains = ({ left, top, width, height }: ScreenBox, x: number, y: number)
 
 function toRenderTile(
   placement: Placement,
-  { marks, selectableKeys, hoveredKey, hasEvidence }: Pick<TableProps, "marks" | "selectableKeys"> & { hoveredKey: string | null; hasEvidence: boolean },
+  { marks, selectableKeys, hoveredKey, hasEvidence, doraKinds }: Pick<TableProps, "marks" | "selectableKeys"> & { hoveredKey: string | null; hasEvidence: boolean; doraKinds: TileKind[] },
 ): RenderTile {
   const { key, face, zone, side } = placement;
   const own = marks.filter((mark) => mark.key === key);
@@ -125,6 +133,9 @@ function toRenderTile(
     pose: lift === 0 ? placement.pose : { ...placement.pose, position: add(placement.pose.position, [x * lift, y * lift, z * lift]) },
     dim: isBehindEvidence ? DIM.behindEvidence : isUnselectable ? DIM.unselectable : placement.isTsumogiri ? DIM.tsumogiri : 0,
     isFloating: placement.isFloating,
+    isGhost: placement.isCalled,
+    // 山にめくれているのは表示牌で、ドラそのものではない
+    isDora: face !== null && zone !== "wall" && (isRed(face) || doraKinds.includes(kindOf(face))),
     glow,
   };
 }
@@ -261,10 +272,11 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
   useEffect(() => {
     const rivers = new Set(placements.filter(({ zone }) => zone === "river").map(({ key }) => key));
     const hasEvidence = marks.some(({ key, kind }) => kind === "evidence" && rivers.has(key));
+    const doraKinds = doraIndicators(scene.wall).map(doraKindOf);
     const isRiichi = calloutsBetween(previousSceneRef.current, scene).some(({ kind }) => kind === "riichi");
     renderer?.setTiles(
       placements.map((placement) => {
-        const tile = toRenderTile(placement, { marks, selectableKeys, hoveredKey, hasEvidence });
+        const tile = toRenderTile(placement, { marks, selectableKeys, hoveredKey, hasEvidence, doraKinds });
         return raised?.key === tile.key ? { ...tile, pose: raised.pose } : tile;
       }),
       { shouldAnimate: !matchMedia("(prefers-reduced-motion: reduce)").matches, delayMs: isRiichi ? RIICHI_HOLD_MS : 0 },
@@ -320,7 +332,15 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
     onHold: (at) => press("pick", keyOf(at)),
   });
   const feltPress = usePress({ onTap: () => onIntent({ kind: "clear" }) });
-  const dora = doraIndicators(scene.wall);
+  /** 牌の札の中心。縦では画面の端、横では左に並ぶ名札を避ける。牌から離れるほどは動かさない */
+  const labelX = ({ key, kind }: TableMark, { left, width }: ScreenBox) => {
+    const x = left + width / 2;
+    const reach = kind === "discard" ? LABEL_REACH.discard : LABEL_REACH.name;
+    if (isPortrait) return Math.min(size.width - reach, Math.max(reach, x));
+    if (!isCompact || myTiles.some((tile) => tile.key === key)) return x;
+    const clear = insets.left + COMPACT_PLATE.margin + COMPACT_PLATE.width + reach;
+    return clear - x > width ? x : Math.max(clear, x);
+  };
   const notice = status === "ready" ? null : text.table[status];
   // アガリは局の終わりなので、次の宣言を待たずに出したままにする
   const callouts: Callout[] = wins?.length ? wins.map(({ side, kind }) => ({ side, kind })) : called.callouts;
@@ -335,10 +355,6 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
           {status === "noImages" && <button className="ui-button" onClick={restart}>{text.table.reload}</button>}
         </div>
       )}
-
-      <div className="table3d-dora" role="img" aria-label={`${text.table.doraName} ${dora.map(tileName).join(text.listComma)}`}>
-        {dora.map((face, index) => <i key={index} className="ui-tile" style={{ backgroundImage: `url("${tileImageUrl(face)}")` }} />)}
-      </div>
 
       {SIDES.map((side) => {
         const seat = scene.seats[side];
@@ -388,16 +404,12 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
               onPointerDown={keepFocus}
               onPointerEnter={(event) => event.pointerType === "mouse" && hover(key)}
               onPointerLeave={(event) => event.pointerType === "mouse" && hover(null)}
-              onClick={() => isSelectable && !isClickOfTouch() && onIntent({ kind: "select", key })}
+              // 連打の二度目からは、並び替わった手牌や次の番の牌に届いても切らない
+              onClick={(event) => isSelectable && event.detail < 2 && !isClickOfTouch() && onIntent({ kind: "click", key })}
             />
           );
         })}
       </div>
-
-      {placements.filter(({ isCalled }) => isCalled).map(({ key }) => {
-        const { left, top, width } = boxes.get(key)!;
-        return <span key={key} className="table3d-called" style={{ left: left + width, top }}>{text.table.called}</span>;
-      })}
 
       {marks.map((mark) => {
         const box = boxes.get(mark.key);
@@ -407,7 +419,7 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
           <span
             key={`${mark.key}-${mark.kind}`}
             className={`table3d-label is-${mark.kind}`}
-            style={{ left: box.left + box.width / 2, top: box.top - (isLifted && !isPortrait ? 24 : 6) * unit }}
+            style={{ left: labelX(mark, box), top: box.top - (isLifted && !isPortrait ? SELECTED_RISE : 6) * unit }}
           >
             {term(mark.label, mark.reading)}
           </span>

@@ -1,5 +1,5 @@
-import type { Action, PlayerView } from "../../bakeoff/contract/types.ts";
-import { core } from "../../bakeoff/claude/index.ts";
+import type { Action, PlayerView } from "../../core/contract.ts";
+import { core } from "../../core/index.ts";
 
 export type Player = (view: PlayerView) => Action | Promise<Action>;
 
