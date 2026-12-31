@@ -51,6 +51,7 @@ export const ja = {
     copyFailed: "コピーできませんでした",
     quit: "対局をやめる",
     quitNote: "やめると、この対局は再開できません。",
+    source: "ソースコード",
   },
 
   actions,

@@ -15,6 +15,7 @@ const gameModule = import("../app/App");
 const Game = lazy(async () => ({ default: (await gameModule).App }));
 
 const COPIED_MS = 1600;
+const SOURCE_URL = "https://github.com/riseshia/manabojan";
 const MODE_KEY = "majang.match";
 const savedMode = (): MatchMode => MATCH_MODES.find((mode) => mode === localStorage.getItem(MODE_KEY)) ?? "east";
 
@@ -120,6 +121,7 @@ function Match({ mode }: { mode: MatchMode }) {
         <button className="ui-button" onClick={copySnapshot}>{copied ? (copied.isDone ? say.copied : say.copyFailed) : say.copy}</button>
         <button className="ui-button" onClick={() => history.back()}>{say.quit}</button>
         <p className="ui-sub">{say.quitNote}</p>
+        <a className="sourceLink ui-sub" href={SOURCE_URL} target="_blank" rel="noreferrer">{say.source}</a>
       </dialog>
     </div>
   );

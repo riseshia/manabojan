@@ -62,6 +62,7 @@ export const ko: Text = {
     copyFailed: "복사하지 못했어요",
     quit: "대국 그만두기",
     quitNote: "그만두면 이 대국은 이어서 할 수 없어요.",
+    source: "소스코드",
   },
 
   actions,
