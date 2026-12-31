@@ -1,8 +1,7 @@
-import type { Action, PlayerIndex, TileFace, TileKind, YakuId } from "@contract";
-import { shownWin, valueOf } from "../advisor/brief";
-import type { Advice, Aim, Candidate, Cause, Choice, Closing, Kan, LoneHonor, Metric, PickLabel, Review, Rival, TileRef, Verdict } from "../advisor/types";
+import type { Action, PlayerIndex, TileFace, YakuId } from "@contract";
+import type { Advice, Candidate, Cause, Chance, Danger, Effect, Kan, LoneHonor, Merit, Metric, PickLabel, TileRef, Why } from "../advisor/types";
+import { shownWin } from "../advisor/metrics";
 import { DEFAULT_LANG, type Lang } from "../i18n/lang";
-import { aimName, figure } from "./figures";
 import { GUIDE_JA } from "./guide.ja";
 import { GUIDE_KO } from "./guide.ko";
 import { join } from "./inline";
@@ -17,65 +16,63 @@ export type Subject =
   | { type: "pon"; discard: TileFace }
   | { type: "chi"; use: TileFace[]; discard: TileFace };
 
-export type Namer = { nameOf: (player: PlayerIndex) => Inline[]; yakuOf: (id: YakuId) => Inline[] };
-/** 理由の言い方。whyは「〜が付かないので、」と数につなぎ、endは言い切る */
-export type CauseText = { why: Inline[]; end: Inline[] };
+export type Names = {
+  playerOf: (player: PlayerIndex) => Inline[];
+  yakuOf: (id: YakuId) => Inline[];
+  /** 東から数えた、自分の風と場の風 */
+  winds: { seat: number; round: number };
+};
+/** 一つの節の言い方。andは「〜して、」、butは「〜するが、」と次につなぎ、endは言い切る */
+export type Clause = { and: Inline[]; but: Inline[]; end: Inline[] };
+type Risk = NonNullable<Effect["risk"]>;
 
 export type GuideBook = {
+  /** 親なら、そのことも名前に付ける */
+  player: (seat: number, isDealer: boolean) => Inline[];
   /** 解説は提案なので、切ることもオリることも、命じずに勧める。isCallChoiceは、見送るのが鳴きのとき */
   recommend: (subject: Subject, choice: { isFold: boolean; isCallChoice: boolean }) => Inline[];
-  aim: (names: Inline[][]) => Inline[];
-  /** 一枚だけの字牌を切る理由。seatとroundは、東から数えた自分の風と場の風 */
-  loneHonor: (honor: LoneHonor, winds: { seat: number; round: number }) => Inline[];
-  win: (win: NonNullable<Advice["brief"]["win"]>) => Inline[];
-  /** 普通ならこれを切る。waitsはテンパイのときの待ち */
-  usual: (subject: Subject, waits: TileKind[]) => Inline[];
-  /** 推奨より手が早い点。wider = 受け入れの差。テンパイまでの近さが違えば、枚数は比べられないので近さを言う */
-  speed: (subject: Subject, lead: { nearer: number; wider: number }) => Inline[];
-  /** 一つの数を、比べた候補と推奨で並べる */
-  gap: (metric: Metric, other: Subject, own: Subject, values: { other: Inline[]; own: Inline[] }, cause: CauseText | null) => Inline[];
-  /** 相手が理由のときは、状況から話す */
-  threat: (cause: Extract<Cause, { code: "THREAT" }>, subject: Subject, chance: Inline[], names: Namer & { isDealer: boolean }) => Inline[];
-  risk: (subject: Subject, chance: Inline[]) => Inline[];
-  /** 数の差がないとき、その行動の代償だけを言う */
-  cost: (subject: Subject, cause: CauseText) => Inline[];
-  but: (sentence: Inline[]) => Inline[];
-  cause: (cause: Cause, names: Namer) => CauseText;
-  /** 原因と、数がどれだけ変わるかを一文で言う。どの手にも当てはまる原因は、数と一緒でなければ理由にならない */
-  priced: (metric: Metric, cause: CauseText, values: { from: Inline[]; to: Inline[] }, isMore: boolean) => Inline[];
-  closing: (closing: Closing, other: Subject, own: Subject) => Inline[];
-  /** 比べても、言える差がない */
-  even: (other: Subject) => Inline[];
-  topOnly: (own: Subject) => Inline[];
-  verdict: (verdict: Verdict, labels: PickLabel[], subject: Subject, best: Subject) => Inline[];
-  farther: (count: number) => Inline[];
-  /** bestは、前の文でもう名前を挙げていればnull */
-  changes: (best: Subject | null, gains: Change[], losses: Change[]) => Inline[];
+  /** 「〜を切ると」 */
+  when: (subject: Subject, withDiscard: boolean) => Inline[];
+  loneHonor: (honor: LoneHonor, winds: Names["winds"]) => Inline[];
+  /** 比べる候補のいらない理由。比べる理由はrivalが言う */
+  why: (why: Exclude<Why, { code: "HONOR" | "RIVAL" | "ALIKE" }>, names: Names) => Inline[];
+  /** 比べる候補なら何を失うか。原因がなければ、開いた数の向きを言う */
+  rival: (other: Subject, wider: "tiles" | "waits" | "nearer" | "tenpai" | null, cause: Exclude<Cause, { code: "THREAT" }> | Inline[] | null, metric: Metric | null, names: Names) => Inline[];
+  alike: (other: Subject) => Inline[];
+  merit: (merit: Merit, names: Names) => Clause;
+  cause: (cause: Exclude<Cause, { code: "THREAT" }>, names: Names) => Clause;
+  /** bestは、推奨よりはっきり危ないときだけ */
+  risk: (risk: Risk, best: Subject | null, names: Names) => Inline[];
+  /** 比べる牌の危険を、形だけで短く */
+  exposed: (danger: Danger, names: Names) => Inline[];
+  /** オリる手での見送り */
+  noDiscard: Inline[];
+  safeLeft: (count: number) => Inline[];
+  hopes: (hopes: { name: Inline[]; blockers: TileFace[]; isSure: boolean }[], discard: TileFace | null) => Clause;
+  /** percentは文に出す%で、1%に届かなければ0。isMovedは、その数が推奨より上か下にはっきり動いたとき */
+  chance: (chance: Chance, percent: number, best: Subject, isMoved: boolean, names: Names) => Inline[];
   label: Record<PickLabel, Inline>;
-  aimed: (name: Inline[], win: Inline[], points: Inline[]) => Inline[];
-  overall: (win: Inline[], points: Inline[]) => Inline[];
   kan: (kan: Kan) => Inline[][];
 };
-export type Change = Review["changes"][number];
 
 const BOOKS: Record<Lang, GuideBook> = { ja: GUIDE_JA, ko: GUIDE_KO };
-/** 待ちの名前を並べるのは、一息で読める種類まで */
-const MAX_LISTED_WAITS = 5;
+/** 遠い手は完成形まで数えていない推定なので、文では5%刻みにする。それより細かい値を言うと、確かな数に見える */
+const ROUGH_STEP = 5;
+export function percentOf({ shanten, forecast: { win, spread } }: Candidate): number {
+  const shown = shownWin(win);
+  return (spread?.isRough ?? shanten > 1) && shown >= ROUGH_STEP * 2 ? Math.round(shown / ROUGH_STEP) * ROUGH_STEP : shown;
+}
 
 /** evidenceは、文の根拠になった牌。画面が強調する */
 export type GuideLine = { inlines: Inline[]; evidence: TileRef[] };
-/** aimsは狙う役、overallは役を問わない全体の確率と期待点 */
-export type GuideOption = { candidateId: Candidate["id"]; label: Inline[]; aims: Inline[]; overall: Inline[] };
 export type GuideText = {
   lang: Lang;
-  /** 結論の一行。三つの候補が分かれなければ、理由が続く */
-  lines: GuideLine[];
-  /** 推奨の理由。候補を並べる局面では、根拠のほうに載せる */
-  reason: GuideLine[];
+  /** 結論と、いちばん大きな理由の一文。どの牌を指しても変わらない */
+  lines: [head: GuideLine, reason: GuideLine];
   /** 性格の違う候補が二つ以上あるときだけ */
-  options: GuideOption[];
-  /** 候補id → この手をどう見るか。推奨なら結論と理由 */
-  notes: Record<Candidate["id"], GuideLine[]>;
+  options: { candidateId: Candidate["id"]; label: Inline[] }[];
+  /** 候補id → それを選ぶとどうなるか。推奨の分もある */
+  notes: Record<Candidate["id"], { title: Inline[]; lines: GuideLine[] }>;
   /** advice.kansと同じ並び */
   kans: GuideLine[][];
   /** 手牌の1枚 → それを切る候補のうち最善のもの */
@@ -94,9 +91,10 @@ export function explainGuide(advice: Advice, lang: Lang = DEFAULT_LANG): GuideTe
   const { brief, me, dealer, roundWind, ranking } = advice;
   const candidateOf = new Map(advice.candidates.map((candidate) => [candidate.id, candidate]));
   const best = candidateOf.get(brief.candidateId)!;
-  const names: Namer = {
-    nameOf: (player) => [{ t: "text", s: `CPU ${(player - me + 4) % 4}` }],
-    yakuOf: (id) => yakuName(id, (me - dealer + 4) % 4, roundWind, lang),
+  const winds = { seat: (me - dealer + 4) % 4, round: roundWind };
+  const names: Names = {
+    winds, playerOf: (player) => book.player((player - me + 4) % 4, player === dealer),
+    yakuOf: (id) => yakuName(id, winds.seat, winds.round, lang),
   };
   const say = (inlines: Inline[], evidence: TileRef[] = []): GuideLine => ({ inlines, evidence });
   const riichiTiles = new Set(advice.candidates.flatMap((each) => { const own = discardOf(each); return own?.riichi ? [own.tile] : []; }));
@@ -115,86 +113,57 @@ export function explainGuide(advice: Advice, lang: Lang = DEFAULT_LANG): GuideTe
     return riichiTiles.has(own!.tile) ? { type: "dama", tile: own!.tile, isTurned } : { type: "discard", tile: own!.tile };
   }
 
-  function reasonLines(): GuideLine[] {
-    const { loneHonor, rival } = brief;
-    // 普通の切り方と違うときは、その違いを言うほうが先
-    if (!loneHonor || (rival && rival.by !== "next")) return rival ? rivalLines(rival) : [];
-    const own = say(book.loneHonor(loneHonor, { seat: (me - dealer + 4) % 4, round: roundWind }), loneHonor.evidence);
-    return [own, ...(rival?.gap ? rivalLines(rival) : [])];
+  function whyLine(): GuideLine {
+    const { why } = brief;
+    if (why.code === "HONOR") return say(book.loneHonor(why.honor, winds), why.honor.evidence);
+    if (why.code === "ALIKE") return say(book.alike(subjectOf(candidateOf.get(why.otherId)!, best)));
+    if (why.code !== "RIVAL") return say(book.why(why, names));
+    const { rival: { candidateId, cause, gap, evidence }, wider } = why;
+    const other = candidateOf.get(candidateId)!;
+    const isTenpai = other.shanten === 0;
+    const lead = wider && { tiles: isTenpai ? "waits" as const : "tiles" as const, tenpai: isTenpai ? "tenpai" as const : "nearer" as const }[wider];
+    const told = cause?.code === "THREAT" ? book.exposed(cause, names) : cause;
+    return say(book.rival(subjectOf(other, best), lead, told, gap?.metric ?? null, names), evidence);
   }
 
-  function rivalLines({ candidateId, by, gap, cause, closing, evidence }: Rival): GuideLine[] {
-    const rival = candidateOf.get(candidateId)!;
-    const [other, own] = [subjectOf(rival, best), subjectOf(best, rival)];
-    const lines: GuideLine[] = [];
-    const waits = rival.ukeire.tiles.filter(({ count }) => count > 0).map(({ kind }) => kind);
-    const lead = { nearer: best.shanten - rival.shanten, wider: rival.ukeire.total - best.ukeire.total };
-    const hasNamedWaits = rival.shanten === 0 && (waits.length <= MAX_LISTED_WAITS || (lead.nearer === 0 && lead.wider === 0));
-    if (by === "ukeire") lines.push(say(hasNamedWaits ? book.usual(other, waits) : brief.isFold && lead.nearer === 0 ? book.usual(other, []) : book.speed(other, lead)));
-    const reason = middleOf();
-    if (reason) lines.push(say(by === "ukeire" ? book.but(reason) : reason, evidence));
-    if (closing?.code === "ALIKE" && !closing.more && !reason) lines.push(say(book.even(other)));
-    else if (closing) lines.push(say(by === "ukeire" && !reason ? book.but(book.closing(closing, other, own)) : book.closing(closing, other, own)));
-    if (!reason && !closing) lines.push(say(by === "ukeire" ? book.but(book.topOnly(own)) : book.topOnly(own)));
-    return lines;
-
-    function middleOf(): Inline[] | null {
-      if (!gap) return cause && (by === "ukeire" ? book.cause(cause, names).end : book.cost(other, book.cause(cause, names)));
-      const values = { other: figure(gap.metric, gap.other, lang), own: figure(gap.metric, gap.own, lang) };
-      if (gap.metric !== "dealIn") return book.gap(gap.metric, other, own, values, cause && book.cause(cause, names));
-      return cause?.code === "THREAT" ? book.threat(cause, other, values.other, { ...names, isDealer: cause.player === dealer }) : book.risk(other, values.other);
-    }
-  }
-
-  const figureOf = (candidate: Candidate, metric: Metric) => figure(metric, valueOf(candidate, metric), lang);
-
-  function noteOf({ candidateId, verdict, labels, farther, cause, metric, changes, evidence }: Review): GuideLine[] {
+  function effectLines({ candidateId, risk, safeLeft, merit, causes: [first, second], hopes, chance, evidence }: Effect): GuideLine[] {
     const own = candidateOf.get(candidateId)!;
-    const [subject, against] = [subjectOf(own, best), subjectOf(best, own)];
-    const priced = cause?.code === "NO_RIICHI" ? changes.find((change) => change.metric === metric) : undefined;
-    const rest = changes.filter((change) => change !== priced);
-    const gains = rest.filter(({ isBetter }) => isBetter);
-    const losses = rest.filter(({ isBetter }) => !isBetter);
-    const reason = cause && book.cause(cause, names);
-    const told = reason && (priced ? book.priced(priced.metric, reason, { from: figureOf(best, priced.metric), to: figureOf(own, priced.metric) }, priced.isMore) : reason.end);
+    const against = subjectOf(best, own);
+    const [gain, loss, more] = [merit && book.merit(merit, names), tellable(first), tellable(second)];
+    const middle = gain && loss ? [...gain.but, ...loss.end] : gain?.end ?? (loss && more ? [...loss.and, ...more.end] : loss?.end);
+    const hope = hopes.length > 0 ? book.hopes(hopes.map(({ id, ...hope }) => ({ name: names.yakuOf(id), ...hope })), discardOf(own)?.tile ?? null) : null;
+    const [percent, from] = [percentOf(own), percentOf(best)];
+    const isMoved = chance?.than === "more" ? percent > from : percent < from;
+    const outlook = chance && book.chance(chance, percent, against, isMoved, names);
     return [
-      say(book.verdict(verdict, labels, subject, against)),
-      ...(farther > 0 ? [say(book.farther(farther))] : []),
-      ...(told ? [say(told, evidence)] : []),
-      ...(rest.length > 0 ? [say(book.changes(verdict === "alike" ? null : against, gains, losses))] : []),
-    ];
+      ...(risk ? [book.risk(risk, risk.code === "THREAT" && risk.isWorse ? against : null, names)] : []),
+      ...(brief.isFold && own.plan === "fold" && !discardOf(own) ? [book.noDiscard] : []),
+      ...(safeLeft > 0 ? [book.safeLeft(safeLeft)] : []),
+      ...(middle ? [middle] : []),
+      // 理由まで付くとつなぎが重なって読みにくいので、文の数が許せば分ける
+      ...(hope && outlook && chance.reason && !middle ? [hope.end, outlook] : hope && outlook ? [[...hope.and, ...outlook]] : hope ? [hope.end] : outlook ? [outlook] : []),
+    ].map((inlines, index) => say(join([inlines], ""), index === 0 ? evidence : []));
   }
 
-  function optionOf({ candidateId, labels, aims }: Choice): GuideOption {
-    const { forecast } = candidateOf.get(candidateId)!;
-    const win = figure("win", forecast.win, lang);
-    const told = (aim: Aim) => {
-      const name = aimName(aim, advice, lang);
-      // 全体と同じ数を二度書かない。
-      return shownWin(aim.win) === shownWin(forecast.win) ? name : book.aimed(name, figure("win", aim.win, lang), figure("points", aim.points, lang));
-    };
-    return {
-      candidateId, label: join(labels.map((label) => [book.label[label]]), { ja: "・", ko: "·" }[lang]),
-      aims: join(aims.map(told), { ja: "、", ko: ", " }[lang]), overall: book.overall(win, figure("points", forecast.points ?? 0, lang)),
-    };
+  function tellable(cause: Cause | undefined): Clause | null {
+    return cause && cause.code !== "THREAT" ? book.cause(cause, names) : null;
   }
 
-  const isDamaCompared = brief.rival?.by === "riichi";
-  const head = say(join([
-    book.recommend(subjectOf(best, isDamaCompared ? candidateOf.get(brief.rival!.candidateId) : undefined), { isFold: brief.isFold, isCallChoice: brief.rival?.by === "call" }),
-    ...(brief.aim.length > 0 ? [book.aim(brief.aim.map(names.yakuOf))] : []),
-  ], lang === "ko" ? " " : ""));
-  const reason = brief.win ? [say(book.win(brief.win))] : reasonLines();
-  const options = brief.picks.length > 1 ? brief.picks.map(optionOf) : [];
   const byTile: GuideText["byTile"] = {};
   for (const { candidateId } of ranking) {
     const [first] = candidateOf.get(candidateId)!.steps;
     if (first.type === "discard") byTile[first.tile] ??= candidateId;
   }
+  const damaRival = brief.rival?.by === "riichi" ? candidateOf.get(brief.rival.candidateId) : undefined;
+  const head = say(book.recommend(subjectOf(best, damaRival), { isFold: brief.isFold, isCallChoice: advice.candidates.some(({ steps: [first] }) => first.type === "pon" || first.type === "chi") }));
+  // 同じ鳴きのあとに切る牌だけが違う候補は、切る牌まで呼ばないと見分けられない
+  const titleOf = (candidate: Candidate) => book.when(subjectOf(candidate), advice.candidates.some((each) => each !== candidate && callKey(each) === callKey(candidate)));
   return {
-    lang, reason, options, byTile,
-    lines: options.length > 0 ? [head] : [head, ...reason],
-    notes: { [best.id]: [head, ...reason], ...Object.fromEntries(Object.values(brief.reviews).map((review) => [review.candidateId, noteOf(review)])) },
+    lang, byTile, lines: [head, whyLine()],
+    options: brief.picks.length > 1
+      ? brief.picks.map(({ candidateId, labels }) => ({ candidateId, label: join(labels.map((label) => [book.label[label]]), { ja: "・", ko: "·" }[lang]) })) : [],
+    notes: Object.fromEntries(Object.values(brief.effects).map((effect) =>
+      [effect.candidateId, { title: titleOf(candidateOf.get(effect.candidateId)!), lines: effectLines(effect) }])),
     kans: advice.kans.map((kan) => book.kan(kan).map((inlines) => say(inlines))),
   };
 }

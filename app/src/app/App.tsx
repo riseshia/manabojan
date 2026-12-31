@@ -312,7 +312,8 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
         mode, lang, view, isReplay: past !== undefined,
         looking: focus && { kind: focus.kind, actions: focus.actions },
         shown: explained?.kind === "note" ? explained.candidate.id : study?.advice.brief.candidateId,
-        text: told?.map(({ inlines }) => plainText(inlines, lang)),
+        title: told && plainText(told.title, lang),
+        text: told?.lines.map(({ inlines }) => plainText(inlines, lang)),
         previous: past ? undefined : round.decisions.at(-1),
       });
     },

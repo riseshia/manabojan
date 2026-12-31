@@ -1,21 +1,22 @@
 import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Action, TileFace } from "@contract";
-import { aimsOf, shownWin, type Candidate, type Metric, type TileRef } from "../advisor/index";
-import { aimName, figure, isSameKan, type GuideLine, type Inline } from "../explain/index";
-import { shantenName } from "../explain/names";
+import type { Candidate, TileRef } from "../advisor/index";
+import { isSameKan, type GuideLine } from "../explain/index";
 import { useText } from "../i18n/LangProvider";
 import type { ActionKind } from "../table/types";
 import { useIsCompact } from "../ui/device";
 import { rich } from "../ui/ruby";
 import { Basis, KanBasis } from "./Basis";
 import { Inlines } from "./Inlines";
-import { bestOf, comparedWith, rankOf } from "./ranking";
+import { bestOf, rankOf } from "./ranking";
+import { Scores } from "./Scores";
+import { Shape } from "./Shape";
 import type { Study } from "./study";
 import type { StudyState } from "./useStudy";
 import { TermNote } from "./TermNote";
 import { TileFaceImage } from "./Tile";
 
-/** カードがいま見せている解説。何も指していなければ推奨の本文、牌や行動を指していればその評価 */
+/** カードがいま見せている解説。何も指していなければ推奨、牌や行動を指していればその候補 */
 export type Shown = { kind: "main" } | { kind: "note"; candidate: Candidate };
 
 /** 切る牌のない行動なら、この牌での放銃もない */
@@ -25,12 +26,12 @@ export const discardOf = ({ steps }: Candidate) => {
 };
 
 export function cardEvidence({ guide }: Study, shown: Shown): TileRef[] {
-  const lines = shown.kind === "main" ? guide.lines : guide.notes[shown.candidate.id] ?? [];
+  const lines = shown.kind === "main" ? guide.lines : guide.notes[shown.candidate.id]?.lines ?? [];
   return lines.flatMap(({ evidence }) => evidence);
 }
 
-/** 大きさの決まったカードに収まるまで、ふりがな、2つ目からの役、表の順に省く。役の残りは根拠で読める。それでも足りなければ、文を切らずにカードの中を動かす */
-const FIT_STEPS = ["is-tight", "is-short", "is-textOnly", "is-scroll"];
+/** 大きさの決まったカードに収まるまで、文字を詰めてふりがなを省き、次に手牌の形の名前を省く。それでも足りなければ、文を切らずにカードの中を動かす */
+const FIT_STEPS = ["is-tight", "is-short", "is-scroll"];
 
 function useFit() {
   const box = useRef<HTMLDivElement>(null);
@@ -47,65 +48,18 @@ function useFit() {
     };
     fit();
     addEventListener("resize", fit);
-    return () => removeEventListener("resize", fit);
+    // 文字の形があとから届くと、行の折り返しが変わる
+    document.fonts.addEventListener("loadingdone", fit);
+    return () => {
+      removeEventListener("resize", fit);
+      document.fonts.removeEventListener("loadingdone", fit);
+    };
   });
   return box;
 }
 
-type RowsProps = { study: Study; shown: Candidate; onPick: (candidate: Candidate) => void };
-
-/** その候補で狙える役。アガる見込みがなければ、放銃と受け入れで推奨や普通の切り方と比べる。下りる手では放銃だけを比べる */
-function Figures({ study, shown, onPick }: RowsProps) {
-  const text = useText();
-  const { advice, explanation: { lang } } = study;
-  const { isFold } = advice.brief;
-  const say = (metric: Metric, value: number) => <Inlines inlines={figure(metric, value, lang)} />;
-  const deals = comparedWith(study, shown).some(({ forecast }) => shownWin(forecast.dealInNow) > 0);
-  if (!isFold && shownWin(shown.forecast.win) > 0) {
-    const aims = aimsOf(shown).map((aim) => ({ name: <Inlines inlines={aimName(aim, advice, lang)} />, win: aim.win, points: aim.points }));
-    const rows = aims.length > 0 ? aims : [{ name: text.answer.overall, win: shown.forecast.win, points: shown.forecast.points ?? 0 }];
-    return (
-      <table className="figures">
-        <thead><tr><th scope="col">{text.answer.basis.aims}</th><th scope="col"><Inlines inlines={[{ t: "term", id: "winChance" }]} /></th><th scope="col"><Inlines inlines={[{ t: "term", id: "expectedPoints" }]} /></th></tr></thead>
-        <tbody>
-          {rows.map(({ name, win, points }, i) => <tr key={i} className={i > 0 ? "is-minor" : undefined}><th scope="row">{name}</th><td>{say("win", win)}</td><td>{say("points", points)}</td></tr>)}
-          {deals && discardOf(shown) && <tr><th scope="row">{text.answer.basis.dealIn}</th><td>{say("dealIn", shown.forecast.dealInNow)}</td><td /></tr>}
-        </tbody>
-      </table>
-    );
-  }
-  const pair = comparedWith(study, shown).slice(0, 2);
-  return (
-    <table className="figures">
-      <thead><tr><th aria-label={text.answer.candidates} /><th scope="col">{text.answer.basis.dealIn}</th>{!isFold && <th scope="col"><Inlines inlines={[{ t: "term", id: "ukeire" }]} /></th>}</tr></thead>
-      <tbody>
-        {pair.map((each, i) => (
-          <tr key={each.id} className={i === 0 ? "is-shown" : "is-rival"} onClick={i === 0 ? undefined : () => onPick(each)}>
-            <th scope="row"><button className="rival"><Name study={study} candidate={each} isAligned={pair.some(({ id }) => rankOf(study, id))} /></button></th>
-            <td>{discardOf(each) ? say("dealIn", each.forecast.dealInNow) : "–"}</td>
-            {/* 遠い手ほど受け入れは多くなるので、進み具合が違えば枚数の代わりに進み具合を並べる */}
-            {!isFold && <td>{pair.every(({ shanten }) => shanten === each.shanten) ? say("ukeire", each.ukeire.total) : <Inlines inlines={shantenName(each.shanten, lang)} />}</td>}
-          </tr>
-        ))}
-      </tbody>
-    </table>
-  );
-}
-
-type LinesProps = { lines: GuideLine[]; more: ReactNode };
-
-function Lines({ lines: [head, ...rest], more }: LinesProps) {
-  return (
-    <div className="says">
-      <p className="verdict">{head && <Inlines inlines={head.inlines} />}{more}</p>
-      {rest.length > 0 && <p>{rest.map(({ inlines }, i) => <span key={i}><Inlines inlines={inlines} /> </span>)}</p>}
-    </div>
-  );
-}
-
-type NameProps = { study: Study; candidate: Candidate; /** 鳴いたあとに切る牌まで書く */ isFull?: boolean; /** 札がなくても、並ぶ行と牌の位置をそろえる */ isAligned?: boolean };
-
-export function Name({ study, candidate, isFull, isAligned }: NameProps) {
+/** 札と行動の名前。鳴いたあとに切る牌まで書く */
+export function Name({ study, candidate }: { study: Study; candidate: Candidate }) {
   const text = useText();
   const isCompact = useIsCompact();
   const rank = rankOf(study, candidate.id);
@@ -115,30 +69,34 @@ export function Name({ study, candidate, isFull, isAligned }: NameProps) {
   const canRiichi = (face: TileFace) => study.advice.candidates.some(({ steps: [first] }) => first.type === "discard" && first.riichi && first.tile === face);
   return (
     <>
-      {(rank || isAligned) && <span className={`ui-badge ${rank === 1 ? "is-advice" : ""} ${rank ? "" : "is-blank"}`} aria-hidden={!rank}>{badge}</span>}
+      {rank && <span className={`ui-badge ${rank === 1 ? "is-advice" : ""}`}>{badge}</span>}
       {discarded && <TileFaceImage face={discarded.tile} />}
       <span>
         {discarded ? text.answer.discardName(discarded.tile, discarded.riichi ? "riichi" : canRiichi(discarded.tile) ? "dama" : null)
-          : <Inlines inlines={isFull ? study.explanation.cards[candidate.id]!.title : withoutDiscard(study.explanation.cards[candidate.id]!.title)} />}
+          : <Inlines inlines={study.explanation.cards[candidate.id]!.title} />}
       </span>
     </>
   );
 }
 
-type SplitProps = { study: Study; onPick: (candidate: Candidate) => void };
+const candidateOf = ({ advice: { brief, candidates } }: Study, shown: Shown) => (shown.kind === "note" ? shown.candidate : candidates.find(({ id }) => id === brief.candidateId)!);
+const isAlone = ({ steps }: Candidate) => steps.length === 1;
+
+const Says = ({ lines }: { lines: GuideLine[] }) => lines.map(({ inlines }, i) => <span key={i}><Inlines inlines={inlines} /> </span>);
+
+type SplitProps = { study: Study; candidate: Candidate; onPick: (candidate: Candidate) => void };
 
 /** 推奨、高い手、アガりやすい手が別の牌になるときの、三つまでの候補 */
-function Split({ study, onPick }: SplitProps) {
+function Split({ study, candidate, onPick }: SplitProps) {
   return (
     <ul className="options">
-      {study.guide.options.map(({ candidateId, label, aims, overall }) => {
-        const candidate = study.advice.candidates.find(({ id }) => id === candidateId)!;
+      {study.guide.options.map(({ candidateId, label }) => {
+        const option = study.advice.candidates.find(({ id }) => id === candidateId)!;
         return (
-          <li key={candidateId} onClick={() => onPick(candidate)}>
-            <button className="rival"><Name study={study} candidate={candidate} isAligned /></button>
-            <strong><Inlines inlines={label} /></strong>
-            <span className="aims"><Inlines inlines={aims} /> </span>
-            <span className="overall"><Inlines inlines={overall} /></span>
+          <li key={candidateId}>
+            <button className="option" aria-current={option === candidate} onClick={() => onPick(option)}>
+              {isAlone(option) && <TileFaceImage face={discardOf(option)!.tile} />}<Inlines inlines={label} />
+            </button>
           </li>
         );
       })}
@@ -146,35 +104,42 @@ function Split({ study, onPick }: SplitProps) {
   );
 }
 
-const candidateOf = ({ advice: { brief, candidates } }: Study, shown: Shown) => (shown.kind === "note" ? shown.candidate : candidates.find(({ id }) => id === brief.candidateId)!);
-const isSplit = ({ guide }: Study, shown: Shown) => shown.kind === "main" && guide.options.length > 0;
-
 type AnswerProps = { study: Study; shown: Shown; isSizer?: boolean; more: ReactNode; onPick: (candidate: Candidate) => void };
 
+/** 上は推奨とその理由で、どの牌を指しても変わらない。下は、指した牌を選ぶとどうなるか */
 function Answer({ study, shown, isSizer, more, onPick }: AnswerProps) {
-  const { guide } = study;
+  const text = useText().answer;
+  const isCompact = useIsCompact();
+  const { guide: { lines: [head, reason], notes, options }, advice: { brief } } = study;
   const box = useFit();
   const candidate = candidateOf(study, shown);
-  const hasOptions = isSplit(study, shown);
-  // 今アガる手に、確率を並べても100%にしかならない
-  const hasFigures = !hasOptions && candidate.plan !== "win";
+  const { title, lines } = notes[candidate.id]!;
+  const rank = rankOf(study, candidate.id);
+  const badge = isCompact ? text.shortRank : text.rank;
   return (
-    <div ref={box} className={`cardMain ${hasOptions ? "is-split" : ""} ${hasFigures ? "" : "is-plain"} ${isSizer ? "is-sizer" : ""}`}>
-      <Lines lines={shown.kind === "note" ? guide.notes[candidate.id]! : guide.lines} more={more} />
-      {hasOptions && <Split study={study} onPick={onPick} />}
-      {hasFigures && <Figures study={study} shown={candidate} onPick={onPick} />}
+    <div ref={box} className={`cardMain ${isSizer ? "is-sizer" : ""}`}>
+      <p className="advice">
+        {more}<span className="ui-badge is-advice">{badge(1)}</span><strong><Inlines inlines={head.inlines} /></strong> <Inlines inlines={reason.inlines} />
+      </p>
+      <Shape study={study} candidate={candidate} />
+      <div className="effect">
+        <Scores study={study} candidate={candidate} />
+        {lines.length > 0 && <p className="effectText">
+          {rank === 2 && <span className="ui-badge">{badge(2)}</span>}
+          <strong className={candidate.id === brief.candidateId ? "is-best" : undefined}><Inlines inlines={title} /></strong> <Says lines={lines} />
+        </p>}
+      </div>
+      {options.length > 0 && <Split study={study} candidate={candidate} onPick={onPick} />}
     </div>
   );
 }
 
-type AnswerBasisProps = { study: Study; shown: Shown; isSizer?: boolean };
-
-function AnswerBasis({ study, shown, isSizer }: AnswerBasisProps) {
-  return <Basis study={study} shown={candidateOf(study, shown)} reason={isSplit(study, shown) ? study.guide.reason : []} isSizer={isSizer} />;
-}
+const KanAnswer = ({ lines: [head, ...rest], more, isSizer }: { lines: GuideLine[]; more: ReactNode; isSizer?: boolean }) => (
+  <div className={`cardMain is-plain ${isSizer ? "is-sizer" : ""}`}><p className="advice">{more}{head && <strong><Inlines inlines={head.inlines} /></strong>} <Says lines={rest} /></p></div>
+);
 
 /** この番に見られるすべての解説 */
-const allShown = ({ advice }: Study): Shown[] => [{ kind: "main" }, ...advice.candidates.map((candidate) => ({ kind: "note", candidate }) as const)];
+const allShown = ({ advice }: Study): Shown[] => advice.candidates.map((candidate) => ({ kind: "note", candidate }));
 const ignore = () => {};
 
 /** 牌を移るたびに高さが変わらないよう、この番のすべての解説を見えないまま重ね、いちばん高いものに合わせる。牌を移るたびに測り直さないよう、memoで描き直しを止める */
@@ -183,7 +148,7 @@ const AnswerSizers = memo(function AnswerSizers({ study }: { study: Study }) {
   return (
     <>
       {allShown(study).map((shown, i) => <Answer key={i} study={study} shown={shown} isSizer more={more} onPick={ignore} />)}
-      {study.guide.kans.map((lines, i) => <div key={`kan-${i}`} className="cardMain is-plain is-sizer"><Lines lines={lines} more={more} /></div>)}
+      {study.guide.kans.map((lines, i) => <KanAnswer key={`kan-${i}`} lines={lines} more={more} isSizer />)}
     </>
   );
 });
@@ -191,7 +156,7 @@ const AnswerSizers = memo(function AnswerSizers({ study }: { study: Study }) {
 const BasisSizers = memo(function BasisSizers({ study }: { study: Study }) {
   return (
     <>
-      {allShown(study).map((shown, i) => <AnswerBasis key={i} study={study} shown={shown} isSizer />)}
+      {allShown(study).map((shown, i) => <Basis key={i} study={study} shown={candidateOf(study, shown)} isSizer />)}
       {study.advice.kans.map((kan, i) => <KanBasis key={`kan-${i}`} study={study} kan={kan} isSizer />)}
     </>
   );
@@ -202,14 +167,6 @@ type MoreButtonProps = { isOpen: boolean; onToggle: () => void };
 function MoreButton({ isOpen, onToggle }: MoreButtonProps) {
   const text = useText().answer.basis;
   return <button className="basisToggle" aria-expanded={isOpen} onClick={onToggle}>{isOpen ? text.close : text.open}</button>;
-}
-
-/** 鳴いたあとに切る牌は手牌の上に示しているので、狭い表では繰り返さない */
-function withoutDiscard(title: Inline[]): Inline[] {
-  const at = title.findIndex((inline) => inline.t === "text" && inline.s.includes("→"));
-  if (at < 0) return title;
-  const arrow = title[at] as { t: "text"; s: string };
-  return [...title.slice(0, at), { t: "text", s: arrow.s.split("→")[0]!.trimEnd() }];
 }
 
 type Props = {
@@ -252,16 +209,16 @@ export function StudyCard({ state, shown, kind, action, onEnter, onLeave, onPick
       {study && isBasisOpen && (shown || kan >= 0) && (
         <div className="basisStage">
           <BasisSizers study={study} />
-          {shown ? <AnswerBasis study={study} shown={shown} /> : <KanBasis study={study} kan={study.advice.kans[kan]!} />}
+          {shown ? <Basis study={study} shown={candidateOf(study, shown)} /> : <KanBasis study={study} kan={study.advice.kans[kan]!} />}
         </div>
       )}
       <div className="cardStage">
         {study && <AnswerSizers study={study} />}
         {study && shown ? <Answer study={study} shown={shown} more={more} onPick={onPick} />
-          : study && kan >= 0 ? <div className="cardMain is-plain"><Lines lines={study.guide.kans[kan]!} more={more} /></div>
+          : study && kan >= 0 ? <KanAnswer lines={study.guide.kans[kan]!} more={more} />
           : (
             <div className="cardMain is-plain">
-              {study ? <div className="says"><h3>{kind && rich(text.actions[kind])}</h3><p>{text.answer.unsupported}</p></div>
+              {study ? <p className="advice"><strong>{kind && rich(text.actions[kind])}</strong> {text.answer.unsupported}</p>
                 : <p role={state.kind === "failed" ? "alert" : "status"}>{state.kind === "failed" ? text.explainFailed : text.computing}</p>}
             </div>
           )}

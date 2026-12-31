@@ -123,7 +123,7 @@ const CORNER_EDGE = 7.45;
 /** 幅1に写る手牌の、画面での高さ */
 const PORTRAIT_HAND_RATIO = 1.5;
 /** 上の名札の行、解説のカード、手牌のすぐ上のボタンと、選んだ牌が持ち上がる場所。CSSの--bandと--cardHeightと対になる */
-export const PORTRAIT_ROWS = { plates: 48, card: 188, band: 52, raised: 62 };
+export const PORTRAIT_ROWS = { plates: 48, card: 216, band: 52, raised: 62 };
 
 /** 縦の画面。一つのカメラで、河が幅に収まるまで卓を拡大し、いちばん手前に自分の手牌を幅いっぱいに並べる */
 export function createPortraitStage(width: number, height: number, insets: Insets): Stage {

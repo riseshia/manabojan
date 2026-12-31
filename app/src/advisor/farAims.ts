@@ -290,7 +290,7 @@ function sum<T>(items: readonly T[], of: (item: T) => number): number {
 
 const YAKUHAI = ["yakuhaiSeat", "yakuhaiRound", "yakuhaiHaku", "yakuhaiHatsu", "yakuhaiChun"] as const satisfies YakuId[];
 /** [門前, 鳴き]の翻数。0は鳴くと付かない役。書いていない役は役満 */
-const HAN: Partial<Record<YakuId, readonly [closed: number, open: number]>> = {
+export const HAN: Partial<Record<YakuId, readonly [closed: number, open: number]>> = {
   pinfu: [1, 0], tanyao: [1, 1], iipeikou: [1, 0], yakuhaiSeat: [1, 1], yakuhaiRound: [1, 1], yakuhaiHaku: [1, 1], yakuhaiHatsu: [1, 1], yakuhaiChun: [1, 1],
   chanta: [2, 1], junchan: [3, 2], ittsuu: [2, 1], sanshokuDoujun: [2, 1], sanshokuDoukou: [2, 2], toitoi: [2, 2], sanankou: [2, 2],
   shousangen: [2, 2], honroutou: [2, 2], chiitoitsu: [2, 0], honitsu: [3, 2], chinitsu: [6, 5], ryanpeikou: [3, 0],

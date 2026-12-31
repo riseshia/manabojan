@@ -18,13 +18,15 @@ const COPIED_MS = 1600;
 const SOURCE_URL = "https://github.com/riseshia/manabojan";
 const MODE_KEY = "majang.match";
 const savedMode = (): MatchMode => MATCH_MODES.find((mode) => mode === localStorage.getItem(MODE_KEY)) ?? "east";
+const RUBY_KEY = "majang.ruby";
+const isSavedRubyOn = () => localStorage.getItem(RUBY_KEY) !== "off";
 
 function Match({ mode }: { mode: MatchMode }) {
   const container = useRef<HTMLDivElement>(null);
   const menu = useRef<HTMLDialogElement>(null);
   const menuButton = useRef<HTMLButtonElement>(null);
   const [isMenuOpen, setMenuOpen] = useState(false);
-  const [isRubyOn, setRubyOn] = useState(true);
+  const [isRubyOn, setRubyOn] = useState(isSavedRubyOn);
   const [sounds, setSounds] = useState({ effects: isSoundOn("effects"), voice: isSoundOn("voice") });
   const snapshot = useRef<Snapshot>(null);
   const [copied, setCopied] = useState<{ isDone: boolean } | null>(null);
@@ -84,6 +86,11 @@ function Match({ mode }: { mode: MatchMode }) {
     setMenuOpen(true);
   }
 
+  function toggleRuby() {
+    localStorage.setItem(RUBY_KEY, isRubyOn ? "off" : "on");
+    setRubyOn(!isRubyOn);
+  }
+
   function toggleSound(group: SoundGroup) {
     setSoundOn(group, !sounds[group]);
     setSounds({ ...sounds, [group]: !sounds[group] });
@@ -106,7 +113,7 @@ function Match({ mode }: { mode: MatchMode }) {
       </button>
       <dialog ref={menu} className="matchDialog ui ui-panel" aria-label={say.title} onClose={onMenuClose}>
         <button className="ui-button is-main" onClick={() => menu.current!.close()}>{say.resume}</button>
-        <button className="ui-button" role="switch" aria-checked={isRubyOn} onClick={() => setRubyOn(!isRubyOn)}>
+        <button className="ui-button" role="switch" aria-checked={isRubyOn} onClick={toggleRuby}>
           {say.ruby(isRubyOn)}
         </button>
         {(["effects", "voice"] as const).map((group) => (

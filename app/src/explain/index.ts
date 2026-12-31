@@ -201,7 +201,7 @@ function goalPhrase(goal: Goal, { me, dealer }: Advice, lang: Lang): Inline[] {
 }
 
 export * from "./types";
-export { type GuideLine, type GuideOption, type GuideText, explainGuide, isSameKan } from "./guide";
+export { type GuideLine, type GuideText, explainGuide, isSameKan } from "./guide";
 export { aimName, figure } from "./figures";
 export { DEFAULT_LANG, LANGS, type Lang } from "../i18n/lang";
 export { GLOSSARY, TERM_FACTS, type TermId, glossaryOf } from "./glossary";

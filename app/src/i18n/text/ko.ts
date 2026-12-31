@@ -91,16 +91,18 @@ export const ko: Text = {
   answer: {
     rank: (rank) => `${rank}순위`,
     shortRank: (rank) => `${rank}`,
-    candidates: "후보",
     discardName: (face, mode) => `${tileOf(face)} ${mode === "riichi" ? actions.riichi : mode === "dama" ? "다마텐" : "버리기"}`,
-    overall: "전체",
+    /** 点の分布の題。roughは、完成形がまだ決まらない手 */
+    scores: "날 때 점수", pointRange: (low, high) => (low === high ? `${withCommas(low)}점` : `${withCommas(low)}~${withCommas(high)}점`), rough: "어림",
+    shape: { label: "손패의 모양", set: "몸통", head: "머리", left: "남는 패", waits: "대기", needs: (names) => `${names} 필요`, and: "·", honors: ["동", "남", "서", "북", "백", "발", "중"] },
+    danger: { label: "버릴 때의 위험", safe: "안전", some: "조금 위험", high: "위험", hits: "쏘이는 모양", noHit: "안 쏘여요" },
     basis: {
       open: "근거 보기", close: "근거 닫기", title: "근거",
       counted: "보이는 패로 센 것", estimated: "추정한 것",
       toTenpai: "텐파이까지", waits: "기다리는 패", total: "모두", ronPoints: "론 점수", ifRiichi: "리치했을 때",
       noYaku: "역이 없어 론할 수 없어요", furiten: "후리텐이라 론할 수 없어요",
       threat: (name) => `${name}에게 쏘일 수 있는 모양`, safe: "현물이라 쏘이지 않아요", noShape: "남은 모양이 없어요",
-      aims: "노릴 수 있는 역", undecided: "아직 멀어서 정해지지 않았어요", dealIn: "이 패로 쏘일 확률", top: "1위 확률",
+      aims: "노릴 수 있는 역", undecided: "아직 필요한 패가 많아서 정해지지 않았어요", dealIn: "이 패로 쏘일 확률", top: "1위 확률",
       beforeKan: "깡하기 전", afterKan: "깡한 뒤",
       footTiles: (wall) => `패 옆 숫자는 아직 안 보이는 장수예요. 상대 손에 있는 것도 들어가요. 남은 패산은 ${wall}장이에요.`,
       footShapes: "쏘일 수 있는 모양의 수는 가짓수이고, 확률이 아니에요.",

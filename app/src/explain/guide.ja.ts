@@ -1,18 +1,17 @@
-import { faceOf, kindOf } from "../advisor/tiles";
-import type { Cause, Metric, PickLabel, WaitShape } from "../advisor/types";
-import type { Change, GuideBook, Subject } from "./guide";
+import type { PlayerIndex, TileFace } from "@contract";
+import { isSameForms, worstOf } from "../advisor/danger";
+import { faceOf, isHonor, kindOf } from "../advisor/tiles";
+import type { Danger, Remake, Safety, Threat, WaitShape, WinReason } from "../advisor/types";
+import type { Clause, GuideBook, Names, Subject } from "./guide";
 import { join, kindList, line, num, term, tile, tiles } from "./inline";
-import { shantenName, shapeName } from "./names";
+import { shapeName } from "./names";
 import type { Inline } from "./types";
 
-const METRICS: Record<Metric, Inline[]> = {
-  win: [term("winChance")], points: [term("expectedPoints")], dealIn: line`${term("houjuu")}の確率`, ukeire: [term("ukeire")], top: line`${term("top")}の確率`,
-};
-const SHAPES = { pair: "toitsu", triplet: "kootsu", run: "shuntsu", ryanmen: "ryanmen", kanchan: "kanchan", penchan: "penchan" } as const;
+const SHAPES = { pair: "toitsu", triplet: "kootsu", run: "mentsu", ryanmen: "ryanmen", kanchan: "kanchan", penchan: "penchan" } as const;
 const CALLS = ["", "一度", "二度", "三度", "四度"];
 const NOUNS = { pass: "スルー", pon: "ポン", ron: "ロン", tsumo: "ツモ" } as const;
 const YAKU = term("yaku");
-
+const POINTS = term("expectedPoints");
 const nounOf = (subject: Subject): Inline[] => {
   switch (subject.type) {
     case "discard": return line`${tile(subject.tile)}切り`;
@@ -40,29 +39,28 @@ const evenIf = (subject: Subject): Inline[] => {
     default: return line`${NOUNS[subject.type]}しても`;
   }
 };
-const list = (metrics: Metric[]): Inline[] => join(metrics.map((metric) => METRICS[metric]), "と");
-/** 確率と点数は上がり下がり、枚数は増え減りで言う */
-const turns = (changes: Change[], isEnd: boolean): Inline[] => {
-  const isCount = ({ metric }: Change) => metric === "ukeire";
-  const groups = [
-    [changes.filter((each) => !isCount(each) && each.isMore), "上がり"], [changes.filter((each) => !isCount(each) && !each.isMore), "下がり"],
-    [changes.filter((each) => isCount(each) && each.isMore), "増え"], [changes.filter((each) => isCount(each) && !each.isMore), "減り"],
-  ] as const;
-  const told = groups.filter(([group]) => group.length > 0);
-  return join(told.map(([group, verb], index) => line`${list(group.map(({ metric }) => metric))}が${verb}${index < told.length - 1 ? "" : isEnd ? "ます。" : "ますが"}`), "、");
-};
+/** 動詞の「ます」の前までと、続けるときの形。「増え」なら、増え、増えますが、増えます。 */
+const verb = (before: Inline[], stem: string, and = stem): Clause => ({ and: line`${before}${and}、`, but: line`${before}${stem}ますが、`, end: line`${before}${stem}ます。` });
+/** 「〜できない」のように、ませんで終わる形 */
+const cannot = (before: Inline[], stem: string): Clause => ({ and: line`${before}${stem}ず、`, but: line`${before}${stem}ませんが、`, end: line`${before}${stem}ません。` });
 const isRun = ({ shape }: { shape: WaitShape }) => shape === "kanchan" || shape === "penchan";
 
-type Threat = Extract<Cause, { code: "THREAT" }>;
-/** まだ当たりうる形。「56筒か89筒の両面」「13索のカンチャンや、2索を持って待つシャンポン・単騎」 */
-function formsOf({ tile: risky, holds, shapes }: Threat): Inline[] {
-  if (holds.length > 0) return line`${join(holds.map((hold) => [tiles(hold.map(faceOf))]), "か")}の${term("ryanmen")}`;
-  const runs = join(shapes.filter(isRun).map((each) => line`${tiles(each.holds.map(faceOf))}の${shapeName(each.shape)}`), "・");
-  const pairs = join(shapes.filter((each) => !isRun(each)).map(({ shape }) => [shapeName(shape)]), "・");
-  if (pairs.length === 0) return runs;
-  // 相手が持つのは、自分の赤い牌ではなく、同じ種類の牌
-  const own = tile(faceOf(kindOf(risky)));
-  return runs.length === 0 ? line`同じ牌を持って待つ${pairs}` : line`${runs}や、${own}を持って待つ${pairs}`;
+/** まだ当たりうる形。「56筒か89筒の両面」「13索のカンチャン・シャンポン・単騎」 */
+const formsOf = ({ holds, shapes }: Threat): Inline[] => (holds.length > 0
+  ? line`${join(holds.map((hold) => [tiles(hold.map(faceOf))]), "か")}の${term("ryanmen")}`
+  : join(shapes.map((each) => (isRun(each) ? line`${tiles(each.holds.map(faceOf))}の${shapeName(each.shape)}` : [shapeName(each.shape)])), "・"));
+/** 当たりうる二人以上の呼び方 */
+const everyone = ({ hits }: Danger, { playerOf }: Names): Inline[] => (hits.length > 2 ? line`3人全員`
+  : line`${playerOf(hits[0]!.player)}と${playerOf(hits[1]!.player)}の両方`);
+/** 当たりうる人の全員と、いちばん当たりやすい形 */
+function exposedTo(danger: Danger, names: Names): Inline[] {
+  const { hits } = danger;
+  const spots = hits.map((hit) => line`${names.playerOf(hit.player)}の${formsOf(hit)}`);
+  if (hits.length === 1) return line`${spots[0]!}に当たることがあります。`;
+  if (isSameForms(danger)) return line`${hits.length > 2 ? "3人全員" : line`${names.playerOf(hits[0]!.player)}と${names.playerOf(hits[1]!.player)}`}の${formsOf(hits[0]!)}に当たることがあります。`;
+  const worst = worstOf(danger);
+  if (worst) return line`${everyone(danger, names)}に当たることがあり、${names.playerOf(worst.player)}の${formsOf(worst)}が最も危険です。`;
+  return hits.length === 2 && hits.every(({ holds }) => holds.length > 0) ? line`${spots[0]!}と、${spots[1]!}に当たることがあります。` : line`${everyone(danger, names)}に当たることがあります。`;
 }
 /** 両面には当たらない理由 */
 function clearedBy({ cleared }: Threat): Inline[] | null {
@@ -71,9 +69,40 @@ function clearedBy({ cleared }: Threat): Inline[] | null {
   if (gone.length === 0) return line`${kindList(safe, "ja")}が安全なので、`;
   return line`${safe.length > 0 ? line`${kindList(safe, "ja")}が安全で、` : []}${kindList(gone, "ja")}がすべて見えているので、`;
 }
+/** テンパイまでに要る枚数は、遠い、近いと言わず、この主語に前と後の枚数を続ける */
+const needs = line`${term("tenpai")}までに必要な牌`;
+const isTriplet = (faces: TileFace[]) => new Set(faces.map(kindOf)).size === 1;
+function remade(remake: Remake): Inline[] {
+  if (remake.code === "VALUE") return line`、${tile(remake.tile)}を${term("jantou")}にすると${YAKU}にならず`;
+  return line`${remake.code === "HEAD" ? term("jantou") : term("mentsu")}を作り直すことになり`;
+}
+/** 確率の文の前に置く理由 */
+function because(reason: WinReason | null, { playerOf }: Names): Inline[] {
+  switch (reason?.code) {
+    case undefined: return [];
+    case "DISTANCE": return line`${term("tenpai")}まであと${num(reason.count, "枚")}必要なので、`;
+    case "DRAWS": return line`ツモがあと${reason.count}回くらいしかないので、`;
+    case "RIICHI": return line`${reason.player === null ? "リーチした人たち" : line`リーチした${playerOf(reason.player)}`}が先にアガることもあるので、`;
+    case "TILES": {
+      const what = reason.isWait ? line`待ちの牌` : [term("ukeire")];
+      return reason.isMany ? line`${what}が${num(reason.count, "枚")}と多いので、` : line`${what}が${num(reason.count, "枚")}しかないので、`;
+    }
+  }
+}
 const WINDS = ["東", "南", "西", "北"];
+/** 「1索・8萬」 */
+const namesOf = (faces: TileFace[]): Inline[] => join([...new Set(faces)].map((face) => [tile(face)]), "・");
+/** 切る牌と同じ牌がまだ残るときは、残りのほうだと分かるように呼ぶ */
+const restOf = (faces: TileFace[], discard: TileFace | null): Inline[] => {
+  const others = faces.filter((face) => face !== discard);
+  if (others.length === faces.length) return namesOf(faces);
+  return others.length === 0 ? line`残りの${tile(discard!)}` : line`${namesOf(others)}と残りの${tile(discard!)}`;
+};
+const shapeOf = ({ shape, tiles: faces }: { shape: keyof typeof SHAPES; tiles: TileFace[] }): Inline[] =>
+  shape === "triplet" ? line`そろった${tile(faces[0]!)}${num(faces.length, "枚")}` : line`${shape === "pair" ? tile(faces[0]!) : tiles(faces)}の${term(SHAPES[shape])}`;
 
 export const GUIDE_JA: GuideBook = {
+  player: (seat, isDealer) => (isDealer ? line`${term("oya")}のCPU ${seat}` : line`CPU ${seat}`),
   recommend(subject, { isFold, isCallChoice }) {
     const fold = line`${term("ori")}るのがおすすめです。`;
     switch (subject.type) {
@@ -85,7 +114,8 @@ export const GUIDE_JA: GuideBook = {
       default: return isFold && subject.type === "discard" ? line`${tile(subject.tile)}を切って${fold}` : line`${nounOf(subject)}を推奨します。`;
     }
   },
-  aim: (names) => line`${join(names, "と")}を狙えます。`,
+  when: (subject, withDiscard) => (withDiscard && (subject.type === "pon" || subject.type === "chi")
+    ? line`${subject.type === "chi" ? line`${tiles(subject.use)}でチーして` : line`ポンして`}${tile(subject.discard)}を切ると` : whenOf(subject)),
   loneHonor({ tile: face, seen, isWind, isSeat, isRound }, { seat, round }) {
     const isYaku = !isWind || isSeat || isRound;
     if (!isYaku) return line`${WINDS[round]!}場の${WINDS[seat]!}家なので、${tile(face)}は${num(3, "枚")}集めても${YAKU}になりません。`;
@@ -94,115 +124,157 @@ export const GUIDE_JA: GuideBook = {
     if (seen === 1) return line`${out}残りの${num(2, "枚")}を集め${isWind ? "" : line`て${YAKU}にす`}るのは難しいです。`;
     return line`${out}${seen === 2 ? "もう雀頭にしか使えません。" : "雀頭にも使えません。"}`;
   },
-  win({ points, from, to, endsGame }) {
-    const income = line`${num(points, "点")}を得`;
-    if (endsGame) return line`${income}て、${num(to, "着")}で対局が終わります。`;
-    return to < from ? line`${income}て、${num(from, "着")}から${num(to, "着")}に上がります。` : line`${income}ます。`;
+  why(why, { playerOf, yakuOf }) {
+    switch (why.code) {
+      case "WIN": {
+        const income = line`${num(why.points, "点")}を得`;
+        if (why.endsGame) return line`${income}て、${num(why.to, "着")}で対局が終わります。`;
+        return why.to < why.from ? line`${income}て、${num(why.from, "着")}から${num(why.to, "着")}に上がります。` : line`${income}ます。`;
+      }
+      case "FAR": return line`${term("tenpai")}まであと${num(why.shanten, "枚")}必要なので、${why.player === null ? [] : line`${playerOf(why.player)}の`}リーチに向かえる手牌ではありません。`;
+      case "COSTLY": return why.isTenpai ? line`${term("tenpai")}を保つには、危ない${tile(why.tile)}を切らなければなりません。` : line`手牌をそろえていくには、危ない${tile(why.tile)}を切らなければなりません。`;
+      case "UNLIKELY": return line`アガれる確率に比べて、${term("houjuu")}の危険が大きすぎます。`;
+      case "CALL": {
+        const made = line`${isTriplet(why.meld) ? tile(why.meld[0]!) : tiles(why.meld)}の${term("mentsu")}が${why.to === 0 ? "" : "すぐに"}そろい`;
+        const nearer = why.to === 0 ? line`すぐに${term("tenpai")}です。` : line`${needs}が${num(why.from, "枚")}から${num(why.to, "枚")}に減ります。`;
+        if (!why.yaku) return line`${made}、${nearer}`;
+        return why.to < why.from ? line`ポンした${yakuOf(why.yaku)}が${YAKU}になり、${nearer}` : line`ポンした${yakuOf(why.yaku)}が${YAKU}になります。`;
+      }
+      case "ONLY_RIICHI": return line`${YAKU}がないので、リーチしないとロンできません。`;
+      case "RIICHI_POINTS": return line`リーチすると、${POINTS}が${num(why.from, "点")}から${num(why.to, "点")}に上がります。`;
+      case "WAITS": return line`見えていない${kindList(why.kinds, "ja")}${num(why.count, "枚")}を待ちます。`;
+      case "LINKS": return line`余っている${namesOf([why.tile, ...why.others])}のうち、つながる牌が最も少ないのは${tile(why.tile)}です。`;
+      case "SPARE": return why.isPairs ? line`${tile(why.tile)}は対になっていないので、切っても集めた${term("toitsu")}はそのまま残ります。` : line`${tile(why.tile)}がなくても、${term("mentsu")}と${term("jantou")}になる形はそのまま残ります。`;
+    }
   },
-  usual(subject, waits) {
-    const out = subject.type === "discard" || subject.type === "riichi" || subject.type === "dama" ? tile(subject.tile) : null;
-    if (waits.length === 0) return line`普通は${out!}を切ります。`;
-    const how = subject.type === "riichi" ? "切ってリーチし、" : "切って";
-    return line`普通は${out!}を${how}${kindList(waits, "ja")}を待ちます。`;
+  rival(other, wider, cause, metric, names) {
+    const but = wider && (wider === "tenpai" ? line`すぐに${term("tenpai")}ですが、` : wider === "nearer" ? line`${needs}は少なくなりますが、` : wider === "waits" ? line`待ちの牌は多くなりますが、` : line`${term("ukeire")}は多くなりますが、`);
+    const lead = line`${whenOf(other)}、${but ?? []}`;
+    if (Array.isArray(cause)) return line`${lead}${cause}`;
+    if (cause?.code === "STAYS") return line`${evenIf(other)}、${GUIDE_JA.cause(cause, names).end}`;
+    const turn = metric === "win" ? "アガれる確率が下がります。" : metric === "points" ? line`${POINTS}が下がります。` : metric === "dealIn" ? line`${term("houjuu")}しやすくなります。` : null;
+    if (!cause) return line`${lead}${turn ?? line`アガれる確率と${POINTS}は大きく変わりません。`}`;
+    const said = GUIDE_JA.cause(cause, names);
+    // 鳴けば必ず面前は崩れるので、それで何が下がるのかまで言う
+    return cause.code === "NO_RIICHI" && turn ? line`${lead}${said.and}${turn}` : line`${lead}${said.end}`;
   },
-  speed: (subject, { nearer, wider }) => (nearer > 0
-    ? line`${whenOf(subject)}、${term("tenpai")}に${num(nearer, "枚")}ぶん近づきます。` : line`${whenOf(subject)}、${term("ukeire")}が${num(wider, "枚")}多くなります。`),
-  gap: (metric, other, own, values, cause) =>
-    line`${whenOf(other)}${cause ? cause.why : "、"}${METRICS[metric]}は${values.other}ですが、${whenOf(own)}${values.own}です。`,
-  threat(cause, subject, chance, { nameOf, isDealer }) {
-    const { player, isRiichi, melds, tile: risky } = cause;
-    const who = isDealer ? line`${term("oya")}の${nameOf(player)}` : nameOf(player);
-    const did = isRiichi ? line`${who}がリーチしていて` : line`${who}が${CALLS[melds]!}鳴いていて`;
-    const isCall = subject.type === "pon" || subject.type === "chi";
-    const out = isCall ? line`${whenOf(subject)}切る${tile(risky)}` : [tile(risky)];
-    const cleared = clearedBy(cause);
-    return line`${did}、${cleared ? line`${cleared}${out}は${term("ryanmen")}には当たらなくても、` : line`${out}は`}${formsOf(cause)}に当たることがあり、${METRICS.dealIn}は${chance}です。`;
+  alike: (other) => line`${evenIf(other)}、アガれる確率と${POINTS}はほとんど同じです。`,
+  merit(merit, { yakuOf }) {
+    switch (merit.code) {
+      case "HONOR": {
+        const { tile: face, seen, isWind, isSeat, isRound } = merit.honor;
+        if (isWind && !isSeat && !isRound) return cannot(line`${tile(face)}は集めても${YAKU}に`, "なり");
+        const out = line`${tile(face)}はもう${num(seen, "枚")}出ていて、`;
+        if (seen === 1) return { and: line`${out}集めにくく、`, but: line`${out}集めにくい牌ですが、`, end: line`${out}集めにくい牌です。` };
+        return seen === 2 ? cannot(line`${out}${term("jantou")}にしか`, "使え") : cannot(line`${out}${term("jantou")}にも`, "使え");
+      }
+      case "VALUE_KEPT": return merit.isMade ? verb(line`${tile(merit.yaku)}で${YAKU}がもうあるので、鳴いても`, "アガれ") : verb(line`残る${tile(merit.yaku)}はポンすれば${YAKU}に`, "なり");
+      case "ISOLATED": return cannot(line`ほかの牌とつながっていないので、切っても形は`, "崩れ");
+      case "WIDEST": return { and: line`${term("ukeire")}は${num(merit.count, "枚")}のままで、`, but: line`${term("ukeire")}は${num(merit.count, "枚")}のままですが、`, end: line`${term("ukeire")}は${num(merit.count, "枚")}のままです。` };
+      case "WAITS": return verb(line`見えていない${kindList(merit.kinds, "ja")}${num(merit.count, "枚")}を`, "待ち");
+      case "WIDER": return verb(line`${term("ukeire")}が${num(merit.from, "枚")}から${num(merit.to, "枚")}に`, "増え");
+      case "NEARER": return { and: line`${needs}が推奨より${num(merit.count, "枚")}少なく、`, but: line`${needs}は推奨より${num(merit.count, "枚")}少ないですが、`, end: line`${needs}が推奨より${num(merit.count, "枚")}少なくなります。` };
+      case "YAKU_MADE": return verb(line`ポンした${yakuOf(merit.id)}が${YAKU}に`, "なり");
+    }
   },
-  risk: (subject, chance) => line`${whenOf(subject)}、${METRICS.dealIn}は${chance}です。`,
-  cost: (subject, { end }) => line`${whenOf(subject)}、${end}`,
-  but: (sentence) => line`でも、${sentence}`,
-  cause(cause, { nameOf, yakuOf }) {
+  cause(cause, { yakuOf }) {
     switch (cause.code) {
-      case "YAKU": {
-        const name = yakuOf(cause.id);
-        if (cause.id.startsWith("yakuhai")) return cause.isLost ? { why: line`${name}を${YAKU}にできず、`, end: line`${name}を${YAKU}にできません。` } : { why: line`${name}を${YAKU}にしにくく、`, end: line`${name}を${YAKU}にしにくくなります。` };
-        return cause.isLost ? { why: line`${name}を狙えず、`, end: line`${name}を狙えません。` } : { why: line`${name}が付きにくく、`, end: line`${name}が付きにくくなります。` };
+      case "YAKU": return cause.isLost ? cannot(line`${yakuOf(cause.id)}は`, "狙え") : verb(line`${yakuOf(cause.id)}が付きにくく`, "なり");
+      case "LEFT": return verb(line`${yakuOf(cause.id)}に使えない${tile(cause.tile)}が`, "残り");
+      case "DORA": return cannot(line`ドラの${tile(cause.tile)}を`, "使え");
+      case "TILES": return cannot(line`${kindList(cause.kinds, "ja")}を`, "受け入れられ");
+      case "FURITEN": return cannot(line`${term("furiten")}でロン`, "でき");
+      case "NO_WAITS": return { and: line`待ちの牌が一枚も残っておらず、`, but: line`待ちの牌が一枚も残っていませんが、`, end: line`待ちの牌が一枚も残っていません。` };
+      case "NO_YAKU": return cannot(line`${YAKU}がないのでロン`, "でき");
+      case "LATER_WAITS": return verb(line`${term("tenpai")}したときの待ちが少なく`, "なり");
+      case "FEWER": return verb(line`${cause.isWait ? line`待ちの牌` : [term("ukeire")]}が${num(cause.from, "枚")}から${num(cause.to, "枚")}に`, "減り");
+      case "FARTHER": {
+        const lost = cause.broken && (cause.remake?.code === "SET" && cause.broken.shape === "run" ? tiles(cause.broken.tiles) : shapeOf(cause.broken));
+        const why = lost ? line`${lost}が崩れて${cause.remake ? remade(cause.remake) : ""}、` : [];
+        return cause.from === 0 ? verb(line`${why}${term("tenpai")}では`, "なくなり")
+          : verb(line`${why}${needs}が${num(cause.from, "枚")}から${num(cause.to, "枚")}に`, "増え");
       }
-      case "LEFT": { const left = line`${yakuOf(cause.id)}に使えない${tile(cause.tile)}`; return { why: line`${left}が残り、`, end: line`${left}が残ります。` }; }
-      case "DORA": return { why: line`ドラが減り、`, end: line`ドラが減ります。` };
-      case "BROKEN": {
-        const { shape, tiles: faces } = cause;
-        const [first] = faces;
-        const what = shape === "triplet" ? line`そろった${tile(first!)}${num(faces.length, "枚")}を` : line`${shape === "pair" ? tile(first!) : tiles(faces)}の${term(SHAPES[shape])}を`;
-        return { why: line`${what}崩すので、`, end: line`${what}崩します。` };
+      case "BROKEN": return verb(line`${shapeOf(cause)}が`, "崩れ");
+      case "NARROW": return { and: line`${term("ukeire")}が${num(cause.count, "枚")}しかなく、`, but: line`${term("ukeire")}が${num(cause.count, "枚")}しかありませんが、`, end: line`${term("ukeire")}が${num(cause.count, "枚")}しかありません。` };
+      case "NO_OPEN_YAKU": return { and: line`作れる${YAKU}がほとんどなく、`, but: line`作れる${YAKU}がほとんどありませんが、`, end: line`作れる${YAKU}がほとんどありません。` };
+      case "PON": return cannot(line`${tile(cause.tile)}をポンして${YAKU}を`, "作れ");
+      case "NO_RIICHI": return cannot(line`${term("menzen")}が崩れてリーチ`, "でき");
+      case "STAYS": return { and: line`${needs}は${num(cause.shanten, "枚")}のままで、`, but: line`${needs}は${num(cause.shanten, "枚")}のままですが、`, end: line`${needs}は${num(cause.shanten, "枚")}のままです。` };
+      case "LAST": {
+        const left = line`${tile(cause.tile)}は${cause.count === 0 ? "もう一枚も" : line`あと${num(cause.count, "枚")}しか`}`;
+        return { and: line`${left}残っておらず、`, but: line`${left}残っていませんが、`, end: line`${left}残っていません。` };
       }
-      case "TILES": { const lost = kindList(cause.kinds, "ja"); return { why: line`${lost}を受け入れられず、`, end: line`${lost}を受け入れられなくなります。` }; }
-      case "FURITEN": return { why: line`${term("furiten")}でロンできず、`, end: line`${term("furiten")}でロンできません。` };
-      case "NO_WAITS": return { why: line`待ちの牌が残っておらず、`, end: line`待ちの牌が残っていません。` };
-      case "NO_YAKU": return { why: line`${YAKU}がなくロンできず、`, end: line`${YAKU}がなくロンできません。` };
-      case "FEWER": { const less = line`${term("ukeire")}が${num(cause.count, "枚")}少な`; return { why: line`${less}く、`, end: line`${less}くなります。` }; }
-      case "FARTHER": { const far = line`${term("tenpai")}まであと${num(cause.count, "枚")}多く必要`; return { why: line`${far}で、`, end: line`${far}です。` }; }
-      case "NARROW": { const few = line`${term("ukeire")}が${num(cause.count, "枚")}しかな`; return { why: line`${few}く、`, end: line`${few}くなります。` }; }
-      case "NO_OPEN_YAKU": return { why: line`作れる${YAKU}がほとんどなく、`, end: line`作れる${YAKU}がほとんどありません。` };
-      case "LATER_WAITS": return { why: line`${term("tenpai")}したときの待ちが少なく、`, end: line`${term("tenpai")}したときの待ちが少なくなります。` };
-      case "PON": return { why: line`${tile(cause.tile)}をポンして${YAKU}を作れなくなり、`, end: line`${tile(cause.tile)}をポンして${YAKU}を作れなくなります。` };
-      case "THREAT": {
-        const [cleared, who] = [clearedBy(cause), nameOf(cause.player)];
-        return { why: [], end: cleared
-          ? line`${who}に対しては、${cleared}${tile(cause.tile)}は${term("ryanmen")}には当たらなくても、${formsOf(cause)}に当たることがあります。`
-          : line`${who}${cause.holds.length > 0 ? "の" : "が"}${formsOf(cause)}に当たることがあります。` };
-      }
-      case "NO_RIICHI": return { why: line`リーチできなくなり、`, end: line`リーチできなくなります。` };
-      case "STAYS": return { why: line`${shantenName(cause.shanten, "ja")}のままで、`, end: line`${shantenName(cause.shanten, "ja")}のままです。` };
-      case "LOCKED": return { why: [], end: line`後で${term("ori")}られません。` };
-      case "STICK_PLACE": return { why: [], end: line`${term("riichiStick")}を出すので、すぐに${num(cause.place, "着")}に下がります。` };
-      case "ENDS_GAME": return { why: [], end: line`${num(cause.place, "着")}で対局が終わります。` };
-      case "MISS_WIN": return { why: [], end: line`今もらえる${num(cause.points, "点")}を逃します。` };
+      case "LOCKED": return cannot(line`後で${term("ori")}`, "られ");
+      case "STICK_PLACE": return verb(line`${term("riichiStick")}を出すので、すぐに${num(cause.place, "着")}に`, "下がり");
+      case "ENDS_GAME": return verb(line`${num(cause.place, "着")}で対局が`, "終わり");
+      case "MISS_WIN": return verb(line`今もらえる${num(cause.points, "点")}を`, "逃し");
     }
   },
-  priced: (metric, { why }, { from, to }, isMore) => line`${why}${METRICS[metric]}が${from}から${to}に${isMore ? "上がります" : "下がります"}。`,
-  closing(closing, other, own) {
-    const high = (metric: Metric) => (metric === "dealIn" ? "低い" : "高い");
-    switch (closing.code) {
-      case "ALIKE": return closing.more ? line`${METRICS[closing.more]}は${nounOf(other)}のほうが${high(closing.more)}ですが、${METRICS.top}はほぼ同じです。` : line`${METRICS.top}はほぼ同じです。`;
-      case "TRADE": return line`${METRICS[closing.more]}は${nounOf(other)}のほうが${high(closing.more)}ですが、${METRICS.top}は${nounOf(own)}のほうが高いです。`;
-      case "ALL_PLACES": return line`${METRICS.top}だけなら${nounOf(other)}のほうが高いですが、2〜4着まで合わせると${nounOf(own)}が上です。`;
-      case "SAME_WAITS": return line`待ちの牌は、どちらも同じ${num(closing.count, "枚")}が残っています。`;
-      case "FAR": {
-        const far = line`${closing.isOther ? line`${evenIf(other)}、` : []}${term("tenpai")}まであと${num(closing.shanten, "枚")}必要`;
-        return closing.draws === null ? line`${far}なので、危険を冒すほどの手ではありません。` : line`${far}なのに、ツモは残り${closing.draws}回ほどなので、アガるのは難しいです。`;
-      }
+  risk(risk, best, names) {
+    const listOf = (players: PlayerIndex[]) => join(players.map((player) => names.playerOf(player)), "・");
+    if (risk.code === "SAFE") {
+      const [{ player, by }, ...others] = risk.safe as [Safety, ...Safety[]];
+      const all = others.length > 0 ? line`リーチした人全員に` : line`${names.playerOf(player)}に`;
+      // 字牌は、四枚見えていれば、だれが切ったかに関わらず国士無双にしか当たらない
+      const isGone = risk.safe.every((each) => each.by === "NO_SHAPE") || (isHonor(kindOf(risk.tile)) && risk.safe.some((each) => each.by === "NO_SHAPE"));
+      if (isGone) return line`${tile(risk.tile)}は${num(4, "枚")}とも見えてい${isHonor(kindOf(risk.tile)) ? "るので" : "て、つながる形も残っていないので"}、${risk.canBeKokushi ? line`国士無双でなければ` : []}${others.length > 0 ? "リーチした人のだれにも" : all}当たりません。`;
+      if (others.length > 0) return line`${all}安全な牌です。`;
+      return by === "OWN" ? line`${names.playerOf(player)}がすでに切った牌なので、当たりません。` : line`リーチの後に出て当たらなかった牌なので、${all}安全です。`;
     }
-  },
-  even: (other) => line`${evenIf(other)}、${METRICS.top}はほぼ同じです。`,
-  topOnly: (own) => line`${METRICS.top}は${nounOf(own)}のほうが高いです。`,
-  verdict(verdict, labels, subject, best) {
-    const seen: Record<PickLabel, Inline[]> = { balance: [], highPoints: [term("highPoints")], highChance: [term("winChance")] };
-    switch (verdict) {
-      case "pick": return line`${nounOf(subject)}は、${join(labels.map((label) => seen[label]), "と")}を優先するなら推奨します。`;
-      case "alike": return line`${nounOf(best)}とほぼ同じです。`;
-      case "topOnly": return line`${METRICS.top}は推奨より高いですが、2〜4着まで合わせると損です。`;
-      case "loss": return line`${whenOf(subject)}損です。`;
+    const isSafeTo = risk.safe.length > 0 && line`${listOf(risk.safe.map(({ player }) => player))}には安全で`;
+    const worse = best && line`${best.type === "discard" ? [tile(best.tile)] : nounOf(best)}より危険です。`;
+    const [hit, ...others] = risk.hits as [Threat, ...Threat[]];
+    if (others.length > 0) {
+      if (!risk.isLeast) return line`${isSafeTo ? line`${isSafeTo}すが、` : []}${exposedTo(risk, names)}`;
+      return line`${isSafeTo ? line`${isSafeTo}、` : []}${everyone(risk, names)}に当たることがありますが、手牌の中ではいちばん危険の小さい牌です。`;
     }
+    const who = names.playerOf(hit.player);
+    const cleared = clearedBy(hit);
+    if (isSafeTo && cleared && !risk.isLeast && hit.isRiichi) return line`${isSafeTo}、${who}には、${cleared}${term("ryanmen")}には当たりませんが、${formsOf(hit)}には当たることがあります。`;
+    const lead = isSafeTo ? line`${isSafeTo}${risk.isLeast ? "、" : "すが、"}` : [];
+    const spot = line`${lead}${hit.isRiichi ? line`${who}の${formsOf(hit)}に` : line`${CALLS[hit.melds]!}鳴いた${who}は${term("tenpai")}かもしれず、${formsOf(hit)}に`}`;
+    if (risk.isLeast) return line`${spot}${cleared ? "は" : ""}当たることがありますが、手牌の中ではいちばん危険の小さい牌です。`;
+    if (cleared && !isSafeTo) return worse ? line`${cleared}${term("ryanmen")}には当たりませんが、${spot}は当たることがあり、${worse}` : line`${spot}は当たることがありますが、${cleared}${term("ryanmen")}には当たりません。`;
+    return worse ? line`${spot}当たることがあり、${worse}` : line`${spot}当たることがあります。`;
   },
-  farther: (count) => line`${term("tenpai")}まで、もう${num(count, "枚")}必要です。`,
-  changes(best, gains, losses) {
-    const than = best ? line`${nounOf(best)}より` : gains.length === 0 ? "ただ、" : "";
-    if (gains.length === 0) return line`${than}${turns(losses, true)}`;
-    return losses.length === 0 ? line`${than}${turns(gains, true)}` : line`${than}${turns(gains, false)}、${turns(losses, true)}`;
+  exposed: (danger, names) => exposedTo(danger, names),
+  noDiscard: line`この番は牌を切らないので、当たることはありません。`,
+  safeLeft: (count) => line`この後に切れる安全な牌も、${num(count, "枚")}あります。`,
+  hopes(hopes, discard) {
+    const listOf = (each: typeof hopes) => join(each.map(({ name }) => name), "・");
+    if (hopes.every(({ isSure }) => isSure)) return verb(line`${listOf(hopes)}が`, "付き");
+    const [free, blocked] = [hopes.filter(({ blockers }) => blockers.length === 0), hopes.filter(({ blockers }) => blockers.length > 0)];
+    const ready = free.length > 0 ? line`${listOf(free)}を` : [];
+    if (blocked.length === 0) return verb(ready, "狙え");
+    const also = line`${restOf(blocked.flatMap(({ blockers }) => blockers), discard)}も切れば${listOf(blocked)}も`;
+    return verb(free.length > 0 ? line`${ready}狙え、${also}` : also, "狙え");
+  },
+  chance({ than, points, reason }, percent, best, isMoved, names) {
+    if (than === "fold") return line`その後はオリるほうがよい手になります。`;
+    const turn = points && (points === "more" ? "上がります。" : "下がります。");
+    if (than === "same") {
+      const alike = line`アガれる確率は${best.type === "discard" ? line`${tile(best.tile)}を切るとき` : nounOf(best)}と同じくらい`;
+      return turn ? line`${alike}ですが、${POINTS}が${turn}` : line`${alike}です。`;
+    }
+    if (percent === 0) return line`アガれる確率は1%もありません。`;
+    if (than === "own") return line`${because(reason, names)}この局でアガれる確率は${percent}%くらいです。`;
+    const isUp = than === "more";
+    const spot = isMoved ? line`アガれる確率は${percent}%くらいに` : line`アガれる確率は少し`;
+    if (!points) return line`${spot}${isUp ? "上がります。" : "下がります。"}`;
+    return isUp === (points === "more") ? line`${spot}${isUp ? "上がり" : "下がり"}、${POINTS}も${turn!}` : line`${spot}${isUp ? "上がりますが" : "下がりますが"}、${POINTS}は${turn!}`;
   },
   label: { balance: term("balance"), highPoints: term("highPoints"), highChance: term("highChance") },
-  aimed: (name, win, points) => line`${name} ${win}（${points}）`,
-  overall: (win, points) => line`全体の${METRICS.win} ${win}、${METRICS.points} ${points}`,
   kan({ before, after, losesRiichi }) {
     const isSame = after.shanten === before.shanten;
     const [from, to] = [num(before.ukeire.total, "枚"), num(after.ukeire.total, "枚")];
     const what = after.shanten === 0 ? line`待ちの牌` : [term("ukeire")];
     return [
       line`カンの推奨は計算していません。`,
-      !isSame ? line`カンすると、手が${shantenName(before.shanten, "ja")}から${shantenName(after.shanten, "ja")}に${after.shanten > before.shanten ? "遠ざかります" : "近づきます"}。`
+      !isSame ? after.shanten === 0 ? line`カンすると、すぐに${term("tenpai")}です。`
+        : before.shanten === 0 ? line`カンすると、${term("tenpai")}が崩れて、あと${num(after.shanten, "枚")}必要になります。`
+        : line`カンすると、${needs}が${num(before.shanten, "枚")}から${num(after.shanten, "枚")}に${after.shanten > before.shanten ? "増えます" : "減ります"}。`
         : before.ukeire.total === after.ukeire.total ? line`カンしても、${what}は${to}のままです。` : line`カンすると、${what}が${from}から${to}に${after.ukeire.total > before.ukeire.total ? "増えます" : "減ります"}。`,
-      ...(losesRiichi ? [line`手を公開するので、リーチできなくなります。`] : []),
+      ...(losesRiichi ? [line`手牌を公開するので、リーチできなくなります。`] : []),
     ];
   },
 };

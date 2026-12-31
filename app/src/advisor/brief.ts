@@ -1,15 +1,17 @@
 import type { TileFace, TileKind, YakuId } from "@contract";
-import { AIM, ALIKE_TOP, COMMON_YAKU, DANGER_GAP, KEPT_YAKU, NOTABLE_POINT_RATIO, NOTABLE_POINTS, NOTABLE_UKEIRE, NOTABLE_WIN, PICK, TOLD_DEAL_IN, YAKU_CAUSE } from "./constants";
+import { AIM, COMMON_YAKU, DANGER_GAP, KEPT_YAKU, NOTABLE_POINT_RATIO, NOTABLE_POINTS, NOTABLE_UKEIRE, NOTABLE_WIN, PICK, TOLD_DEAL_IN, YAKU_CAUSE } from "./constants";
 import type { Draft } from "./candidates";
-import { dangerOf } from "./danger";
-import { drawsLeft } from "./evaluate";
+import { dangersOf, threatOf } from "./danger";
+import { divisionOf } from "./division";
+import { createEffects } from "./effects";
 import type { Compare } from "./opinion";
+import { canWin, shownPoints, shownWin, valueOf } from "./metrics";
 import { discardOf } from "./reasons";
 import { placeOf, settleWin } from "./scoring";
-import { brokenShape } from "./shapes";
+import { brokenShape, remakeOf } from "./shapes";
 import { locationsOf, type Sight } from "./sight";
-import { countDora, countKinds, isHonor, isYaochu, kindOf, tilesOf } from "./tiles";
-import type { Aim, AimId, Brief, Candidate, Cause, Choice, Closing, DangerShape, LoneHonor, Metric, Point, Review, Rival, TileRef } from "./types";
+import { countDora, countKinds, isHonor, isYaochu, kindOf, sortTiles, tilesOf } from "./tiles";
+import type { Aim, AimId, Brief, Candidate, Cause, Choice, Hope, LoneHonor, Metric, Point, Rival, TileRef, Why } from "./types";
 
 type Input = { sight: Sight; drafts: Draft[]; /** 良い順 */ candidates: Candidate[]; compare: Compare };
 type Found = { cause: Cause; evidence: TileRef[] } | null;
@@ -28,23 +30,11 @@ const usableIn = (id: YakuId, tiles: TileFace[]): ((kind: TileKind) => boolean) 
 const HONOR_YAKU: YakuId[] = ["kokushi", "chiitoitsu", "toitoi", "honitsu", "chanta", "honroutou"];
 /** 受け入れられなくなる牌の名前を挙げるのは、一息で読める種類まで */
 const MAX_LOST_KINDS = 4;
-/** 残りのツモでテンパイできる見込みがこれより低ければ、アガるのは難しいと言う */
-const HARD_TENPAI = 1 / 3;
+/** その役に使えない牌がこれより多く残る手は、まだその役に向かっているとは言えない */
+const MAX_BLOCKERS = 2;
 
-/** 画面に出す刻み。これが同じなら、違うとは言わない */
-export const shownWin = (chance: number): number => (chance < PICK.listable ? 0 : Math.round(chance * 100));
-export const shownPoints = (points: number): number => Math.round(points / 100) * 100;
-const canWin = ({ forecast }: Candidate) => forecast.win >= PICK.listable;
-
-export function valueOf({ forecast, ukeire }: Candidate, metric: Metric): number {
-  switch (metric) {
-    case "win": return forecast.win;
-    case "points": return forecast.points ?? 0;
-    case "dealIn": return forecast.dealInNow;
-    case "ukeire": return ukeire.total;
-    case "top": return forecast.top;
-  }
-}
+/** 待ちのどれでアガっても付くと言える割合。計算の端数の分だけ1から離す */
+const SURE_SHARE = 0.995;
 
 /** 狙える役を見積もりで出す手 */
 export const isFar = ({ shanten }: Candidate): boolean => shanten >= AIM.far.shanten;
@@ -71,6 +61,7 @@ export function briefOf({ sight, drafts, candidates, compare }: Input): Brief {
   const { view } = sight;
   const { me } = view;
   const best = candidates[0]!;
+  const exposuresOf = new Map(drafts.map(({ candidate, input }) => [candidate.id, input.exposures]));
   const nodeOf = new Map(drafts.map(({ candidate, input }) => [candidate.id, input.node]));
   const isFold = best.plan === "fold";
   const isCall = ({ steps: [first] }: Candidate) => first.type === "pon" || first.type === "chi";
@@ -83,34 +74,47 @@ export function briefOf({ sight, drafts, candidates, compare }: Input): Brief {
   const roundWind = 27 + view.roundWind;
 
   /** もう刻子がある役牌は、狙うのではなく持っている */
-  function isHeld(id: YakuId): boolean {
+  function isHeld(id: YakuId, hand = view.hand): boolean {
     const kinds: Partial<Record<YakuId, TileKind>> = {
       yakuhaiHaku: 31, yakuhaiHatsu: 32, yakuhaiChun: 33, yakuhaiSeat: seatWind, yakuhaiRound: roundWind,
     };
     const kind = kinds[id];
-    return kind !== undefined && counts[kind]! >= 3;
+    return kind !== undefined && (counts[kind]! >= 3 || hand.melds.some(({ tiles: [first] }) => kindOf(first!) === kind));
   }
 
-  const aim = isFold || best.plan === "win" || best.forecast.win < aimLimitsOf(best).minWin ? []
-    : best.forecast.aims.flatMap(({ id, share, points }) => (id !== "commonOnly" && share > aimLimitsOf(best).share && !COMMON_YAKU.includes(id) && !isHeld(id) ? [{ id, share, points }] : []))
-      .sort((a, b) => b.share - a.share || b.points - a.points).slice(0, AIM.maxNamed).map(({ id }) => id);
+  /** 狙える役。まだ手に残る、その役に使えない牌も一緒に挙げる */
+  function hopesOf(candidate: Candidate): Hope[] {
+    const limits = aimLimitsOf(candidate);
+    if (candidate.plan === "fold" || candidate.plan === "win" || candidate.forecast.win < limits.minWin) return [];
+    const tiles = nodeOf.get(candidate.id)!.hand.concealed;
+    // 場の風と自分の風が同じなら、同じ牌の名前を二度並べない
+    const isTwice = (id: string) => id === "yakuhaiRound" && seatWind === roundWind;
+    return candidate.forecast.aims
+      .filter(({ id, share }) => id !== "commonOnly" && !isTwice(id) && share > limits.share && !COMMON_YAKU.includes(id) && !isHeld(id, nodeOf.get(candidate.id)!.hand))
+      .sort((a, b) => b.share - a.share || b.points - a.points).slice(0, AIM.maxNamed)
+      .flatMap(({ id, share }): Hope[] => {
+        const isUsable = usableIn(id as YakuId, tiles);
+        const blockers = isUsable ? tiles.filter((tile) => !isUsable(kindOf(tile))) : [];
+        return blockers.length > MAX_BLOCKERS ? [] : [{ id: id as YakuId, blockers, isSure: candidate.shanten === 0 && blockers.length === 0 && share >= SURE_SHARE }];
+      });
+  }
 
   const canBeYaku = (kind: TileKind) => kind >= 31 || kind === seatWind || kind === roundWind;
   /** 一枚だけの字牌の使い道。0 = 雀頭にもならない、1 = 雀頭だけ、2以上 = 集めれば役になる */
   const worthOf = (kind: TileKind) => (canBeYaku(kind) && sight.unseen[kind]! >= 2 ? sight.unseen[kind]! : Math.min(1, sight.unseen[kind]!));
 
   /** 役牌がまだ一枚も出ていないときや、もっと使い道のない字牌が手に残るときは、切る理由にならないのでnull */
-  function loneHonorOf(): LoneHonor | null {
-    const [first] = best.steps;
-    if (first.type !== "discard" || isFold || best.plan === "win" || best.shanten === 0) return null;
+  function loneHonorOf(candidate: Candidate): LoneHonor | null {
+    const [first] = candidate.steps;
+    if (first.type !== "discard" || isFold || candidate.plan === "win" || candidate.shanten === 0) return null;
     const kind = kindOf(first.tile);
     if (!isHonor(kind) || counts[kind] !== 1) return null;
     const [isWind, isSeat, isRound] = [kind < 31, kind === seatWind, kind === roundWind];
     const seen = 3 - sight.unseen[kind]!;
     if (seen === 0 && canBeYaku(kind)) return null;
     if (counts.some((count, other) => count === 1 && isHonor(other) && worthOf(other) < worthOf(kind))) return null;
-    const isUseful = best.forecast.aims.some(({ id, share }) => share >= AIM.share && HONOR_YAKU.includes(id as YakuId));
-    if (isUseful && (seen < 3 || best.forecast.aims[0]!.id === "kokushi")) return null;
+    const isUseful = candidate.forecast.aims.some(({ id, share }) => share >= AIM.share && HONOR_YAKU.includes(id as YakuId));
+    if (isUseful && (seen < 3 || candidate.forecast.aims[0]!.id === "kokushi")) return null;
     return { tile: first.tile, seen, isWind, isSeat, isRound, evidence: locationsOf(sight, kind).filter(({ at }) => at !== "hand") };
   }
 
@@ -124,16 +128,15 @@ export function briefOf({ sight, drafts, candidates, compare }: Input): Brief {
       .filter(({ each, row }) => !isAlsoOwn(each, row) && !COMMON_YAKU.includes(row.ids[0] as YakuId) && row.ids[0] !== "commonOnly" && row.win >= PICK.minWin && row.win >= likely.forecast.win * PICK.winRatio).sort((a, b) => b.row.points - a.row.points);
     // 点数がほぼ同じ役なら、推奨のまま狙える。
     const high = highs.find(({ each, row }) => each === best && row.points * PICK.points > highs[0]!.row.points) ?? highs[0];
-    const own: Choice = { candidateId: best.id, labels: ["balance"], aims: aimsOf(best).slice(0, AIM.maxNamed) };
+    const own: Choice = { candidateId: best.id, labels: ["balance"] };
     const picks = [own];
     if (!high || high.each === best || high.row.points <= valueOf(best, "points") * PICK.points) {
       own.labels.push("highPoints");
-      if (high?.each === best && high.row.points > valueOf(best, "points") * PICK.points) own.aims = [high.row];
-    } else picks.push({ candidateId: high.each.id, labels: ["highPoints"], aims: [high.row] });
+    } else picks.push({ candidateId: high.each.id, labels: ["highPoints"] });
     const same = picks.find(({ candidateId }) => candidateId === likely.id);
     if (likely.forecast.win - best.forecast.win < PICK.win) own.labels.push("highChance");
     else if (same) same.labels.push("highChance");
-    else picks.push({ candidateId: likely.id, labels: ["highChance"], aims: aimsOf(likely).slice(0, AIM.maxNamed) });
+    else picks.push({ candidateId: likely.id, labels: ["highChance"] });
     return picks;
   }
 
@@ -175,12 +178,20 @@ export function briefOf({ sight, drafts, candidates, compare }: Input): Brief {
     return id ? { code: "LEFT", id, tile: kept } : null;
   }
 
-  /** 両面では当たらない理由。もともと両面のない字牌ならnull */
-  function clearedOf(shapes: DangerShape[], kind: TileKind): Extract<Cause, { code: "THREAT" }>["cleared"] {
-    const ryanmen = shapes.filter(({ shape }) => shape === "ryanmen");
-    if (ryanmen.length === 0) return null;
-    const kindsOf = (by: DangerShape["blockedBy"], pick: (shape: DangerShape) => TileKind[]) => [...new Set(ryanmen.filter(({ blockedBy }) => blockedBy === by).flatMap(pick))];
-    return { safe: kindsOf("genbutsu", ({ waits }) => waits.filter((wait) => wait !== kind)), gone: kindsOf("exhausted", ({ holds }) => holds.filter((held) => sight.unseen[held] === 0)) };
+  /** 切ったり鳴いたりする前の、テンパイまでに要る枚数 */
+  const shantenNow = candidates.find(({ steps: [first] }) => first.type === "pass")?.shanten ?? Math.min(...candidates.map(({ shanten }) => shanten));
+  function fartherOf(candidate: Candidate): Cause {
+    // 鳴いて減った分と、打牌で増えた分が打ち消し合うこともある
+    if (candidate.shanten <= shantenNow) return { code: "STAYS", shanten: candidate.shanten };
+    const tile = discardOf(candidate)?.tile;
+    const before = tile ? [...nodeOf.get(candidate.id)!.hand.concealed, tile] : [];
+    const broken = tile ? brokenShape(before, tile) : null;
+    const remake = broken && remakeOf(before, tile!, broken, (kind) => canBeYaku(kind) && sight.unseen[kind]! > 0);
+    return {
+      code: "FARTHER", from: shantenNow, to: candidate.shanten, broken: broken && { shape: broken.shape, tiles: broken.tiles },
+      // そろった面子を崩してテンパイでなくなるなら、作り直すことは言わなくても分かる
+      remake: shantenNow === 0 && remake?.code === "SET" ? null : remake,
+    };
   }
 
   function causeOf(metric: Metric, loser: Candidate, winner: Candidate): Found {
@@ -192,12 +203,10 @@ export function briefOf({ sight, drafts, candidates, compare }: Input): Brief {
     if (metric === "dealIn") {
       const safety = lossOf("SAFETY");
       if (!safety || !(safety.isRiichi || safety.melds > 0)) return null;
-      const { player, isRiichi, melds, risky, evidence } = safety;
-      const { shapes } = dangerOf(sight, player, kindOf(risky));
-      const open = shapes.filter(({ combinations }) => combinations > 0);
-      if (open.length === 0) return null;
-      const holds = open.filter(({ shape }) => shape === "ryanmen").map((each) => each.holds);
-      return { cause: { code: "THREAT", player, isRiichi, melds, tile: risky, holds, shapes: holds.length > 0 ? [] : open.map(({ shape, holds }) => ({ shape, holds })), cleared: holds.length > 0 ? null : clearedOf(shapes, kindOf(risky)) }, evidence };
+      const { evidence, canBeKokushi: _, ...danger } = dangersOf(sight, exposuresOf.get(loser.id)!, safety.risky);
+      if (safety.isRiichi && danger.hits.length > 0) return { cause: { code: "THREAT", ...danger }, evidence: danger.hits.length > 1 ? evidence : safety.evidence };
+      const found = threatOf(sight, safety, safety.risky);
+      return found && { cause: { code: "THREAT", tile: safety.risky, hits: [found.threat], worst: safety.player, safe: [] }, evidence: safety.evidence };
     }
     if (metric === "points") {
       const yaku = winner.forecast.yaku.filter(({ id, chance }) => !COMMON_YAKU.includes(id) && chance >= YAKU_CAUSE.share && chance - chanceOf(loser, id) >= YAKU_CAUSE.drop)
@@ -230,7 +239,9 @@ export function briefOf({ sight, drafts, candidates, compare }: Input): Brief {
     const isNarrower = loser.shanten > winner.shanten || (loser.shanten === winner.shanten && loser.ukeire.total < winner.ukeire.total);
     if (isNarrower) {
       const broken = brokenShape([...nodeOf.get(loser.id)!.hand.concealed, tile], tile);
-      if (broken) return say({ code: "BROKEN", shape: broken.shape, tiles: broken.tiles });
+      const shape = broken && { shape: broken.shape, tiles: broken.tiles };
+      if (loser.shanten > winner.shanten) return say(fartherOf(loser));
+      if (shape) return say({ code: "BROKEN", ...shape });
       const kept = new Set(loser.ukeire.tiles.map(({ kind }) => kind));
       const kinds = winner.ukeire.tiles.filter(({ kind, count }) => count > 0 && !kept.has(kind)).map(({ kind }) => kind);
       // 「9萬を切ると9萬を受け入れられない」では、理由にならない
@@ -238,9 +249,8 @@ export function briefOf({ sight, drafts, candidates, compare }: Input): Brief {
       if (loser.shanten === winner.shanten && !isSelfOnly && kinds.length <= MAX_LOST_KINDS) return say({ code: "TILES", kinds });
     }
     if (lossOf("LATER_WAITS")) return say({ code: "LATER_WAITS" });
-    if (loser.shanten > winner.shanten) return say({ code: "FARTHER", count: loser.shanten - winner.shanten });
-    const fewer = winner.ukeire.total - loser.ukeire.total;
-    return loser.shanten === winner.shanten && loser.shanten > 0 && fewer >= NOTABLE_UKEIRE ? say({ code: "FEWER", count: fewer }) : null;
+    const [from, to] = [winner.ukeire.total, loser.ukeire.total];
+    return loser.shanten === winner.shanten && from - to >= NOTABLE_UKEIRE ? say({ code: "FEWER", from, to, isWait: loser.shanten === 0 }) : null;
   }
 
   /** 数では言えるほど開かないとき、手に残る牌の違いを言う */
@@ -269,39 +279,12 @@ export function briefOf({ sight, drafts, candidates, compare }: Input): Brief {
     return stay && { cause: stay, evidence: [] };
   }
 
-  /** 残りのツモでテンパイまで進む見込み。進むほど受け入れは減るので、多めの見積もりになる */
-  function tenpaiChance({ shanten, ukeire }: Candidate, draws: number): number {
-    const rate = ukeire.total / sight.unseenTotal;
-    let [chance, exact] = [1, (1 - rate) ** draws];
-    for (let hits = 0; hits < Math.min(shanten, draws + 1); hits++) {
-      chance -= exact;
-      exact *= ((draws - hits) / (hits + 1)) * (rate / (1 - rate));
-    }
-    return chance;
-  }
-
-  function closingOf(other: Candidate, metric: Metric | undefined): Closing | null {
-    const lead = best.forecast.top - other.forecast.top;
-    if (metric === "dealIn" && isFold && best.shanten > 0) {
-      // 危険な牌を切ればもっと近づくなら、オリたあとの手の遠さは理由にならない
-      const near = other.shanten < best.shanten ? other : best;
-      if (near.shanten === 0) return null;
-      const draws = drawsLeft(view, discardOf(best) === null);
-      return { code: "FAR", shanten: near.shanten, isOther: near === other, draws: tenpaiChance(near, draws) < HARD_TENPAI ? draws : null };
-    }
-    if (metric === "dealIn" && best.shanten === 0 && other.shanten === 0 && best.ukeire.total === other.ukeire.total) return { code: "SAME_WAITS", count: best.ukeire.total };
-    const [more = null] = lostBy(best, other);
-    if (Math.abs(lead) < ALIKE_TOP) return { code: "ALIKE", more };
-    if (lead < 0) return { code: "ALL_PLACES" };
-    return more ? { code: "TRADE", more } : null;
-  }
-
   function rivalAgainst(other: Candidate, by: Rival["by"]): Rival {
     const [metric] = lostBy(other, best);
     const found = (by === "win" ? costOf(other, best) : null) ?? (metric ? causeOf(metric, other, best) : costOf(other, best)) ?? (by === "ukeire" || by === "next" ? keptBy(other, best, metric) : null);
     return {
       candidateId: other.id, by, gap: metric && by !== "win" ? { metric, own: valueOf(best, metric), other: valueOf(other, metric) } : null,
-      cause: found?.cause ?? null, closing: closingOf(other, metric), evidence: found?.evidence ?? [],
+      cause: found?.cause ?? null, evidence: found?.evidence ?? [],
     };
   }
 
@@ -327,40 +310,28 @@ export function briefOf({ sight, drafts, candidates, compare }: Input): Brief {
     const riichi = isRiichi(best) ? undefined : discards.find((each) => isRiichi(each) && kindOfDiscard(each) === kindOfDiscard(best));
     if (riichi) return rivalAgainst(riichi, "riichi");
     const next = isFold ? undefined : discards.find((each) => each !== best && kindOfDiscard(each) !== kindOfDiscard(best));
-    const rival = next && rivalAgainst(next, "next");
-    // 言える違いがなければ、結論だけで終える
-    return rival?.cause ? rival : null;
+    return next ? rivalAgainst(next, "next") : null;
   }
 
-  function reviewOf(each: Candidate): Review {
-    const labels = picks.find(({ candidateId }) => candidateId === each.id)?.labels ?? [];
-    const lead = best.forecast.top - each.forecast.top;
-    const verdict = labels.length > 0 ? "pick" : Math.abs(lead) < ALIKE_TOP ? "alike" : lead < 0 ? "topOnly" : "loss";
-    const cost = costOf(each, best);
-    if (cost?.cause.code === "MISS_WIN") return { candidateId: each.id, verdict, labels, metric: null, farther: 0, changes: [], ...cost };
-    // 下りる手では、アガリに近づく牌の数に意味がない
-    const metrics: Metric[] = isFold ? ["dealIn"] : ["win", "points", "dealIn"];
-    const changes = metrics.map((metric) => ({ metric, gap: difference(each, best, metric) })).filter(({ gap }) => gap !== 0)
-      .map(({ metric, gap }) => ({ metric, isMore: gap > 0, isBetter: isBetter(metric, gap) }));
-    // 損と言うのに、上がる数だけを並べて終わらない。
-    if (verdict === "loss" && !changes.some((change) => !change.isBetter)) changes.push({ metric: "top", isMore: false, isBetter: false });
-    const told = changes.filter((change) => !change.isBetter && change.metric !== "top").map(({ metric }) => metric)
-      .sort((a, b) => sizeOf(each, best, b) - sizeOf(each, best, a));
-    const [caused] = told.flatMap((metric) => { const cause = causeOf(metric, each, best); return cause ? [{ metric, ...cause }] : []; });
-    const found = caused ?? cost;
-    return { candidateId: each.id, verdict, labels, metric: caused?.metric ?? null, farther: found?.cause.code === "STAYS" || found?.cause.code === "FARTHER" ? 0 : Math.max(0, each.shanten - best.shanten), changes, cause: found?.cause ?? null, evidence: found?.evidence ?? [] };
-  }
-
-  function winOf(): Brief["win"] {
-    const win = drafts.find(({ candidate }) => candidate.id === best.id)!.input.win;
-    if (!win) return null;
+  function winOf(): Why {
+    const win = drafts.find(({ candidate }) => candidate.id === best.id)!.input.win!;
     const { scores, endsGame } = settleWin(view, me, win.from, win.value.points);
-    return { points: valueOf(best, "points"), from: placeOf(view.scores, me), to: placeOf(scores, me), endsGame };
+    return { code: "WIN", points: valueOf(best, "points"), from: placeOf(view.scores, me), to: placeOf(scores, me), endsGame };
   }
 
   const picks = picksOf();
-  return {
-    candidateId: best.id, isFold, aim, picks, loneHonor: loneHonorOf(), rival: rivalOf(), win: winOf(),
-    reviews: Object.fromEntries(candidates.filter((each) => each !== best).map((each) => [each.id, reviewOf(each)])),
-  };
+  const rival = rivalOf();
+  const division = divisionFor();
+  const { why, effects } = createEffects({ sight, drafts, candidates, picks, rival, canBeYaku, causeOf, costOf, fartherOf, hopesOf, loneHonorOf, division, winOf });
+  return { candidateId: best.id, isFold, division, picks, why, rival, effects };
+
+  /** 推奨が鳴きなら鳴いたあとの手を、見送りなら今の手を分ける */
+  function divisionFor(): Brief["division"] {
+    if (best.plan === "win") return null;
+    const { hand } = nodeOf.get(best.id)!;
+    const division = divisionOf(sight, hand, discardOf(best)?.tile ?? null);
+    const called = isCall(best) ? hand.melds.at(-1)! : null;
+    if (!division || !called) return division;
+    return { ...division, blocks: [{ role: "set", held: sortTiles(called.tiles), needs: [], missing: 0 }, ...division.blocks] };
+  }
 }

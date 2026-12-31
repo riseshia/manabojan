@@ -1,4 +1,4 @@
-import { shownPoints, shownWin } from "../advisor/brief";
+import { shownPoints, shownWin } from "../advisor/metrics";
 import type { Advice, Aim, Metric } from "../advisor/types";
 import type { Lang } from "../i18n/lang";
 import { join, line, num, plainText, term } from "./inline";

@@ -109,7 +109,7 @@ const GLOSSARY_KO: Record<TermId, Entry> = {
   iishanten: { text: "이샹텐", reading: null, meaning: "한 장만 더 있으면 텐파이가 되는 상태예요." },
   ryanshanten: { text: "량샹텐", reading: null, meaning: "텐파이까지 2장 남은 상태예요." },
   sanshanten: { text: "산샹텐", reading: null, meaning: "텐파이까지 3장 남은 상태예요." },
-  ukeire: { text: "유효패", reading: "우케이레", meaning: "뽑으면 텐파이나 화료에 한 장 더 가까워지는 패예요." },
+  ukeire: { text: "유효패", reading: "우케이레", meaning: "뽑으면 텐파이나 화료까지 필요한 패가 1장 줄어드는 패예요." },
   genbutsu: { text: "현물", reading: "겐부츠", meaning: "리치한 사람이 버린 패와, 리치 뒤에 통과된 패예요." },
   suji: {
     text: "스지", reading: null,

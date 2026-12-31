@@ -60,5 +60,7 @@ export function advise(view: PlayerView, style: Style = NORMAL_STYLE): Advice | 
   };
 }
 
-export { aimsOf, isFar, shownPoints, shownWin } from "./brief";
+export { aimsOf, isFar } from "./brief";
+export { shownPoints, shownWin } from "./metrics";
+export { rangeOf } from "./spread";
 export * from "./types";

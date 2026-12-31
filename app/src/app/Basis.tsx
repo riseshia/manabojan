@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { PlayerIndex } from "@contract";
 import { aimsOf, isFar, shownWin, type Candidate, type Kan, type Metric } from "../advisor/index";
-import { aimName, figure, type GuideLine, type Inline } from "../explain/index";
+import { aimName, figure, type Inline } from "../explain/index";
 import { shapeName, shantenName } from "../explain/names";
 import { useText } from "../i18n/LangProvider";
 import { Inlines } from "./Inlines";
@@ -49,10 +49,10 @@ function useProgressRows(study: Study) {
   ];
 }
 
-type BasisProps = { study: Study; shown: Candidate; /** 候補を並べた局面では、カードに書けなかった推奨の理由 */ reason: GuideLine[]; /** 高さを決めるためだけに、見えないまま重ねる */ isSizer?: boolean };
+type BasisProps = { study: Study; shown: Candidate; /** 高さを決めるためだけに、見えないまま重ねる */ isSizer?: boolean };
 
 /** 推奨のもとになった材料。見えている牌から数えた事実と、推定した値を分け、見ている候補と比べる候補を並べる */
-export function Basis({ study, shown, reason, isSizer }: BasisProps) {
+export function Basis({ study, shown, isSizer }: BasisProps) {
   const text = useText().answer.basis;
   const progressRows = useProgressRows(study);
   const { advice, explanation: { lang } } = study;
@@ -112,8 +112,7 @@ export function Basis({ study, shown, reason, isSizer }: BasisProps) {
   ];
   return (
     <section className={isSizer ? "basis is-sizer" : "basis"} aria-label={text.title}>
-      {reason.length > 0 && <p>{reason.map(({ inlines }, i) => <span key={i}><Inlines inlines={inlines} /> </span>)}</p>}
-      <Table columns={list.map((each) => ({ key: each.id, name: <Name study={study} candidate={each} isFull /> }))} groups={[{ title: text.counted, rows: counted }, { title: text.estimated, rows: estimated }]} />
+      <Table columns={list.map((each) => ({ key: each.id, name: <Name study={study} candidate={each} /> }))} groups={[{ title: text.counted, rows: counted }, { title: text.estimated, rows: estimated }]} />
       <p className="basisFoot">{[text.footTiles(advice.wallCount), ...(threats.length > 0 ? [text.footShapes] : []), text.footEstimated].join({ ja: "", ko: " " }[lang])}</p>
     </section>
   );

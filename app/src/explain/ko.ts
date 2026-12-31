@@ -120,7 +120,7 @@ export const ko: Phrasebook = {
       line: line`${shantenName(to)}[이] 된다`, body: line`${shantenName(from)}에서 ${shantenName(to)}[이] 돼요.`,
     }),
     farFromWin: ({ shanten }) => ({
-      line: line`아직 ${shantenName(shanten)}[이라] 화료가 멀다`, body: line`내 손은 아직 ${shantenName(shanten)}[이에요].`,
+      line: line`아직 ${shantenName(shanten)}[이라] 필요한 패가 많다`, body: line`내 손은 아직 ${shantenName(shanten)}[이에요].`,
     }),
 
     wait: ({ shape, kinds, kindCount, count }) => {
@@ -322,8 +322,8 @@ export const ko: Phrasebook = {
       ];
       const costs = [
         ...(state === "none" ? [{ line: line`울면 ${term("yaku")}이 없어 화료하기 어렵다`, say: line`울면 ${term("yaku")}을 만들 길이 안 보여서, 텐파이해도 화료하지 못할 수 있어요` }] : []),
-        ...(called > passed ? [{ line: line`울면 텐파이에서 멀어진다`, say: line`울면 텐파이에서 멀어져요` }] : []),
-        ...(called === passed ? [{ line: line`울어도 텐파이에 가까워지지 않는다`, say: line`울어도 텐파이에 가까워지지 않아요` }] : []),
+        ...(called > passed ? [{ line: line`울면 텐파이까지 필요한 패가 는다`, say: line`울면 텐파이까지 필요한 패가 ${num(passed, "枚")}에서 ${num(called, "枚")}으로 늘어요` }] : []),
+        ...(called === passed ? [{ line: line`울어도 텐파이까지 필요한 패가 줄지 않는다`, say: line`울어도 텐파이까지 필요한 패는 ${num(called, "枚")} 그대로예요` }] : []),
         ...(points ? [{ line: line`울면 최대 ${num(points[0], "点")}에서 ${num(points[1], "点")}[으로] 싸진다`, say: line`울면 론 ${term("daten")}이 최대 ${num(points[0], "点")}에서 ${num(points[1], "点")}[으로] 떨어져요` }] : []),
         ...(safeTurns ? [{ line: line`울면 버틸 수 있는 게 ${num(safeTurns[0], "巡")}에서 ${num(safeTurns[1], "巡")}[으로] 준다`, say: line`울면 손패가 줄어, 덜 위험한 패로 버틸 수 있는 게 ${num(safeTurns[0], "巡")}에서 ${num(safeTurns[1], "巡")}[으로] 줄어요` }] : []),
         ...(state === "tsumoOnly" ? [{ line: line`울면 론할 수 없다`, say: line`울면 쯔모할 때만 ${term("yaku")}이 붙어서 론할 수 없어요` }] : []),
@@ -380,7 +380,7 @@ export const ko: Phrasebook = {
   notices: {
     cpuOnly: () => line`화료율 같은 수치는 이 게임의 CPU를 상대할 때의 어림값이에요. 사람을 상대하면 달라져요.`,
     styleChanged: (standard) => line`성향 설정 때문에 추천이 달라졌어요(표준 설정이면 ${standard}).`,
-    outlineValue: () => line`화료까지 먼 손이 있어서, 그 ${term("daten")}은 대략 어림한 값이에요.`,
+    outlineValue: () => line`화료까지 필요한 패가 많은 손패가 있어서, 그 ${term("daten")}은 대략 어림한 값이에요.`,
     callProvisional: () => line`울지 말지의 순위는 아직 잠정이에요.`,
   },
   conditions: {

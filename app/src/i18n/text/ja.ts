@@ -81,18 +81,19 @@ export const ja = {
     rank: (rank: number) => `${rank}位`,
     /** スマホで牌やボタンの札に収まる短さにする */
     shortRank: (rank: number) => `${rank}位`,
-    candidates: "候補",
     /** 狭い表の中での呼び名。牌の絵が横に付く */
     discardName: (face: TileFace, mode: "riichi" | "dama" | null) => `${tileOf(face)}切り${mode === "riichi" ? "リーチ" : mode === "dama" ? "（ダマ）" : ""}`,
-    /** 役を問わない、アガリ全体の行 */
-    overall: "全体",
+    /** 点の分布の題。roughは、完成形がまだ決まらない手 */
+    scores: "アガったときの点", pointRange: (low: number, high: number) => (low === high ? `${low}点` : `${low}〜${high}点`), rough: "目安",
+    shape: { label: "手牌の形", set: "メンツ", head: "雀頭", left: "余る牌", waits: "待ち", needs: (names: string) => `${names}待ち`, and: "・", honors: ["東", "南", "西", "北", "白", "發", "中"] },
+    danger: { label: "切るときの危険", safe: "安全", some: "少し危険", high: "危険", hits: "当たる形", noHit: "当たりません" },
     basis: {
       open: "根拠を見る", close: "根拠を閉じる", title: "根拠",
       counted: "見えている牌から数えたもの", estimated: "推定したもの",
       toTenpai: "テンパイまで", waits: "待ちの牌", total: "合わせて", ronPoints: "ロンの点数", ifRiichi: "リーチした場合",
       noYaku: "役がなくロンできません", furiten: "フリテンでロンできません",
       threat: (name: string) => `${name}に当たる形`, safe: "現物なのでロンされません", noShape: "残っている形はありません",
-      aims: "狙える役", undecided: "まだ遠くて決まりません", dealIn: "この牌で放銃", top: "トップの確率",
+      aims: "狙える役", undecided: "必要な牌がまだ多く、決まりません", dealIn: "この牌で放銃", top: "トップの確率",
       beforeKan: "カンの前", afterKan: "カンの後",
       footTiles: (wall: number) => `牌の横の数字は、まだ見えていない枚数です。相手の手にある牌も入っています。残りの牌山は${wall}枚です。`,
       footShapes: "当たる形の数は組み合わせの数で、確率ではありません。",

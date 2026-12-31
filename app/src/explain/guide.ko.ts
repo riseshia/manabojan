@@ -1,18 +1,17 @@
-import { faceOf, kindOf } from "../advisor/tiles";
-import type { Cause, Metric, PickLabel, WaitShape } from "../advisor/types";
-import type { Change, GuideBook, Subject } from "./guide";
+import type { PlayerIndex, TileFace } from "@contract";
+import { isSameForms, worstOf } from "../advisor/danger";
+import { faceOf, isHonor, kindOf } from "../advisor/tiles";
+import type { Danger, Safety, Threat, WaitShape, WinReason, Remake } from "../advisor/types";
+import type { Clause, GuideBook, Names, Subject } from "./guide";
 import { join, kindList, koLine as line, num, term, tile, tiles } from "./inline";
-import { shantenName, shapeName } from "./names";
+import { shapeName } from "./names";
 import type { Inline } from "./types";
 
-const METRICS: Record<Metric, Inline[]> = {
-  win: [term("winChance")], points: [term("expectedPoints")], dealIn: line`쏘일 확률`, ukeire: [term("ukeire")], top: line`${term("top")} 확률`,
-};
-const SHAPES = { pair: "toitsu", triplet: "kootsu", run: "shuntsu", ryanmen: "ryanmen", kanchan: "kanchan", penchan: "penchan" } as const;
+const SHAPES = { pair: "toitsu", triplet: "kootsu", run: "mentsu", ryanmen: "ryanmen", kanchan: "kanchan", penchan: "penchan" } as const;
 const CALLS = ["", "한 번", "두 번", "세 번", "네 번"];
 const NOUNS = { pass: "스루", pon: "퐁", ron: "론", tsumo: "쯔모" } as const;
 const YAKU = term("yaku");
-
+const POINTS = term("expectedPoints");
 const nounOf = (subject: Subject): Inline[] => {
   switch (subject.type) {
     case "discard": return [tile(subject.tile)];
@@ -22,8 +21,6 @@ const nounOf = (subject: Subject): Inline[] => {
     default: return line`${NOUNS[subject.type]}`;
   }
 };
-/** 比べる相手としての行動。牌の名前だけでは、切るのか残すのかわからない */
-const sideOf = (subject: Subject): Inline[] => (subject.type === "discard" ? line`${tile(subject.tile)}[을] 버리는 쪽` : nounOf(subject));
 const whenOf = (subject: Subject): Inline[] => {
   switch (subject.type) {
     case "discard": return line`${tile(subject.tile)}[을] 버리면`;
@@ -45,27 +42,46 @@ const evenIf = (subject: Subject): Inline[] => {
     default: return line`${NOUNS[subject.type]}해도`;
   }
 };
-const more = (metric: Metric) => (metric === "dealIn" ? "낮" : "높");
-const list = (metrics: Metric[]): Inline[] =>
-  metrics.reduce<Inline[]>((said, metric) => (said.length === 0 ? METRICS[metric] : line`${said}[과] ${METRICS[metric]}`), []);
-/** 「화료 확률이 늘고, 기대 점수가 줄」まで。語尾は呼ぶ側が付ける */
-const turns = (changes: Change[], end: string): Inline[] => {
-  const groups = [[changes.filter(({ isMore }) => isMore), "늘"], [changes.filter(({ isMore }) => !isMore), "줄"]] as const;
-  const told = groups.filter(([group]) => group.length > 0);
-  return join(told.map(([group, verb], index) => line`${list(group.map(({ metric }) => metric))}[이] ${verb}${index < told.length - 1 ? "고" : end}`), ", ");
-};
+/** テンパイまでに要る枚数は、遠い、近いと言わず、この主語に前と後の枚数を続ける */
+const needs = line`${term("tenpai")}까지 필요한 패`;
+const isTriplet = (faces: TileFace[]) => new Set(faces.map(kindOf)).size === 1;
+function remade(remake: Remake): Inline[] {
+  if (remake.code === "VALUE") return line`${tile(remake.tile)}[을] 머리로 쓰면 ${YAKU}[이] 안 되고`;
+  return line`${remake.code === "HEAD" ? "머리를" : "몸통을"} 다시 만들어야 하고`;
+}
+/** 確率の文の前に置く理由 */
+function because(reason: WinReason | null, { playerOf }: Names): Inline[] {
+  switch (reason?.code) {
+    case undefined: return [];
+    case "DISTANCE": return line`${term("tenpai")}까지 ${num(reason.count, "枚")}이 더 필요해서 `;
+    case "DRAWS": return line`패를 ${reason.count}번쯤만 더 뽑을 수 있어서 `;
+    case "RIICHI": return reason.player === null ? line`리치한 사람들이 먼저 날 수도 있어서 ` : line`리치한 ${playerOf(reason.player)}[이] 먼저 날 수도 있어서 `;
+    case "TILES": {
+      const what = reason.isWait ? line`기다리는 패` : [term("ukeire")];
+      return reason.isMany ? line`${what}가 ${num(reason.count, "枚")}으로 많아서 ` : line`${what}가 ${num(reason.count, "枚")}밖에 ${reason.isWait ? "안 남아서" : "없어서"} `;
+    }
+  }
+}
+/** 語幹に「고」「지만」を付け、言い切りはそのまま使う */
+const clause = (before: Inline[], stem: string, end: string): Clause => ({ and: line`${before}${stem}고, `, but: line`${before}${stem}지만, `, end: line`${before}${end}.` });
 const isRun = ({ shape }: { shape: WaitShape }) => shape === "kanchan" || shape === "penchan";
 
-type Threat = Extract<Cause, { code: "THREAT" }>;
-/** まだ当たりうる形: 「56통 또는 89통 양면」「13삭 간짱이나 2삭을 들고 기다리는 샨퐁, 단기」 */
-function formsOf({ tile: risky, holds, shapes }: Threat): Inline[] {
-  if (holds.length > 0) return line`${join(holds.map((hold) => [tiles(hold.map(faceOf))]), " 또는 ")} ${term("ryanmen")}`;
-  const runs = join(shapes.filter(isRun).map((each) => line`${tiles(each.holds.map(faceOf))} ${shapeName(each.shape)}`), ", ");
-  const pairs = join(shapes.filter((each) => !isRun(each)).map(({ shape }) => [shapeName(shape)]), ", ");
-  if (pairs.length === 0) return runs;
-  // 相手が持つのは、自分の赤い牌ではなく、同じ種類の牌
-  const own = tile(faceOf(kindOf(risky)));
-  return runs.length === 0 ? line`같은 패를 들고 기다리는 ${pairs}` : line`${runs}이나 ${own}[을] 들고 기다리는 ${pairs}`;
+/** まだ当たりうる形: 「56통 또는 89통 양면」「13삭 간짱·샨퐁·단기」 */
+const formsOf = ({ holds, shapes }: Threat): Inline[] => (holds.length > 0
+  ? line`${join(holds.map((hold) => [tiles(hold.map(faceOf))]), " 또는 ")} ${term("ryanmen")}`
+  : join(shapes.map((each) => (isRun(each) ? line`${tiles(each.holds.map(faceOf))} ${shapeName(each.shape)}` : [shapeName(each.shape)])), "·"));
+/** 当たりうる二人以上の呼び方 */
+const everyone = ({ hits }: Danger, { playerOf }: Names): Inline[] => (hits.length > 2 ? line`세 사람 모두`
+  : line`${playerOf(hits[0]!.player)}[과] ${playerOf(hits[1]!.player)} 둘 다`);
+/** 当たりうる人の全員と、いちばん当たりやすい形 */
+function exposedTo(danger: Danger, names: Names): Inline[] {
+  const { hits } = danger;
+  const spots = hits.map((hit) => line`${names.playerOf(hit.player)}의 ${formsOf(hit)}`);
+  if (hits.length === 1) return line`${spots[0]!}에 쏘일 수 있어요.`;
+  if (isSameForms(danger)) return line`${hits.length > 2 ? line`세 사람 모두` : line`${names.playerOf(hits[0]!.player)}[과] ${names.playerOf(hits[1]!.player)}`}의 ${formsOf(hits[0]!)}에 쏘일 수 있어요.`;
+  const worst = worstOf(danger);
+  if (worst) return line`${everyone(danger, names)}에게 쏘일 수 있고, ${names.playerOf(worst.player)}의 ${formsOf(worst)}[이] 가장 위험해요.`;
+  return hits.length === 2 && hits.every(({ holds }) => holds.length > 0) ? line`${spots[0]!}[과] ${spots[1]!}에 쏘일 수 있어요.` : line`${everyone(danger, names)}에게 쏘일 수 있어요.`;
 }
 /** 両面には当たらない理由 */
 function clearedBy({ cleared }: Threat): Inline[] | null {
@@ -75,8 +91,19 @@ function clearedBy({ cleared }: Threat): Inline[] | null {
   return line`${safe.length > 0 ? line`${kindList(safe, "ko")}[이] 안전하고 ` : []}${kindList(gone, "ko")}[이] 다 보여서`;
 }
 const WINDS = ["동", "남", "서", "북"];
+/** 「1삭·8만」。同じ種類が続けば「4·8만」 */
+const namesOf = (faces: TileFace[]): Inline[] => (new Set(faces).size === 1 ? [tile(faces[0]!)] : join([...new Set(faces)].map((face) => [tile(face)]), "·"));
+/** 切る牌と同じ牌がまだ残るときは、残りのほうだと分かるように呼ぶ */
+const restOf = (faces: TileFace[], discard: TileFace | null): Inline[] => {
+  const others = faces.filter((face) => face !== discard);
+  if (others.length === faces.length) return namesOf(faces);
+  return others.length === 0 ? line`나머지 ${tile(discard!)}` : line`${namesOf(others)}[과] 나머지 ${tile(discard!)}`;
+};
+const shapeOf = ({ shape, tiles: faces }: { shape: keyof typeof SHAPES; tiles: TileFace[] }): Inline[] =>
+  shape === "triplet" ? line`모인 ${tile(faces[0]!)} ${num(faces.length, "枚")}` : line`${shape === "pair" ? tile(faces[0]!) : tiles(faces)} ${term(SHAPES[shape])}`;
 
 export const GUIDE_KO: GuideBook = {
+  player: (seat, isDealer) => (isDealer ? line`${term("oya")}인 CPU ${seat}` : line`CPU ${seat}`),
   recommend(subject, { isFold, isCallChoice }) {
     const end = isFold ? "내리는 걸 추천해요." : "버리는 걸 추천해요.";
     switch (subject.type) {
@@ -88,7 +115,8 @@ export const GUIDE_KO: GuideBook = {
       default: return isFold ? line`${nounOf(subject)}[을] 버리고 ${end}` : line`${nounOf(subject)}[을] ${subject.type === "discard" ? end : "추천해요."}`;
     }
   },
-  aim: ([first, second]) => (second ? line`${first!}[과] ${second}[을] 노릴 수 있어요.` : line`${first!}[을] 노릴 수 있어요.`),
+  when: (subject, withDiscard) => (withDiscard && (subject.type === "pon" || subject.type === "chi")
+    ? line`${subject.type === "chi" ? line`${tiles(subject.use)}[으로] 치하고` : line`퐁하고`} ${tile(subject.discard)}[을] 버리면` : whenOf(subject)),
   loneHonor({ tile: face, seen, isWind, isSeat, isRound }, { seat, round }) {
     const isYaku = !isWind || isSeat || isRound;
     if (!isYaku) return line`${WINDS[round]!}장의 ${WINDS[seat]!}가라서, ${tile(face)}[을] ${num(3, "枚")} 모아도 ${YAKU}[이] 안 돼요.`;
@@ -99,114 +127,152 @@ export const GUIDE_KO: GuideBook = {
     if (seen === 1) return isWind ? line`${out} 나머지 ${num(2, "枚")}[을] 모으기 어려워요.` : line`${out}, 남은 ${num(2, "枚")}[을] 모아 ${YAKU}[을] 만들기 어려워요.`;
     return line`${out} ${seen === 2 ? "이제 머리로만 쓸 수 있어요." : "머리로도 쓸 수 없어요."}`;
   },
-  win({ points, from, to, endsGame }) {
-    const income = line`${num(points, "点")}[을] 얻`;
-    if (endsGame) return line`${income}고 ${num(to, "着")}로 대국이 끝나요.`;
-    return to < from ? line`${income}고 ${num(from, "着")}에서 ${num(to, "着")}로 올라가요.` : line`${income}어요.`;
+  why(why, { playerOf, yakuOf }) {
+    switch (why.code) {
+      case "WIN": {
+        const income = line`${num(why.points, "点")}[을] 얻`;
+        if (why.endsGame) return line`${income}고 ${num(why.to, "着")}로 대국이 끝나요.`;
+        return why.to < why.from ? line`${income}고 ${num(why.from, "着")}에서 ${num(why.to, "着")}로 올라가요.` : line`${income}어요.`;
+      }
+      case "FAR": return line`${num(why.shanten, "枚")}이 더 와야 ${term("tenpai")}라서, ${why.player === null ? [] : line`${playerOf(why.player)}의 `}리치에 맞설 만한 손패가 아니에요.`;
+      case "COSTLY": return why.isTenpai ? line`${term("tenpai")}로 두려면 쏘이기 쉬운 ${tile(why.tile)}[을] 버려야 해요.` : line`손패를 완성해 가려면 쏘이기 쉬운 ${tile(why.tile)}[을] 버려야 해요.`;
+      case "UNLIKELY": return line`날 확률에 비해 쏘일 위험이 커요.`;
+      case "CALL": {
+        const made = line`${isTriplet(why.meld) ? tile(why.meld[0]!) : tiles(why.meld)} ${term("mentsu")}[이] ${why.to === 0 ? "" : "바로 "}완성돼`;
+        const nearer = why.to === 0 ? line`바로 ${term("tenpai")}예요.` : line`${needs}가 ${num(why.from, "枚")}에서 ${num(why.to, "枚")}으로 줄어요.`;
+        if (!why.yaku) return line`${made}서, ${nearer}`;
+        return why.to < why.from ? line`퐁한 ${yakuOf(why.yaku)}[이] ${YAKU}[이] 되고, ${nearer}` : line`퐁한 ${yakuOf(why.yaku)}[이] ${YAKU}[이] 돼요.`;
+      }
+      case "ONLY_RIICHI": return line`${YAKU}[이] 없어서, 리치해야 론할 수 있어요.`;
+      case "RIICHI_POINTS": return line`리치하면 ${POINTS}가 ${num(why.from, "点")}에서 ${num(why.to, "点")}으로 높아져요.`;
+      case "WAITS": return line`안 보이는 ${kindList(why.kinds, "ko")} ${num(why.count, "枚")}[을] 기다려요.`;
+      case "LINKS": return line`남는 패 ${namesOf([why.tile, ...why.others])} 중에서 ${tile(why.tile)}[이] 이어질 패가 가장 적어요.`;
+      case "SPARE": return why.isPairs ? line`${tile(why.tile)}[은] 짝이 없는 패라, 버려도 모은 또이츠는 그대로 남아요.` : line`${tile(why.tile)}[이] 빠져도 몸통과 머리가 될 모양은 그대로 남아요.`;
+    }
   },
-  usual(subject, waits) {
-    const out = subject.type === "discard" || subject.type === "riichi" || subject.type === "dama" ? tile(subject.tile) : null;
-    if (waits.length === 0) return line`보통은 ${out!}[을] 버려요.`;
-    const how = subject.type === "riichi" ? "버리고 리치해서" : "버리고";
-    return line`보통은 ${out!}[을] ${how} ${kindList(waits, "ko")}[을] 기다려요.`;
+  rival(other, wider, cause, metric, names) {
+    const but = wider && (wider === "tenpai" ? line`바로 ${term("tenpai")}지만, ` : wider === "nearer" ? line`${needs}는 더 적지만, ` : wider === "waits" ? line`기다리는 패는 더 많지만, ` : line`${term("ukeire")}는 더 많지만, `);
+    if (Array.isArray(cause)) return line`${whenOf(other)} ${but ?? []}${cause}`;
+    if (cause?.code === "STAYS") return line`${evenIf(other)} ${GUIDE_KO.cause(cause, names).end}`;
+    const turn = metric === "win" ? "날 확률이 낮아져요." : metric === "points" ? line`${POINTS}가 낮아져요.` : metric === "dealIn" ? "쏘일 위험이 커져요." : null;
+    if (!cause) return turn ? line`${whenOf(other)} ${but ?? []}${turn}` : line`${whenOf(other)} ${but ?? []}날 확률과 ${POINTS}는 크게 다르지 않아요.`;
+    const said = GUIDE_KO.cause(cause, names);
+    // 鳴けば必ず面前は崩れるので、それで何が下がるのかまで言う
+    return cause.code === "NO_RIICHI" && turn ? line`${whenOf(other)} ${but ?? []}${said.and}${turn}` : line`${whenOf(other)} ${but ?? []}${said.end}`;
   },
-  speed: (subject, { nearer, wider }) => (nearer > 0
-    ? line`${whenOf(subject)} ${term("tenpai")}에 ${num(nearer, "枚")} 더 가까워요.` : line`${whenOf(subject)} ${term("ukeire")}[이] ${num(wider, "枚")} 더 많아요.`),
-  gap: (metric, other, own, values, cause) =>
-    line`${whenOf(other)} ${cause ? cause.why : []}${METRICS[metric]}[이] ${values.other}[이고], ${whenOf(own)} ${values.own}[이에요].`,
-  threat(cause, subject, chance, { nameOf, isDealer }) {
-    const { player, isRiichi, melds, tile: risky } = cause;
-    const who = isDealer ? line`${term("oya")}인 ${nameOf(player)}` : nameOf(player);
-    const did = isRiichi ? line`${who}[이] 리치했` : line`${who}[이] ${CALLS[melds]!} 울었`;
-    const isCall = subject.type === "pon" || subject.type === "chi";
-    const out = isCall ? line`${whenOf(subject)} 버릴 ${tile(risky)}` : [tile(risky)];
-    const cleared = clearedBy(cause);
-    return line`${did}고, ${cleared ? line`${cleared} ${out}[은] ${term("ryanmen")}에는 안 걸려도, ` : line`${out}[은] `}${formsOf(cause)}에 걸릴 수 있어서 ${METRICS.dealIn}[이] ${chance}[이에요].`;
+  alike: (other) => line`${evenIf(other)} 날 확률과 ${POINTS}는 거의 비슷해요.`,
+  merit(merit, { yakuOf }) {
+    switch (merit.code) {
+      case "HONOR": {
+        const { tile: face, seen, isWind, isSeat, isRound } = merit.honor;
+        if (isWind && !isSeat && !isRound) return clause(line`${tile(face)}[은] 모아도 ${YAKU}[이] 안 `, "되", "돼요");
+        if (seen === 1) return { and: line`${tile(face)}[은] 이미 ${num(1, "枚")} 나와서 모으기 어렵고, `, but: line`${tile(face)}[은] 이미 ${num(1, "枚")} 나와서 모으기 어렵지만, `, end: line`${tile(face)}[은] 이미 ${num(1, "枚")} 나와서 모으기 어려워요.` };
+        return clause(line`${tile(face)}[은] 이미 ${num(seen, "枚")} 나와서 ${seen === 2 ? "머리로만" : "머리로도"} `, seen === 2 ? "쓸 수 있" : "쓸 수 없", seen === 2 ? "쓸 수 있어요" : "쓸 수 없어요");
+      }
+      case "VALUE_KEPT": return merit.isMade ? clause(line`${tile(merit.yaku)}[으로] ${YAKU}[이] 이미 있어서 울어도 날 수 `, "있", "있어요") : clause(line`남은 ${tile(merit.yaku)}[을] 퐁하면 ${YAKU}[이] `, "되", "돼요");
+      case "ISOLATED": return clause(line`다른 패와 안 이어진 패라 버려도 모양이 `, "안 깨지", "안 깨져요");
+      case "WIDEST": return clause(line`${term("ukeire")} ${num(merit.count, "枚")}[을] 그대로 받을 수 `, "있", "있어요");
+      case "WAITS": return clause(line`안 보이는 ${kindList(merit.kinds, "ko")} ${num(merit.count, "枚")}[을] `, "기다리", "기다려요");
+      case "WIDER": return clause(line`${term("ukeire")}가 ${num(merit.from, "枚")}에서 ${num(merit.to, "枚")}으로 `, "늘", "늘어요");
+      case "NEARER": return clause(line`${needs}가 추천보다 ${num(merit.count, "枚")} `, "적", "적어요");
+      case "YAKU_MADE": return clause(line`퐁한 ${yakuOf(merit.id)}[이] ${YAKU}[이] `, "되", "돼요");
+    }
   },
-  risk: (subject, chance) => line`${whenOf(subject)} ${METRICS.dealIn}[이] ${chance}[이에요].`,
-  cost: (subject, { end }) => line`${whenOf(subject)} ${end}`,
-  but: (sentence) => line`그런데 ${sentence}`,
-  cause(cause, { nameOf, yakuOf }) {
+  cause(cause, { yakuOf }) {
     switch (cause.code) {
-      case "YAKU": {
-        const name = yakuOf(cause.id);
-        if (cause.id.startsWith("yakuhai")) return { why: line`${name}[을] ${YAKU}[으로] ${cause.isLost ? "쓸 수 없어서" : "만들기 어려워서"} `, end: line`${name}[을] ${YAKU}[으로] ${cause.isLost ? "쓸 수 없어요." : "만들기 어려워져요."}` };
-        return cause.isLost ? { why: line`${name}[을] 노릴 수 없어서 `, end: line`${name}[을] 노릴 수 없어요.` } : { why: line`${name}[이] 붙기 어려워서 `, end: line`${name}[이] 붙기 어려워져요.` };
+      case "YAKU": return cause.isLost ? clause(line`${yakuOf(cause.id)}[은] 노릴 수 `, "없", "없어요") : clause(line`${yakuOf(cause.id)}[이] 붙기 `, "어려워지", "어려워져요");
+      case "LEFT": return clause(line`${yakuOf(cause.id)}에 못 쓰는 ${tile(cause.tile)}[이] `, "남", "남아요");
+      case "DORA": return clause(line`도라 ${tile(cause.tile)}[을] 쓸 수 `, "없", "없어요");
+      case "TILES": return clause(line`${kindList(cause.kinds, "ko")}[을] 받을 수 없게 `, "되", "돼요");
+      case "FURITEN": return clause(line`${term("furiten")}이라 론할 수 `, "없", "없어요");
+      case "NO_WAITS": return clause(line`기다리는 패가 하나도 안 `, "남", "남아요");
+      case "NO_YAKU": return clause(line`${YAKU}[이] 없어서 론할 수 `, "없", "없어요");
+      case "LATER_WAITS": return clause(line`${term("tenpai")}했을 때 기다리는 패가 `, "적어지", "적어져요");
+      case "FEWER": return clause(line`${cause.isWait ? line`기다리는 패` : [term("ukeire")]}[이] ${num(cause.from, "枚")}에서 ${num(cause.to, "枚")}으로 `, "줄", "줄어요");
+      case "FARTHER": {
+        const lost = cause.broken && (cause.remake?.code === "SET" && cause.broken.shape === "run" ? tiles(cause.broken.tiles) : shapeOf(cause.broken));
+        const why = !lost ? [] : cause.remake ? line`${lost}[이] 깨져 ${remade(cause.remake)}, ` : line`${lost}[이] 깨져서, `;
+        return cause.from === 0 ? clause(line`${why}${term("tenpai")}가 `, "무너지", "무너져요")
+          : clause(line`${why}${needs}가 ${num(cause.from, "枚")}에서 ${num(cause.to, "枚")}으로 `, "늘", "늘어요");
       }
-      case "LEFT": { const left = line`${yakuOf(cause.id)}에 못 쓰는 ${tile(cause.tile)}`; return { why: line`${left}[이] 남아서 `, end: line`${left}[이] 남아요.` }; }
-      case "DORA": return { why: line`도라가 빠져서 `, end: line`도라가 빠져요.` };
-      case "BROKEN": {
-        const { shape, tiles: faces } = cause;
-        const [first] = faces;
-        const what = shape === "triplet" ? line`모인 ${tile(first!)} ${num(faces.length, "枚")}[을]` : line`${shape === "pair" ? tile(first!) : tiles(faces)} ${term(SHAPES[shape])}[을]`;
-        return { why: line`${what} 깨서 `, end: line`${what} 깨요.` };
-      }
-      case "TILES": { const lost = kindList(cause.kinds, "ko"); return { why: line`${lost}[을] 받을 수 없어서 `, end: line`${lost}[을] 받을 수 없게 돼요.` }; }
-      case "FURITEN": return { why: line`${term("furiten")}이라 론할 수 없어서 `, end: line`${term("furiten")}이라 론할 수 없어요.` };
-      case "NO_WAITS": return { why: line`기다리는 패가 남아 있지 않아서 `, end: line`기다리는 패가 남아 있지 않아요.` };
-      case "NO_YAKU": return { why: line`${YAKU}[이] 없어 론할 수 없어서 `, end: line`${YAKU}[이] 없어 론할 수 없어요.` };
-      case "FEWER": { const less = line`${term("ukeire")}[이] ${num(cause.count, "枚")} 적`; return { why: line`${less}어서 `, end: line`${less}어요.` }; }
-      case "FARTHER": { const far = line`${term("tenpai")}까지 ${num(cause.count, "枚")}[이] 더 필요`; return { why: line`${far}해서 `, end: line`${far}해요.` }; }
-      case "NARROW": { const few = line`${term("ukeire")}[이] ${num(cause.count, "枚")}뿐이`; return { why: line`${few}라 `, end: line`${few}에요.` }; }
-      case "NO_OPEN_YAKU": return { why: line`만들 수 있는 ${YAKU}[이] 거의 없어서 `, end: line`만들 수 있는 ${YAKU}[이] 거의 없어요.` };
-      case "LATER_WAITS": return { why: line`${term("tenpai")}했을 때 대기가 더 적어서 `, end: line`${term("tenpai")}했을 때 대기가 더 적어요.` };
-      case "PON": return { why: line`${tile(cause.tile)}[을] 퐁해서 ${YAKU}[을] 만들 수 없게 돼서 `, end: line`${tile(cause.tile)}[을] 퐁해서 ${YAKU}[을] 만들 수 없게 돼요.` };
-      case "THREAT": {
-        const cleared = clearedBy(cause);
-        return { why: [], end: cleared
-          ? line`${nameOf(cause.player)}에게는 ${cleared} ${tile(cause.tile)}[은] ${term("ryanmen")}에는 안 걸려도, ${formsOf(cause)}에 걸릴 수 있어요.`
-          : line`${nameOf(cause.player)}에게 ${formsOf(cause)}[으로] 쏘일 수 있어요.` };
-      }
-      case "NO_RIICHI": return { why: line`리치할 수 없게 돼서 `, end: line`리치할 수 없게 돼요.` };
-      case "STAYS": return { why: line`${shantenName(cause.shanten, "ko")} 그대로라 `, end: line`${shantenName(cause.shanten, "ko")} 그대로예요.` };
-      case "LOCKED": return { why: [], end: line`나중에 내릴 수 없어요.` };
-      case "STICK_PLACE": return { why: [], end: line`${term("riichiStick")} 때문에 바로 ${num(cause.place, "着")}로 내려가요.` };
-      case "ENDS_GAME": return { why: [], end: line`${num(cause.place, "着")}로 대국이 끝나요.` };
-      case "MISS_WIN": return { why: [], end: line`지금 얻을 수 있는 ${num(cause.points, "点")}[을] 놓쳐요.` };
+      case "BROKEN": return clause(line`${shapeOf(cause)}[이] `, "깨지", "깨져요");
+      case "NARROW": return clause(line`${term("ukeire")}가 ${num(cause.count, "枚")}밖에 `, "없", "없어요");
+      case "NO_OPEN_YAKU": return clause(line`만들 수 있는 ${YAKU}[이] 거의 `, "없", "없어요");
+      case "PON": return clause(line`${tile(cause.tile)}[을] 퐁해서 ${YAKU}[을] 만들 수 없게 `, "되", "돼요");
+      case "NO_RIICHI": return clause(line`${term("menzen")}이 깨져서 리치할 수 `, "없", "없어요");
+      case "STAYS": return { and: line`${needs}가 ${num(cause.shanten, "枚")} 그대로고, `, but: line`${needs}가 ${num(cause.shanten, "枚")} 그대로지만, `, end: line`${needs}가 ${num(cause.shanten, "枚")} 그대로예요.` };
+      case "LAST": return clause(line`${tile(cause.tile)}[이] ${cause.count === 0 ? "더는 안" : line`${num(cause.count, "枚")}밖에 안`} `, "남", "남아요");
+      case "LOCKED": return clause(line`나중에 내릴 수 `, "없", "없어요");
+      case "STICK_PLACE": return clause(line`${term("riichiStick")} 때문에 바로 ${num(cause.place, "着")}로 `, "내려가", "내려가요");
+      case "ENDS_GAME": return clause(line`${num(cause.place, "着")}로 대국이 `, "끝나", "끝나요");
+      case "MISS_WIN": return clause(line`지금 얻을 수 있는 ${num(cause.points, "点")}[을] `, "놓치", "놓쳐요");
     }
   },
-  priced: (metric, { why }, { from, to }, isMore) => line`${why}${METRICS[metric]}[이] ${from}에서 ${to}[으로] ${isMore ? "늘" : "줄"}어요.`,
-  closing(closing, other, own) {
-    switch (closing.code) {
-      case "ALIKE": return closing.more ? line`${METRICS[closing.more]}[은] ${sideOf(other)}[이] 더 ${more(closing.more)}지만, ${METRICS.top}[은] 거의 같아요.` : line`${METRICS.top}[은] 거의 같아요.`;
-      case "TRADE": return line`${METRICS[closing.more]}[은] ${sideOf(other)}[이] 더 ${more(closing.more)}지만, ${METRICS.top}[은] ${sideOf(own)}[이] 더 높아요.`;
-      case "ALL_PLACES": return line`${METRICS.top}만 보면 ${sideOf(other)}[이] 더 높지만, 2~4위까지 합치면 ${sideOf(own)}[이] 나아요.`;
-      case "SAME_WAITS": return line`기다리는 패는 똑같이 ${num(closing.count, "枚")} 남아 있어요.`;
-      case "FAR": {
-        const far = line`${closing.isOther ? line`${evenIf(other)} ` : []}${term("tenpai")}까지 ${closing.draws === null ? "아직 " : ""}${num(closing.shanten, "枚")}[이] 더 필요`;
-        return closing.draws === null ? line`${far}해서, 위험을 감수할 만한 손은 아니에요.` : line`${far}한데 쯔모할 기회는 ${closing.draws}번쯤이라, 화료하기 어려워요.`;
-      }
+  risk(risk, best, names) {
+    const listOf = (players: PlayerIndex[]) => join(players.map((player) => names.playerOf(player)), "·");
+    if (risk.code === "SAFE") {
+      const [{ player, by }, ...others] = risk.safe as [Safety, ...Safety[]];
+      const all = others.length > 0 ? line`리치한 사람 모두에게` : line`${names.playerOf(player)}에게도`;
+      // 字牌は、四枚見えていれば、だれが切ったかに関わらず国士無双にしか当たらない
+      const isGone = risk.safe.every((each) => each.by === "NO_SHAPE") || (isHonor(kindOf(risk.tile)) && risk.safe.some((each) => each.by === "NO_SHAPE"));
+      if (isGone) return line`${tile(risk.tile)} ${num(4, "枚")}이 다 보${isHonor(kindOf(risk.tile)) ? "여서" : "이고 이어질 모양도 안 남아서"}, ${risk.canBeKokushi ? line`국사무쌍이 아니면 ` : []}${others.length > 0 ? line`리치한 사람 누구에게도` : line`${names.playerOf(player)}에게`} 안 쏘여요.`;
+      if (others.length > 0) return line`${all} 안전한 패예요.`;
+      return by === "OWN" ? line`${names.playerOf(player)}[이] 이미 버린 패라 안 쏘여요.` : line`리치 뒤에 나왔는데 안 쏘인 패라, ${all} 안전해요.`;
     }
-  },
-  even: (other) => line`${evenIf(other)} ${METRICS.top}[은] 거의 같아요.`,
-  topOnly: (own) => line`${METRICS.top}[은] ${sideOf(own)}[이] 더 높아요.`,
-  verdict(verdict, labels, subject, best) {
-    const seen: Record<PickLabel, Inline[]> = { balance: [], highPoints: [term("highPoints")], highChance: [term("winChance")] };
-    switch (verdict) {
-      case "pick": return line`${subject.type === "discard" ? line`${tile(subject.tile)}[을] 버리는 건` : line`${nounOf(subject)}[은]`} ${labels.map((label) => seen[label]).reduce((a, b) => line`${a}[과] ${b}`)}[을] 먼저 볼 때 추천해요.`;
-      case "alike": return line`${best.type === "discard" ? line`${tile(best.tile)}[을] 버리는 것` : nounOf(best)}[과] 거의 같아요.`;
-      case "topOnly": return line`${METRICS.top}[은] 더 높지만, 2~4위까지 합치면 손해예요.`;
-      case "loss": return line`${whenOf(subject)} 손해예요.`;
+    const isSafeTo = risk.safe.length > 0 && line`${listOf(risk.safe.map(({ player }) => player))}에게는 안전`;
+    const worse = best && line`${best.type === "discard" ? [tile(best.tile)] : nounOf(best)}보다 더 위험해요.`;
+    const [hit, ...others] = risk.hits as [Threat, ...Threat[]];
+    if (others.length > 0) {
+      if (!risk.isLeast) return line`${isSafeTo ? line`${isSafeTo}하지만, ` : []}${exposedTo(risk, names)}`;
+      return line`${isSafeTo ? line`${isSafeTo}하고, ` : []}${everyone(risk, names)}에게 쏘일 수 있지만, 손패 중에서는 가장 덜 위험해요.`;
     }
+    const who = names.playerOf(hit.player);
+    const cleared = clearedBy(hit);
+    if (isSafeTo && cleared && !risk.isLeast && hit.isRiichi) return line`${isSafeTo}하고, ${who}에게는 ${cleared} ${term("ryanmen")}에는 안 쏘여도, ${formsOf(hit)}에는 쏘일 수 있어요.`;
+    const lead = isSafeTo ? line`${isSafeTo}하${risk.isLeast ? "고" : "지만"}, ` : [];
+    const spot = line`${lead}${hit.isRiichi ? line`${who}의 ${formsOf(hit)}에` : line`${CALLS[hit.melds]!} 운 ${who}[은] ${term("tenpai")}일 수 있고, ${formsOf(hit)}에`}`;
+    if (risk.isLeast) return line`${spot}${cleared || isSafeTo ? "는" : ""} 쏘일 수 있지만, 손패 중에서는 가장 덜 위험해요.`;
+    if (cleared && !isSafeTo) return worse ? line`${cleared} ${term("ryanmen")}에는 안 쏘여도, ${spot}는 쏘일 수 있어서 ${worse}` : line`${spot}는 쏘일 수 있지만, ${cleared} ${term("ryanmen")}에는 안 쏘여요.`;
+    return worse ? line`${spot}${isSafeTo ? "는 쏘일 수 있어서 " : " 쏘일 수 있고, "}${worse}` : line`${spot}${isSafeTo ? "는" : ""} 쏘일 수 있어요.`;
   },
-  farther: (count) => line`${term("tenpai")}까지 ${num(count, "枚")}[이] 더 필요해요.`,
-  changes(best, gains, losses) {
-    const than = best ? line`${best.type === "discard" ? line`${tile(best.tile)}[을] 버릴 때` : nounOf(best)}보다 ` : gains.length === 0 ? "다만 " : "";
-    if (gains.length === 0) return line`${than}${turns(losses, "어요.")}`;
-    return losses.length === 0 ? line`${than}${turns(gains, "어요.")}` : line`${than}${turns(gains, "지만")}, ${turns(losses, "어요.")}`;
+  exposed: (danger, names) => exposedTo(danger, names),
+  noDiscard: line`이번 차례에는 패를 안 버려서, 쏘일 일이 없어요.`,
+  safeLeft: (count) => line`이 뒤에 버릴 안전한 패도 ${num(count, "枚")} 있어요.`,
+  hopes(hopes, discard) {
+    const listOf = (each: typeof hopes) => join(each.map(({ name }) => name), "·");
+    if (hopes.every(({ isSure }) => isSure)) return clause(line`${listOf(hopes)}[이] `, "붙", "붙어요");
+    const [free, blocked] = [hopes.filter(({ blockers }) => blockers.length === 0), hopes.filter(({ blockers }) => blockers.length > 0)];
+    const ready = free.length > 0 ? line`${listOf(free)}[을] ` : [];
+    if (blocked.length === 0) return clause(line`${ready}노릴 수 `, "있", "있어요");
+    const also = line`${restOf(blocked.flatMap(({ blockers }) => blockers), discard)}까지 버리면 ${listOf(blocked)}도 노릴 수 `;
+    return clause(free.length > 0 ? line`${ready}노릴 수 있고, ${also}` : also, "있", "있어요");
+  },
+  chance({ than, points, reason }, percent, best, isMoved, names) {
+    if (than === "fold") return line`그다음부터는 내리는 쪽이 나아요.`;
+    const turn = points && (points === "more" ? "높아져요." : "낮아져요.");
+    if (than === "same") {
+      const alike = line`날 확률은 ${best.type === "discard" ? line`${tile(best.tile)}[을] 버릴 때` : nounOf(best)}[과] 비슷`;
+      return turn ? line`${alike}하지만 ${POINTS}가 ${turn}` : line`${alike}해요.`;
+    }
+    if (percent === 0) return line`날 확률은 1%도 안 돼요.`;
+    if (than === "own") return line`${because(reason, names)}이번 국에 날 확률은 ${percent}%쯤이에요.`;
+    const [verb, isUp] = than === "more" ? ["높아", true] : ["낮아", false];
+    const spot = isMoved ? line`날 확률은 ${percent}%쯤으로 ` : line`날 확률은 조금 `;
+    if (!points) return line`${spot}${verb}져요.`;
+    return isUp === (points === "more") ? line`${spot}${verb}지고, ${POINTS}도 ${turn!}` : line`${spot}${verb}지지만, ${POINTS}는 ${turn!}`;
   },
   label: { balance: term("balance"), highPoints: term("highPoints"), highChance: term("highChance") },
-  aimed: (name, win, points) => line`${name} ${win}(${points})`,
-  overall: (win, points) => line`전체 ${METRICS.win} ${win}, ${METRICS.points} ${points}`,
   kan({ before, after, losesRiichi }) {
     const isSame = after.shanten === before.shanten;
     const [from, to] = [num(before.ukeire.total, "枚"), num(after.ukeire.total, "枚")];
     const what = after.shanten === 0 ? line`기다리는 패` : [term("ukeire")];
     return [
       line`깡은 추천을 계산하지 않아요.`,
-      !isSame ? line`깡하면 손이 ${shantenName(before.shanten, "ko")}에서 ${shantenName(after.shanten, "ko")}[으로] ${after.shanten > before.shanten ? "멀어져요" : "가까워져요"}.`
+      !isSame ? after.shanten === 0 ? line`깡하면 바로 ${term("tenpai")}예요.`
+        : before.shanten === 0 ? line`깡하면 ${term("tenpai")}가 깨져서 ${num(after.shanten, "枚")}이 더 필요해져요.`
+        : line`깡하면 ${needs}가 ${num(before.shanten, "枚")}에서 ${num(after.shanten, "枚")}으로 ${after.shanten > before.shanten ? "늘어요" : "줄어요"}.`
         : before.ukeire.total === after.ukeire.total ? line`깡해도 ${what}[은] ${to} 그대로예요.` : line`깡하면 ${what}[이] ${from}에서 ${to}[으로] ${after.ukeire.total > before.ukeire.total ? "늘어요" : "줄어요"}.`,
-      ...(losesRiichi ? [line`손을 공개하니 리치할 수 없게 돼요.`] : []),
+      ...(losesRiichi ? [line`손패를 공개하니 리치할 수 없게 돼요.`] : []),
     ];
   },
 };

@@ -13,7 +13,7 @@ import type { Callable, Candidate, DangerByOpponent, DiscardAction, Forecast, He
 
 type CallAction = Extract<Action, { type: "pon" | "chi" }>;
 /** 評価が終わったら埋める */
-const PENDING_FORECAST: Forecast = { win: 0, dealIn: 0, dealInNow: 0, points: null, han: null, yaku: [], aims: [], mangan: 0, haneman: 0, top: 0 };
+const PENDING_FORECAST: Forecast = { win: 0, dealIn: 0, dealInNow: 0, points: null, han: null, yaku: [], aims: [], spread: null, mangan: 0, haneman: 0, top: 0 };
 /** 方針、予測、理由を埋める前の候補 */
 export type Draft = {
   candidate: Candidate;

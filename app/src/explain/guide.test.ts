@@ -2,14 +2,18 @@ import type { PlayerView } from "@contract";
 import { expect, test, vi } from "vitest";
 import { advise } from "../advisor";
 import { aimsOf } from "../advisor/brief";
-import { ALIKE_TOP, COMMON_YAKU, DANGER_GAP, PICK } from "../advisor/constants";
+import { COMMON_YAKU, DANGER_GAP, LINKS_WIN, PICK } from "../advisor/constants";
+import { dangerOf } from "../advisor/danger";
+import { linksOf } from "../advisor/effects";
 import { genbutsuOf, heldTiles, sightOf } from "../advisor/sight";
 import { EXAMPLES } from "../advisor/testing/examples";
 import { positionView } from "../advisor/testing/position";
 import { roundViews } from "../advisor/testing/rounds";
 import scenes from "../advisor/testing/studyScenes.json";
 import { countDora, kindOf } from "../advisor/tiles";
-import type { Cause, LoneHonor } from "../advisor/types";
+import type { Advice, Candidate, Effect, LoneHonor, Threat } from "../advisor/types";
+import { rangeOf } from "../advisor/spread";
+import { percentOf } from "./guide";
 import { type GuideLine, type GuideText, LANGS, aimName, explainGuide, isSameKan, plainText } from "./index";
 import { factsOf, isKorean, wrongJosa } from "./testing/checks";
 
@@ -26,67 +30,430 @@ const cases = views.map((view) => {
 });
 const both = cases.flatMap(({ ja, ko }) => [ja, ko]);
 const textOf = ({ lang }: GuideText, lines: GuideLine[]) => lines.map(({ inlines }) => plainText(inlines, lang));
-const linesOf = ({ lines, reason, options, notes, kans }: GuideText) => [
-  ...lines, ...reason, ...options.flatMap(({ label, aims, overall }) => [label, aims, overall].map((inlines) => ({ inlines, evidence: [] }))),
-  ...Object.values(notes).flat(), ...kans.flat(),
+const linesOf = ({ lines, options, notes, kans }: GuideText) => [
+  ...lines, ...options.map(({ label }) => ({ inlines: label, evidence: [] })),
+  ...Object.values(notes).flatMap(({ title, lines }) => [{ inlines: title, evidence: [] }, ...lines]), ...kans.flat(),
 ];
-const sentencesIn = ({ lang }: GuideText, lines: GuideLine[]) => lines.flatMap(({ inlines }) => plainText(inlines, lang).match(lang === "ko" ? /요\./g : /。/g) ?? []).length;
+const noteOf = (guide: GuideText, id: string) => textOf(guide, guide.notes[id]!.lines);
+const sentencesIn = (lang: "ko" | "ja", texts: string[]) => texts.flatMap((text) => text.match(lang === "ko" ? /요\./g : /。/g) ?? []).length;
+const candidateOf = ({ candidates }: Advice, id: string): Candidate => candidates.find((each) => each.id === id)!;
+/** 局面、候補、その候補を選ぶとどうなるか */
+const effects = cases.flatMap(({ view, advice, ja, ko }) => Object.values(advice.brief.effects).map((effect: Effect) => ({ view, advice, ja, ko, effect, own: candidateOf(advice, effect.candidateId), best: candidateOf(advice, advice.brief.candidateId) })));
 
-test("理由は三文以内、ほかの牌の評価は四文以内で、空の文や同じ文の繰り返しがない", () => {
-  for (const guide of both) {
-    expect(sentencesIn(guide, guide.reason)).toBeLessThanOrEqual(3);
-    expect(guide.lines).toHaveLength(guide.options.length > 0 ? 1 : 1 + guide.reason.length);
-    for (const lines of Object.values(guide.notes)) {
-      const texts = textOf(guide, lines);
-      expect(sentencesIn(guide, lines.slice(1))).toBeLessThanOrEqual(3);
+test("上は結論と理由の二文、下は二文までで、三文にするのは危険があるときだけ", () => {
+  for (const guide of both) expect(guide.lines.map((line) => sentencesIn(guide.lang, textOf(guide, [line])))).toEqual([1, 1]);
+  for (const { ja, ko, effect, own } of effects) {
+    for (const guide of [ja, ko]) {
+      const texts = noteOf(guide, effect.candidateId);
+      expect(sentencesIn(guide.lang, texts)).toBeLessThanOrEqual(effect.risk ? 3 : 2);
       expect(new Set(texts).size).toBe(texts.length);
       expect(texts.every((text) => text.trim().length > 0)).toBe(true);
+      // 今アガるなら、上の一文で足りる
+      expect(texts.length > 0).toBe(own.plan !== "win");
     }
   }
 });
 
-test("すべての候補と、切れる牌のすべてに評価がある", () => {
+test("すべての候補と、切れる牌のすべてに、選ぶとどうなるかがある", () => {
   for (const { view, advice, ko } of cases) {
     expect(Object.keys(ko.notes).sort()).toEqual(advice.candidates.map(({ id }) => id).sort());
-    expect(Object.values(ko.notes).every((lines) => lines.length > 0)).toBe(true);
     if (view.respondingTo) continue;
     const legal = new Set(view.legalActions.flatMap((action) => (action.type === "discard" ? [action.tile] : [])));
     for (const tile of heldTiles(view)) if (legal.has(tile)) expect(ko.notes[ko.byTile[tile]!]).toBeDefined();
   }
 });
 
-test("推奨の評価は結論と理由そのもので、ほかの牌を損と言うのは、1位の確率がはっきり低いときだけ", () => {
-  for (const { advice: { brief, candidates }, ko } of cases) {
-    expect(ko.notes[brief.candidateId]).toEqual([ko.lines[0], ...ko.reason]);
+test("同じ番の候補は、題だけで見分けられる", () => {
+  for (const guide of both) {
+    const titles = Object.values(guide.notes).map(({ title }) => plainText(title, guide.lang));
+    expect(new Set(titles).size).toBe(titles.length);
+  }
+});
+
+test("下りを勧める局面では、受け入れや点の話をしない", () => {
+  const folds = effects.filter(({ advice, own }) => advice.brief.isFold && own.plan === "fold");
+  expect(folds.length).toBeGreaterThan(0);
+  for (const { ko, effect } of folds) expect(noteOf(ko, effect.candidateId).join("")).not.toMatch(/유효패|받을 수|점수|나는/);
+});
+
+test("結論は、命じずに提案の形で言う", () => {
+  const isProposal = { ko: /^[^.]*추천해요\.$/, ja: /^[^。]*(推奨します|おすすめです)。$/ };
+  for (const guide of both) expect(textOf(guide, [guide.lines[0]])[0]).toMatch(isProposal[guide.lang]);
+  for (const { ko } of cases) expect(textOf(ko, linesOf(ko)).filter((text) => /(내려|노려|버려|울어|리치해|넘겨)요\./.test(text))).toEqual([]);
+});
+
+test("プレイヤーの考えを言い当てず、データの傾向を理由にしない", () => {
+  const banned = { ko: /생각이에요|노리고 있어요|고수|데이터|통계|평균|손해|멘젠이라/, ja: /つもりです|狙っています|上級者|データ|統計|平均|損/ };
+  for (const lang of LANGS) expect(cases.flatMap((each) => textOf(each[lang], linesOf(each[lang]))).filter((text) => banned[lang].test(text))).toEqual([]);
+});
+
+test("危険は、リーチした人か、二度以上鳴いた人についてだけ言う", () => {
+  let [riichi, open] = [0, 0];
+  // 三度鳴いた相手に当たることがある局面
+  const called = roundViews(37)[43]!;
+  for (const { view, effect: { risk } } of [...effects, ...Object.values(advise(called)!.brief.effects).map((effect) => ({ view: called, effect }))]) {
+    if (!risk) continue;
+    const told = [...risk.safe, ...(risk.code === "THREAT" ? risk.hits : [])];
+    for (const { player } of told) {
+      const { riichi: { status }, melds } = view.players[player];
+      if (status !== "none") riichi += 1;
+      else {
+        open += 1;
+        expect(risk.safe.map((each) => each.player)).not.toContain(player);
+        expect(melds.length).toBeGreaterThanOrEqual(2);
+        // 当たりうるリーチ者がいれば、鳴いただけの人の話はしない
+        expect(told.filter((each) => view.players[each.player].riichi.status !== "none")).toHaveLength(risk.safe.length);
+      }
+    }
+  }
+  expect(riichi).toBeGreaterThan(0);
+  expect(open).toBeGreaterThan(0);
+});
+
+test("推奨より危険と言う牌は、放銃の確率がはっきり高い", () => {
+  let count = 0;
+  for (const { effect: { risk }, own, best } of effects) {
+    if (risk?.code !== "THREAT" || !risk.isWorse) continue;
+    count += 1;
+    expect(own.forecast.dealInNow).toBeGreaterThan(best.forecast.dealInNow);
+  }
+  expect(count).toBeGreaterThan(0);
+});
+
+test("門前が崩れると言うのは、鳴く候補だけ", () => {
+  let count = 0;
+  for (const { effect: { causes }, own } of effects) {
+    if (!causes.some(({ code }) => code === "NO_RIICHI")) continue;
+    count += 1;
+    expect(["pon", "chi"]).toContain(own.steps[0].type);
+  }
+  expect(count).toBeGreaterThan(0);
+});
+
+test("狙えると言う役に使えない牌が残っていれば、その牌も切ると言う", () => {
+  let blocked = 0;
+  for (const { view, effect: { hopes }, own, ko } of effects) {
+    const last = own.steps.at(-1)!;
+    const rest = [...heldTiles(view)];
+    if (last.type === "discard") rest.splice(rest.indexOf(last.tile), 1);
+    for (const { id, blockers } of hopes) {
+      expect(COMMON_YAKU).not.toContain(id);
+      expect(own.forecast.aims.find((aim) => aim.id === id)!.share).toBeGreaterThan(0.5);
+      if (id !== "tanyao" || own.steps[0].type !== "discard") continue;
+      expect(blockers).toEqual(rest.filter((tile) => tile.endsWith("z") || /^[19]/.test(tile)));
+      if (blockers.length === 0) continue;
+      blocked += 1;
+      expect(noteOf(ko, own.id).join("")).toMatch(/까지 버리면 [^.]*탕야오[^.]*도 노릴 수/);
+    }
+  }
+  expect(blocked).toBeGreaterThan(0);
+});
+
+test("確率の文は根拠の値と合い、推奨と比べる向きも合う", () => {
+  const directions = new Set<string>();
+  const reasons = new Set<string>();
+  for (const { effect: { chance, merit, causes }, own, best, advice, ko } of effects) {
+    if (!chance) continue;
+    directions.add(chance.than);
+    const said = noteOf(ko, own.id).join("");
+    const told = said.match(/날 확률은 (\d+)%쯤/);
+    // 表の値と5ポイント以上ずれて見えない
+    if (told) expect(Math.abs(Number(told[1]) - own.forecast.win * 100)).toBeLessThanOrEqual(3.01);
+    if (told && own.shanten <= 1) expect(Number(told[1])).toBe(Math.round(own.forecast.win * 100));
+    if (told && chance.than === "less") expect(Number(told[1])).toBeLessThan(percentOf(best));
+    if (told && chance.than === "more") expect(Number(told[1])).toBeGreaterThan(percentOf(best));
+    // テンパイまでの枚数は、一枚のカードで一度だけ言う
+    expect((said.match(/텐파이까지/g) ?? []).length).toBeLessThanOrEqual(1);
+    if (chance.reason) {
+      reasons.add(chance.reason.code);
+      expect(chance.than).toBe("own");
+      if (chance.reason.code === "DISTANCE") expect([chance.reason.count, own.forecast.win < 0.5]).toEqual([own.shanten, true]);
+      if (chance.reason.code === "RIICHI") expect(advice.candidates.length > 0 && (chance.reason.player !== advice.me)).toBe(true);
+      if (chance.reason.code === "TILES") {
+        expect(chance.reason.count).toBe(own.ukeire.total);
+        expect([...causes, ...(merit ? [merit] : [])].map(({ code }) => code)).not.toEqual(expect.arrayContaining([expect.stringMatching(/WIDEST|WAITS|FEWER/)]));
+      }
+    }
+    expect(chance.win).toBe(own.forecast.win);
+    if (chance.than === "same") expect(Math.abs(own.forecast.win - best.forecast.win)).toBeLessThan(0.05);
+    if (chance.than === "more") expect(own.forecast.win).toBeGreaterThan(best.forecast.win);
+    if (chance.than === "less") expect(own.forecast.win).toBeLessThan(best.forecast.win);
+    if (chance.points) expect(own.forecast.points! > best.forecast.points!).toBe(chance.points === "more");
+    if (chance.than === "same") expect(advice.brief.picks.find(({ candidateId }) => candidateId === own.id)?.labels ?? []).not.toContain("highChance");
+  }
+  expect([...directions].sort()).toEqual(["fold", "less", "more", "own", "same"]);
+  expect([...reasons]).toEqual(expect.arrayContaining(["DISTANCE", "TILES"]));
+});
+
+test("余る牌を理由にするのは、画面の分け方でも余っていて、数も負けていないときだけ", () => {
+  const codes = new Set<string>();
+  for (const { view, advice: { brief, candidates } } of cases) {
+    const { why, division } = brief;
+    codes.add(why.code);
+    if (why.code !== "LINKS" && why.code !== "SPARE") continue;
+    expect(division!.left).toContain(why.tile);
+    if (why.code === "SPARE") continue;
     const best = candidates.find(({ id }) => id === brief.candidateId)!;
-    for (const { id, forecast } of candidates) {
-      if (id === best.id) continue;
-      const [head] = textOf(ko, ko.notes[id]!);
-      const lead = best.forecast.top - forecast.top;
-      if (head!.includes("거의 같아요")) expect(Math.abs(lead)).toBeLessThan(ALIKE_TOP);
-      if (/(?<!합치)면 손해예요/.test(head!)) expect(lead).toBeGreaterThanOrEqual(ALIKE_TOP);
-      if (brief.picks.some(({ candidateId }) => candidateId === id)) expect(textOf(ko, ko.notes[id]!).join("")).toMatch(/먼저 볼 때 추천해요(?!.*손해)/);
+    const { unseen } = sightOf(view);
+    for (const other of why.others) {
+      expect(division!.left).toContain(other);
+      expect(linksOf(kindOf(why.tile), unseen)).toBeLessThan(linksOf(kindOf(other), unseen));
+      const { forecast } = candidates.find(({ steps: [first] }) => first.type === "discard" && first.tile === other)!;
+      expect(best.forecast.win).toBeGreaterThanOrEqual(forecast.win - LINKS_WIN);
+    }
+  }
+  expect([...codes]).toEqual(expect.arrayContaining(["WIN", "FAR", "RIICHI_POINTS", "WAITS", "HONOR", "LINKS", "SPARE", "RIVAL"]));
+});
+
+test("受け入れと待ちの増減は、数えた枚数と合う", () => {
+  for (const { effect: { merit, causes }, own, advice } of effects) {
+    const totals = advice.candidates.map(({ ukeire }) => ukeire.total);
+    if (merit?.code === "WIDER") expect([merit.to, merit.to > merit.from, totals.includes(merit.from)]).toEqual([own.ukeire.total, true, true]);
+    for (const cause of causes) {
+      if (cause.code === "FEWER") expect([cause.to, cause.to < cause.from, totals.includes(cause.from), cause.isWait]).toEqual([own.ukeire.total, true, true, own.shanten === 0]);
+      if (cause.code === "FARTHER") {
+        expect([cause.to, cause.to > cause.from]).toEqual([own.shanten, true]);
+        expect(advice.candidates.map(({ shanten }) => shanten)).toContain(cause.from);
+      }
     }
   }
 });
 
-test("下りを勧める局面では、受け入れの話をしない", () => {
-  const folds = cases.filter(({ advice }) => advice.brief.isFold);
-  expect(folds.length).toBeGreaterThan(0);
-  for (const { ko } of folds) expect(Object.keys(ko.notes).flatMap((id) => textOf(ko, ko.notes[id]!)).join("")).not.toMatch(/유효패|받을 수 없/);
+test("手牌の分け方は、切ったあとの手牌をちょうど使い切る", () => {
+  let count = 0;
+  for (const { view, advice: { brief, candidates } } of cases) {
+    if (!brief.division) continue;
+    count += 1;
+    const [first, last] = [candidates.find(({ id }) => id === brief.candidateId)!.steps[0], candidates.find(({ id }) => id === brief.candidateId)!.steps.at(-1)!];
+    const called = first.type === "pon" || first.type === "chi" ? [view.respondingTo!.tile] : [];
+    const { blocks, left } = brief.division;
+    expect([...blocks.flatMap(({ held }) => held), ...left].sort()).toEqual([...heldTiles(view), ...called].sort());
+    if (last.type === "discard") expect([...left, ...blocks.flatMap(({ held }) => held)]).toContain(last.tile);
+    expect(blocks.filter(({ role }) => role === "head").length).toBeLessThanOrEqual(1);
+  }
+  expect(count).toBeGreaterThan(0);
 });
 
-test("得失の向きは、表の数字と合う", () => {
+test("点の分布は合計が1で、形を数えられる手には必ずあり、範囲は8割を含む", () => {
+  for (const { own: { shanten, forecast: { spread, win, points } } } of effects) {
+    if (win >= PICK.listable && shanten <= 5) expect(spread).not.toBeNull();
+    if (!spread) continue;
+    expect(spread.scores.reduce((sum, [, share]) => sum + share, 0)).toBeCloseTo(1, 6);
+    const [low, high] = rangeOf(spread);
+    expect(spread.scores.reduce((sum, [score, share]) => sum + (score >= low && score <= high ? share : 0), 0)).toBeGreaterThanOrEqual(0.8 - 1e-9);
+    // 完成形まで数えた分布は、期待点と同じ計算から出る
+    if (!spread.isRough && points! < 30000) expect(Math.abs(spread.scores.reduce((sum, [score, share]) => sum + score * share, 0) / points! - 1)).toBeLessThan(0.15);
+  }
+});
+
+/** 結論、理由、推奨を選ぶとどうなるか、三つの候補の順 */
+const SCENE_TEXTS: Record<keyof typeof scenes, Record<"ko" | "ja", string[]>> = {
+  s3: {
+    ko: [
+      "2삭을 버리고 리치하는 걸 추천해요.",
+      "적5만을 버리고 리치하면 CPU 1의 67만 양면에 쏘일 수 있어요.",
+      "CPU 1의 단기에는 쏘일 수 있지만, 3삭이 다 보여서 양면에는 안 쏘여요.",
+      "안 보이는 5만 3장을 기다려요.",
+      "이번 국에 날 확률은 35%쯤이에요.",
+    ],
+    ja: [
+      "2索切りリーチを推奨します。",
+      "赤5萬を切ってリーチすると、CPU 1の67萬の両面に当たることがあります。",
+      "CPU 1の単騎には当たることがありますが、3索がすべて見えているので、両面には当たりません。",
+      "見えていない5萬3枚を待ちます。",
+      "この局でアガれる確率は35%くらいです。",
+    ],
+  },
+  s52: {
+    ko: [
+      "남을 버리는 걸 추천해요.",
+      "7삭을 버리면 탕야오에 못 쓰는 남이 남아요.",
+      "유효패 8장을 그대로 받을 수 있어요.",
+      "탕야오를 노릴 수 있고, 이번 국에 날 확률은 31%쯤이에요.",
+      "밸런스·확률",
+      "고타점",
+    ],
+    ja: [
+      "南切りを推奨します。",
+      "7索を切ると、タンヤオに使えない南が残ります。",
+      "受け入れは8枚のままです。",
+      "タンヤオを狙え、この局でアガれる確率は31%くらいです。",
+      "バランス・確率",
+      "高打点",
+    ],
+  },
+  s54: {
+    ko: [
+      "적5삭을 버리는 걸 추천해요.",
+      "중을 버리면 유효패는 더 많지만, 혼일색에 못 쓰는 적5삭이 남아요.",
+      "유효패가 37장에서 22장으로 줄고, 도라 적5삭을 쓸 수 없어요.",
+      "혼일색을 노릴 수 있고, 이번 국에 날 확률은 49%쯤이에요.",
+    ],
+    ja: [
+      "赤5索切りを推奨します。",
+      "中を切ると、受け入れは多くなりますが、ホンイツに使えない赤5索が残ります。",
+      "受け入れが37枚から22枚に減り、ドラの赤5索を使えません。",
+      "ホンイツを狙え、この局でアガれる確率は49%くらいです。",
+    ],
+  },
+  s55: {
+    ko: [
+      "5만을 버리는 걸 추천해요.",
+      "4만을 버리면 기다리는 패는 더 많지만, 또이또이는 노릴 수 없어요.",
+      "안 보이는 4·9만 4장을 기다려요.",
+      "또이또이가 붙고, 이번 국에 날 확률은 62%쯤이에요.",
+      "밸런스·고타점",
+      "확률",
+    ],
+    ja: [
+      "5萬切りを推奨します。",
+      "4萬を切ると、待ちの牌は多くなりますが、トイトイは狙えません。",
+      "見えていない4・9萬4枚を待ちます。",
+      "トイトイが付き、この局でアガれる確率は62%くらいです。",
+      "バランス・高打点",
+      "確率",
+    ],
+  },
+  s101: {
+    ko: [
+      "3만을 버리고 내리는 걸 추천해요.",
+      "2장이 더 와야 텐파이라서, 친인 CPU 3의 리치에 맞설 만한 손패가 아니에요.",
+      "친인 CPU 3이 이미 버린 패라 안 쏘여요.",
+      "이 뒤에 버릴 안전한 패도 3장 있어요.",
+    ],
+    ja: [
+      "3萬を切ってオリるのがおすすめです。",
+      "テンパイまであと2枚必要なので、親のCPU 3のリーチに向かえる手牌ではありません。",
+      "親のCPU 3がすでに切った牌なので、当たりません。",
+      "この後に切れる安全な牌も、3枚あります。",
+    ],
+  },
+  s305: {
+    ko: [
+      "9만을 버리는 걸 추천해요.",
+      "3만을 버리면 유효패는 더 많지만, 탕야오에 못 쓰는 9만이 남아요.",
+      "유효패가 31장에서 25장으로 줄어요.",
+      "탕야오를 노릴 수 있고, 이번 국에 날 확률은 48%쯤이에요.",
+      "밸런스·고타점",
+      "확률",
+    ],
+    ja: [
+      "9萬切りを推奨します。",
+      "3萬を切ると、受け入れは多くなりますが、タンヤオに使えない9萬が残ります。",
+      "受け入れが31枚から25枚に減ります。",
+      "タンヤオを狙え、この局でアガれる確率は48%くらいです。",
+      "バランス・高打点",
+      "確率",
+    ],
+  },
+  s310: {
+    ko: [
+      "5통을 버리는 걸 추천해요.",
+      "3삭을 버리면 유효패는 더 많지만, 기대 점수가 낮아져요.",
+      "유효패가 11장에서 8장으로 줄어요.",
+      "일기통관을 노릴 수 있고, 이번 국에 날 확률은 23%쯤이에요.",
+      "밸런스·고타점",
+      "확률",
+    ],
+    ja: [
+      "5筒切りを推奨します。",
+      "3索を切ると、受け入れは多くなりますが、期待点が下がります。",
+      "受け入れが11枚から8枚に減ります。",
+      "イッツーを狙え、この局でアガれる確率は23%くらいです。",
+      "バランス・高打点",
+      "確率",
+    ],
+  },
+};
+
+test.each(Object.entries(SCENE_TEXTS))("%s: 結論、理由、推奨を選ぶとどうなるか、候補を計算から書く", (name, expected) => {
+  const advice = advise(sceneViews[name as keyof typeof scenes])!;
+  for (const lang of LANGS) {
+    const guide = explainGuide(advice, lang);
+    const options = guide.options.map(({ label }) => plainText(label, lang));
+    expect([...textOf(guide, guide.lines), ...noteOf(guide, advice.brief.candidateId), ...options]).toEqual(expected[lang]);
+  }
+});
+
+test("きっかけの手: 南を切ると頭と一枚を失い、タンヤオには残りの牌も要ると言う", () => {
+  const view = positionView({ rivers: ["5z5m", "3z1p", "5s5z", "1z"], hand: "348m244p46678s22z1s", me: "北", dora: "6z" });
+  const advice = advise(view)!;
+  const [ko, ja] = [explainGuide(advice, "ko"), explainGuide(advice, "ja")];
+  expect(textOf(ko, ko.lines)).toEqual([
+    "1삭을 버리는 걸 추천해요.",
+    "남는 패 1삭·8만·4통 중에서 1삭이 이어질 패가 가장 적어요.",
+  ]);
+  expect(noteOf(ko, ko.byTile["2z"]!)).toEqual([
+    "남 또이츠가 깨져서, 텐파이까지 필요한 패가 2장에서 3장으로 늘어요.",
+    "1삭과 나머지 남까지 버리면 탕야오도 노릴 수 있고, 날 확률은 1삭을 버릴 때와 비슷해요.",
+  ]);
+  expect(noteOf(ja, ja.byTile["2z"]!)).toEqual([
+    "南の対子が崩れて、テンパイまでに必要な牌が2枚から3枚に増えます。",
+    "1索と残りの南も切ればタンヤオも狙え、アガれる確率は1索を切るときと同じくらいです。",
+  ]);
+});
+
+test("役にならない字牌の対子を切る文は、手にある役牌の枚数で変わる", () => {
+  const northOf = (hand: string, rivers: [string, string, string, string] = ["1z9s", "9m1s", "1m2z", "9p1z"], dora = "5s") => {
+    const guide = explainGuide(advise(positionView({ rivers, hand, me: "東", dora }))!, "ko");
+    return noteOf(guide, guide.byTile["4z"]!)[0];
+  };
+  expect(northOf("234m567p38s9m44z777z")).toBe("중으로 역이 이미 있어서 울어도 날 수 있지만, 북 또이츠가 깨져 머리를 다시 만들어야 하고, 텐파이까지 필요한 패가 1장에서 2장으로 늘어요.");
+  expect(northOf("234m567p38s9m44z1p77z")).toBe("남은 중을 퐁하면 역이 되지만, 북 또이츠가 깨져 중을 머리로 쓰면 역이 안 되고, 텐파이까지 필요한 패가 2장에서 3장으로 늘어요.");
+  expect(northOf("234m567p38s9m44z1p6s7z")).toBe("북 또이츠가 깨져 머리를 다시 만들어야 하고, 텐파이까지 필요한 패가 2장에서 3장으로 늘어요.");
+  // 三元牌でなくても同じ。東場の親なので、東も役になる
+  expect(northOf("234m567p38s9m44z111z", ["9s", "9m1s", "1m2z", "9p"])).toMatch(/^동으로 역이 이미 있어서/);
+  // 残りの中が見えていれば、ポンの話をしない
+  expect(northOf("234m567p38s9m44z1p77z", ["1z9s", "9m7z", "1m7z", "9p1z"])).not.toMatch(/퐁|역/);
+  // ほかの対子が雀頭になれるなら、作り直すとは言わない
+  expect(northOf("234m567p38s99m44z1p7z")).not.toMatch(/머리/);
+});
+
+test("両面で当たらない牌は、両面が消えた理由と、残っている形を言う", () => {
+  const { advice } = cases.find(({ advice: { brief, kind } }) => kind === "turn" && !brief.isFold)!;
+  const [, other] = advice.candidates;
+  const player = ((advice.me + 2) % 4) as typeof advice.me;
+  const riskWith = (hit: Partial<Threat>, more: { isWorse?: boolean; isLeast?: boolean } = {}): Effect["risk"] =>
+    ({ code: "THREAT", tile: "2s", hits: [{ ...base, ...hit }], worst: player, safe: [], isWorse: false, isLeast: false, ...more });
+  const base: Threat = {
+    player, isRiichi: true, melds: 0, tile: "2s", holds: [],
+    shapes: [{ shape: "kanchan", holds: [18, 20] }, { shape: "shanpon", holds: [19, 19] }, { shape: "tanki", holds: [19] }], cleared: { safe: [22], gone: [] },
+  };
+  const told = (risk: Effect["risk"], lang: "ko" | "ja") => {
+    const effect: Effect = { ...advice.brief.effects[other!.id]!, risk };
+    return noteOf(explainGuide({ ...advice, dealer: advice.me, brief: { ...advice.brief, effects: { [other!.id]: effect } } }, lang), other!.id)[0];
+  };
+  expect(told(riskWith({}), "ko")).toBe("CPU 2의 13삭 간짱·샨퐁·단기에는 쏘일 수 있지만, 5삭이 안전해서 양면에는 안 쏘여요.");
+  expect(told(riskWith({}), "ja")).toBe("CPU 2の13索のカンチャン・シャンポン・単騎には当たることがありますが、5索が安全なので、両面には当たりません。");
+  const gone = riskWith({ shapes: base.shapes.slice(1), cleared: { safe: [], gone: [20] } }, { isWorse: true });
+  expect(told(gone, "ko")).toMatch(/^3삭이 다 보여서 양면에는 안 쏘여도, CPU 2의 샨퐁·단기에는 쏘일 수 있어서 .+보다 더 위험해요\.$/);
+  expect(told(riskWith({ isRiichi: false, melds: 2 }), "ko")).toMatch(/^두 번 운 CPU 2는 텐파이일 수 있고, /);
+  expect(told(riskWith({}, { isLeast: true }), "ko")).toBe("CPU 2의 13삭 간짱·샨퐁·단기에는 쏘일 수 있지만, 손패 중에서는 가장 덜 위험해요.");
+});
+
+test("字牌を切る理由の文", () => {
+  const { advice } = cases[0]!;
+  const told = (honor: Partial<LoneHonor>, seat: number) => (["ko", "ja"] as const).map((lang) => {
+    const loneHonor: LoneHonor = { tile: "6z", seen: 1, isWind: false, isSeat: false, isRound: false, evidence: [], ...honor };
+    const dealer = ((advice.me - seat + 4) % 4) as typeof advice.dealer;
+    const guide = explainGuide({ ...advice, dealer, roundWind: 0, brief: { ...advice.brief, why: { code: "HONOR", honor: loneHonor } } }, lang);
+    return textOf(guide, [guide.lines[1]]).join("");
+  });
+  expect(told({}, 0)).toEqual(["발은 이미 1장 나와서, 남은 2장을 모아 역을 만들기 어려워요.", "發はすでに1枚出ていて、残りの2枚を集めて役にするのは難しいです。"]);
+  expect(told({ seen: 2 }, 0)).toEqual(["발은 이미 2장 나와서 이제 머리로만 쓸 수 있어요.", "發はすでに2枚出ていて、もう雀頭にしか使えません。"]);
+  expect(told({ seen: 3 }, 0)).toEqual(["발은 이미 3장 나와서 머리로도 쓸 수 없어요.", "發はすでに3枚出ていて、雀頭にも使えません。"]);
+  expect(told({ tile: "4z", seen: 0, isWind: true }, 1)).toEqual(["동장의 남가라서, 북을 3장 모아도 역이 안 돼요.", "東場の南家なので、北は3枚集めても役になりません。"]);
+  expect(told({ tile: "2z", isWind: true, isSeat: true }, 1)).toEqual(["남가라서 남을 모으면 역이 되지만, 이미 1장 나와서 나머지 2장을 모으기 어려워요.", "南家なので南は集めれば役になりますが、すでに1枚出ていて、残りの2枚を集めるのは難しいです。"]);
+  expect(told({ tile: "1z", seen: 2, isWind: true, isSeat: true, isRound: true }, 0)).toEqual(["동장의 동가라서 동을 모으면 역이 되지만, 이미 2장 나와서 이제 머리로만 쓸 수 있어요.", "東場の東家なので東は集めれば役になりますが、すでに2枚出ていて、もう雀頭にしか使えません。"]);
+});
+
+test("字牌を別の役に使う手では、役にしにくいことを切る理由にしない", () => {
+  const pairs = advise(positionView({ rivers: ["7z9m1s2p", "7z1m9s8p", "9p1m2s8s", "9m1p8m"], hand: "2244m55p3366s9p16z7z", me: "北", dora: "4m" }))!;
+  expect([pairs.brief.candidateId, pairs.brief.why.code]).toEqual(["discard:7z:tsumogiri", "SPARE"]);
   for (const { advice: { brief, candidates } } of cases) {
-    const best = candidates.find(({ id }) => id === brief.candidateId)!;
-    for (const { candidateId, changes } of Object.values(brief.reviews)) {
-      const own = candidates.find(({ id }) => id === candidateId)!;
-      const valueOf = { win: "win", points: "points", dealIn: "dealInNow", top: "top" } as const;
-      for (const { metric, isMore } of changes) {
-        const [value, base] = metric === "ukeire" ? [own.ukeire.total, best.ukeire.total] : [own.forecast[valueOf[metric]]!, best.forecast[valueOf[metric]]!];
-        expect([candidateId, metric, value > base]).toEqual([candidateId, metric, isMore]);
-      }
-    }
+    if (brief.why.code !== "HONOR" || brief.why.honor.seen >= 3) continue;
+    const { aims } = candidateOf({ candidates } as Advice, brief.candidateId).forecast;
+    expect(aims.filter(({ id, share }) => ["kokushi", "chiitoitsu", "toitoi", "honitsu"].includes(id) && share >= 0.5)).toEqual([]);
   }
 });
 
@@ -97,13 +464,11 @@ test("二つの言語は、同じ牌と数を挙げる", () => {
 });
 
 test("使わないと決めた言い方がない", () => {
-  const banned = { ko: /방총|론당|종|버리면 안 돼|밀[어기고다]|접어|나아가|버틸|답지|딱히|1등|[+−]|undefined|NaN|null|(?<![\d,])\d{4,}점/, ja: /種|切ってはいけ|押し|特にな|[+＋−]|undefined|NaN|null|,\d{3}点/ };
+  const banned = { ko: /멀어[지져]|가까워|번에 [한두세] 번|방총|론당|종|버리면 안 돼|밀[어기고다]|접어|나아가|버틸|답지|딱히|1등|[+−]|undefined|NaN|null|(?<![\d,])\d{4,}점/, ja: /遠[くざ]|近づ|回に[一二三]回|種|切ってはいけ|押し|特にな|[+＋−]|undefined|NaN|null|,\d{3}点/ };
   for (const lang of LANGS) {
     const said = cases.flatMap((each) => linesOf(each[lang]));
     const texts = said.map(({ inlines }) => plainText(inlines, lang));
-    // 「リーチ＋ドラ2」は表の役名なので、+を許す
-    const names = new Set(cases.flatMap((each) => each[lang].options.map(({ aims }) => plainText(aims, lang))));
-    expect(texts.filter((text) => banned[lang].test(names.has(text) ? text.replace(/ \+ 도라|＋ドラ/g, "") : text))).toEqual([]);
+    expect(texts.filter((text) => banned[lang].test(text))).toEqual([]);
     if (lang === "ko") {
       expect(texts.filter((text) => !isKorean(text))).toEqual([]);
       expect(said.flatMap(({ inlines }) => wrongJosa(inlines))).toEqual([]);
@@ -111,30 +476,10 @@ test("使わないと決めた言い方がない", () => {
   }
 });
 
-test("結論は、命じずに提案の形で言う", () => {
-  const isProposal = { ko: /^[^.]*추천해요\.( [^.]*노릴 수 있어요\.)?$/, ja: /^[^。]*(推奨します|おすすめです)。([^。]*狙えます。)?$/ };
-  for (const guide of both) expect(textOf(guide, [guide.lines[0]!])[0]).toMatch(isProposal[guide.lang]);
-  // 「普通は〜を切ります」は一般の打ち方の説明なので除く
-  for (const { ko } of cases) {
-    const told = textOf(ko, linesOf(ko)).filter((text) => !text.startsWith("보통은"));
-    expect(told.filter((text) => /(내려|노려|버려|울어|리치해|넘겨)요\./.test(text))).toEqual([]);
-  }
-});
-
 test("現物や筋という用語だけで、安全な理由を済ませない", () => {
   for (const lang of LANGS) {
     const terms = cases.flatMap((each) => linesOf(each[lang])).flatMap(({ inlines }) => inlines).flatMap((inline) => (inline.t === "term" ? [inline.id] : []));
     expect(terms.filter((id) => id === "genbutsu" || id === "suji" || id === "kabe")).toEqual([]);
-  }
-});
-
-test("狙うと言う役は、アガリの半分を超えて付くものだけで、リーチやツモは数えない", () => {
-  for (const { advice: { brief, candidates } } of cases) {
-    const { aims } = candidates.find(({ id }) => id === brief.candidateId)!.forecast;
-    for (const id of brief.aim) {
-      expect(COMMON_YAKU).not.toContain(id);
-      expect(aims.find((aim) => aim.id === id)!.share).toBeGreaterThan(0.5);
-    }
   }
 });
 
@@ -159,155 +504,13 @@ test("三つの候補は牌が重ならず、推奨から始まり、下りと�
   expect(split).toBeGreaterThan(0);
 });
 
-test("比べて言える違いがない打牌だけを、結論の一行で済ませる", () => {
-  const plain = cases.filter(({ advice: { kind, brief } }) => kind === "turn" && !brief.rival && !brief.loneHonor && !brief.win);
-  expect(plain.length).toBeGreaterThan(0);
-  for (const { advice: { brief, candidates }, ko } of plain) {
-    expect(ko.reason).toEqual([]);
-    const best = candidates.find(({ id }) => id === brief.candidateId)!;
-    const near = candidates.filter(({ shanten, steps }) => steps.at(-1)!.type === "discard" && shanten === Math.min(...candidates.map((each) => each.shanten)));
-    expect(best.ukeire.total).toBe(Math.max(...near.map(({ ukeire }) => ukeire.total)));
-  }
-});
-
-/** 結論、理由、三つの候補の順 */
-const SCENE_TEXTS: Record<keyof typeof scenes, Record<"ko" | "ja", string[]>> = {
-  s3: {
-    ko: [
-      "2삭을 버리고 리치하는 걸 추천해요.",
-      "보통은 적5만을 버리고 리치해서 2·5삭을 기다려요.",
-      "그런데 CPU 1이 리치했고, 적5만은 67만 양면에 걸릴 수 있어서 쏘일 확률이 25%예요.",
-      "기다리는 패는 똑같이 3장 남아 있어요.",
-    ],
-    ja: [
-      "2索切りリーチを推奨します。",
-      "普通は赤5萬を切ってリーチし、2・5索を待ちます。",
-      "でも、CPU 1がリーチしていて、赤5萬は67萬の両面に当たることがあり、放銃の確率は25%です。",
-      "待ちの牌は、どちらも同じ3枚が残っています。",
-    ],
-  },
-  s52: {
-    ko: [
-      "남을 버리는 걸 추천해요. 탕야오를 노릴 수 있어요.",
-      "7삭을 버리면 탕야오에 못 쓰는 남이 남아요.",
-      "1위 확률은 거의 같아요.",
-      "밸런스·확률 | 탕야오 | 전체 화료 확률 31%, 기대 점수 8,700점",
-      "고타점 | 삼색동순 15%(10,900점) | 전체 화료 확률 25%, 기대 점수 9,900점",
-    ],
-    ja: [
-      "南切りを推奨します。タンヤオを狙えます。",
-      "7索を切ると、タンヤオに使えない南が残ります。",
-      "トップの確率はほぼ同じです。",
-      "バランス・確率 | タンヤオ | 全体のアガリ確率 31%、期待点 8700点",
-      "高打点 | 三色同順 15%（10900点） | 全体のアガリ確率 25%、期待点 9900点",
-    ],
-  },
-  s54: {
-    ko: [
-      "적5삭을 버리는 걸 추천해요. 혼일색을 노릴 수 있어요.",
-      "중을 버리면 유효패가 15장 더 많아요.",
-      "그런데 중을 버리면 혼일색에 못 쓰는 적5삭이 남아서 화료 확률이 32%고, 적5삭을 버리면 49%예요.",
-    ],
-    ja: [
-      "赤5索切りを推奨します。ホンイツを狙えます。",
-      "中を切ると、受け入れが15枚多くなります。",
-      "でも、中を切るとホンイツに使えない赤5索が残り、アガリ確率は32%ですが、赤5索を切ると49%です。",
-    ],
-  },
-  s55: {
-    ko: [
-      "5만을 버리는 걸 추천해요. 또이또이를 노릴 수 있어요.",
-      "보통은 4만을 버리고 3·6만을 기다려요.",
-      "그런데 4만을 버리면 또이또이를 노릴 수 없어서 기대 점수가 1,100점이고, 5만을 버리면 5,200점이에요.",
-      "화료 확률은 4만을 버리는 쪽이 더 높지만, 1위 확률은 5만을 버리는 쪽이 더 높아요.",
-      "밸런스·고타점 | 중·또이또이 | 전체 화료 확률 62%, 기대 점수 5,200점",
-      "확률 | 중 | 전체 화료 확률 75%, 기대 점수 1,100점",
-    ],
-    ja: [
-      "5萬切りを推奨します。トイトイを狙えます。",
-      "普通は4萬を切って3・6萬を待ちます。",
-      "でも、4萬を切るとトイトイを狙えず、期待点は1100点ですが、5萬を切ると5200点です。",
-      "アガリ確率は4萬切りのほうが高いですが、トップの確率は5萬切りのほうが高いです。",
-      "バランス・高打点 | 中・トイトイ | 全体のアガリ確率 62%、期待点 5200点",
-      "確率 | 中 | 全体のアガリ確率 75%、期待点 1100点",
-    ],
-  },
-  s101: {
-    ko: [
-      "3만을 버리고 내리는 걸 추천해요.",
-      "보통은 백을 버려요.",
-      "그런데 친인 CPU 3이 리치했고, 백은 같은 패를 들고 기다리는 샨퐁, 단기에 걸릴 수 있어서 쏘일 확률이 6%예요.",
-      "텐파이까지 2장이 더 필요한데 쯔모할 기회는 5번쯤이라, 화료하기 어려워요.",
-    ],
-    ja: [
-      "3萬を切ってオリるのがおすすめです。",
-      "普通は白を切ります。",
-      "でも、親のCPU 3がリーチしていて、白は同じ牌を持って待つシャンポン・単騎に当たることがあり、放銃の確率は6%です。",
-      "テンパイまであと2枚必要なのに、ツモは残り5回ほどなので、アガるのは難しいです。",
-    ],
-  },
-  s305: {
-    ko: [
-      "9만을 버리는 걸 추천해요. 탕야오를 노릴 수 있어요.",
-      "3만을 버리면 유효패가 6장 더 많아요.",
-      "그런데 3만을 버리면 탕야오에 못 쓰는 9만이 남아서 기대 점수가 3,200점이고, 9만을 버리면 4,000점이에요.",
-      "화료 확률은 3만을 버리는 쪽이 더 높지만, 1위 확률은 거의 같아요.",
-      "밸런스·고타점 | 탕야오 29%(4,700점) | 전체 화료 확률 48%, 기대 점수 4,000점",
-      "확률 | 리치만 27%(2,500점), 핑후 18%(3,500점) | 전체 화료 확률 55%, 기대 점수 3,200점",
-    ],
-    ja: [
-      "9萬切りを推奨します。タンヤオを狙えます。",
-      "3萬を切ると、受け入れが6枚多くなります。",
-      "でも、3萬を切るとタンヤオに使えない9萬が残り、期待点は3200点ですが、9萬を切ると4000点です。",
-      "アガリ確率は3萬切りのほうが高いですが、トップの確率はほぼ同じです。",
-      "バランス・高打点 | タンヤオ 29%（4700点） | 全体のアガリ確率 48%、期待点 4000点",
-      "確率 | リーチのみ 27%（2500点）、ピンフ 18%（3500点） | 全体のアガリ確率 55%、期待点 3200点",
-    ],
-  },
-  s310: {
-    ko: [
-      "5통을 버리는 걸 추천해요. 일기통관을 노릴 수 있어요.",
-      "3삭을 버리면 유효패가 3장 더 많아요.",
-      "그런데 3삭을 버리면 기대 점수가 8,200점이고, 5통을 버리면 9,400점이에요.",
-      "밸런스·고타점 | 일기통관 | 전체 화료 확률 23%, 기대 점수 9,400점",
-      "확률 | 핑후 14%(6,400점), 리치 + 도라 12%(4,800점) | 전체 화료 확률 27%, 기대 점수 5,800점",
-    ],
-    ja: [
-      "5筒切りを推奨します。イッツーを狙えます。",
-      "3索を切ると、受け入れが3枚多くなります。",
-      "でも、3索を切ると、期待点は8200点ですが、5筒を切ると9400点です。",
-      "バランス・高打点 | イッツー | 全体のアガリ確率 23%、期待点 9400点",
-      "確率 | ピンフ 14%（6400点）、リーチ＋ドラ 12%（4800点） | 全体のアガリ確率 27%、期待点 5800点",
-    ],
-  },
-};
-
-test.each(Object.entries(SCENE_TEXTS))("%s: 結論、普通の切り方との違い、候補を計算から書く", (name, expected) => {
-  const advice = advise(sceneViews[name as keyof typeof scenes])!;
-  for (const lang of LANGS) {
-    const guide = explainGuide(advice, lang);
-    const options = guide.options.map(({ label, aims, overall }) => [label, aims, overall].map((inlines) => plainText(inlines, lang)).join(" | "));
-    expect([...textOf(guide, [guide.lines[0]!, ...guide.reason]), ...options]).toEqual(expected[lang]);
-  }
-});
-
-test("ほかの牌の評価は、離れる理由を手牌の形で言う", () => {
-  const guide = explainGuide(advise(sceneViews.s55)!, "ko");
-  expect(textOf(guide, guide.notes[guide.byTile["7p"]!]!)).toEqual([
-    "7통을 버리면 손해예요.", "텐파이까지 1장이 더 필요해요.", "모인 7통 3장을 깨요.", "5만을 버릴 때보다 화료 확률과 기대 점수가 줄어요.",
-  ]);
-  expect(textOf(guide, guide.notes[guide.byTile["4m"]!]!)).toEqual([
-    "4만을 버리는 건 화료 확률을 먼저 볼 때 추천해요.", "또이또이를 노릴 수 없어요.", "5만을 버릴 때보다 화료 확률이 늘지만, 기대 점수가 줄어요.",
-  ]);
-});
-
 test("相手のリーチが理由なら、強調する牌はその相手の河にある", () => {
   for (const name of ["s3", "s101"] as const) {
     const view = sceneViews[name];
     const { brief } = advise(view)!;
     const { cause, evidence } = brief.rival!;
     if (cause?.code !== "THREAT") throw new Error("放銃を理由にする場面ではない");
-    expect(view.players[cause.player].riichi.status).not.toBe("none");
+    expect(cause.hits.map(({ player }) => view.players[player].riichi.status)).not.toContain("none");
     expect(evidence.length).toBeGreaterThan(0);
   }
 });
@@ -316,7 +519,7 @@ test("放銃の理由は、残っている形と、両面が消えた理由が�
   let cleared = 0;
   for (const { view, advice: { brief } } of cases) {
     const sight = sightOf(view);
-    const threats = [brief.rival, ...Object.values(brief.reviews)].flatMap((each) => (each?.cause?.code === "THREAT" ? [each.cause] : []));
+    const threats = [brief.rival, ...Object.values(brief.effects).map(({ risk }) => ({ cause: risk }))].flatMap((each) => (each?.cause?.code === "THREAT" ? each.cause.hits : []));
     for (const threat of threats) {
       const kind = kindOf(threat.tile);
       const safe = genbutsuOf(sight, threat.player);
@@ -340,22 +543,77 @@ test("放銃の理由は、残っている形と、両面が消えた理由が�
   expect(cleared).toBeGreaterThan(0);
 });
 
-test("両面で当たらない牌は、両面が消えた理由と、相手が何を持てば当たるかを言う", () => {
-  const { advice } = cases.find(({ advice: { brief } }) => brief.rival?.cause?.code === "THREAT" && brief.rival.by !== "call" && brief.rival.by !== "pass")!;
-  const rival = advice.brief.rival!;
-  const cause: Cause = {
-    code: "THREAT", player: ((advice.me + 2) % 4) as typeof advice.me, isRiichi: true, melds: 0, tile: "2s", holds: [],
-    shapes: [{ shape: "kanchan", holds: [18, 20] }, { shape: "shanpon", holds: [19, 19] }, { shape: "tanki", holds: [19] }], cleared: { safe: [22], gone: [] },
-  };
-  const told = (threat: Cause, lang: "ko" | "ja") => {
-    const guide = explainGuide({ ...advice, dealer: advice.me, brief: { ...advice.brief, rival: { ...rival, cause: threat, gap: { metric: "dealIn", own: 0, other: 0.05 } } } }, lang);
-    return textOf(guide, guide.reason).find((text) => text.includes("CPU 2"));
-  };
-  expect(told(cause, "ko")).toContain("CPU 2가 리치했고, 5삭이 안전해서 2삭은 양면에는 안 걸려도, 13삭 간짱이나 2삭을 들고 기다리는 샨퐁, 단기에 걸릴 수 있어서 쏘일 확률이 5%예요.");
-  expect(told(cause, "ja")).toContain("CPU 2がリーチしていて、5索が安全なので、2索は両面には当たらなくても、13索のカンチャンや、2索を持って待つシャンポン・単騎に当たることがあり、放銃の確率は5%です。");
-  const gone: Cause = { ...cause, shapes: cause.shapes.slice(1), cleared: { safe: [], gone: [20] } };
-  expect(told(gone, "ko")).toContain("3삭이 다 보여서 2삭은 양면에는 안 걸려도, 같은 패를 들고 기다리는 샨퐁, 단기에");
-  expect(told(gone, "ja")).toContain("3索がすべて見えているので、2索は両面には当たらなくても、同じ牌を持って待つシャンポン・単騎に");
+/** 二人か三人がリーチしている、自分が切る番の局面 */
+const crowded = [
+  ...[[1, 63], [4, 48], [5, 70], [7, 54], [11, 87], [12, 44], [13, 48], [19, 48], [4, 60], [20, 79], [35, 54], [40, 47], [98, 46]].map(([seed, index]) => roundViews(seed!)[index!]!),
+  positionView({ rivers: ["1z9m5p3m*", "9s2z8p6s*", "4z1s7m", "3z9p1m2s"], hand: "2468m1357p4568s5z3m", me: "西", dora: "7z" }),
+  positionView({ rivers: ["1z9m5p3m*", "9s2z8p6s*", "4z1s7m", "3z9p1m2s*"], hand: "2468m1357p4568s5z3m", me: "西", dora: "7z" }),
+].map((view) => {
+  const advice = advise(view)!;
+  return { view, sight: sightOf(view), advice, guides: LANGS.map((lang) => explainGuide(advice, lang)) };
+});
+
+test("二人以上がリーチしていれば、だれに安全でだれに当たりうるかを全員分言う", () => {
+  const seen = { two: 0, three: 0, mixed: 0, both: 0 };
+  for (const { view, sight, advice, guides } of crowded) {
+    expect(sight.threats.length).toBeGreaterThan(1);
+    for (const { candidateId, risk } of Object.values(advice.brief.effects)) {
+      const discard = candidateOf(advice, candidateId).steps.at(-1)!;
+      if (discard.type !== "discard" || !risk) continue;
+      const kind = kindOf(discard.tile);
+      const canHit = sight.threats.filter((player) => !genbutsuOf(sight, player).has(kind) && dangerOf(sight, player, kind).combinations > 0);
+      const hits = risk.code === "THREAT" ? risk.hits.filter(({ isRiichi }) => isRiichi).map(({ player }) => player) : [];
+      expect([...hits].sort()).toEqual([...canHit].sort());
+      expect([...hits, ...risk.safe.map(({ player }) => player)].sort()).toEqual([...sight.threats].sort());
+      seen.two += Number(canHit.length === 2);
+      seen.three += Number(canHit.length === 3);
+      seen.mixed += Number(canHit.length > 0 && risk.safe.length > 0);
+      for (const guide of guides) {
+        const [first] = noteOf(guide, candidateId);
+        const name = (player: number) => `CPU ${(player - view.me + 4) % 4}`;
+        if (canHit.length === 3) expect(first).toMatch(/세 사람 모두|3人全員/);
+        else for (const player of canHit) expect(first).toContain(name(player));
+        if (canHit.length > 0) for (const { player } of risk.safe) expect(first).toMatch(new RegExp(`${name(player)}.*?(안전하|安全で)`));
+        if (canHit.length === 0) expect(first).toMatch(/모두에게|누구에게도|全員に|だれにも/);
+        if (canHit.length === 2 && /둘 다|の両方/.test(first!)) seen.both += 1;
+      }
+    }
+  }
+  for (const count of Object.values(seen)) expect(count).toBeGreaterThan(0);
+});
+
+test("安全だと言う理由は、捨て牌と見えている牌に合う", () => {
+  const seen = new Set<string>();
+  const single = [roundViews(108), roundViews(66), roundViews(37)].flatMap((round) => round.filter((view) => view.decisionId !== null && !view.respondingTo && sightOf(view).threats.length === 1).slice(0, 6));
+  for (const { view, advice, guides } of [...crowded, ...single.map((view) => { const advice = advise(view)!; return { view, advice, guides: LANGS.map((lang) => explainGuide(advice, lang)) }; })]) {
+    const sight = sightOf(view);
+    for (const { candidateId, risk } of Object.values(advice.brief.effects)) {
+      if (!risk) continue;
+      const kind = kindOf(risk.tile);
+      for (const { player, by } of risk.safe) {
+        seen.add(by);
+        const { river } = view.players[player];
+        const declared = river.find(({ riichi }) => riichi)!.seq;
+        const isOwn = river.some(({ tile }) => kindOf(tile) === kind);
+        const hasPassed = view.players.some(({ river: each, melds }) => each.some(({ tile, seq }) => seq > declared && kindOf(tile) === kind) || melds.some(({ tiles, seq }) => seq !== null && seq > declared && kindOf(tiles[0]!) === kind));
+        if (by === "OWN") expect(isOwn).toBe(true);
+        if (by === "PASSED") expect([isOwn, hasPassed]).toEqual([false, true]);
+        if (by === "NO_SHAPE") expect([isOwn, hasPassed, sight.unseen[kind], dangerOf(sight, player, kind).combinations]).toEqual([false, false, 0, 0]);
+      }
+      if (risk.code !== "SAFE" || risk.safe.some(({ by }) => by !== "NO_SHAPE")) continue;
+      const texts = guides.map((guide) => noteOf(guide, candidateId)[0]);
+      expect(texts[0]).toMatch(/4장이 다 보|4枚とも見えて/);
+      expect(texts.join("")).not.toMatch(/리치 뒤에|リーチの後/);
+    }
+  }
+  expect([...seen].sort()).toEqual(["NO_SHAPE", "OWN", "PASSED"]);
+});
+
+test("二人以上のリーチの文でも、undefinedのような空の値を出さない", () => {
+  for (const { guides } of crowded) for (const guide of guides) {
+    expect(textOf(guide, linesOf(guide)).filter((text) => /undefined|NaN|null/.test(text))).toEqual([]);
+    for (const id of Object.keys(guide.notes)) expect(sentencesIn(guide.lang, noteOf(guide, id))).toBeLessThanOrEqual(3);
+  }
 });
 
 test("ほかに役がないアガリの名前は、手にあるドラと合う", () => {
@@ -383,48 +641,11 @@ test("ほかに役がないアガリの名前は、手にあるドラと合う",
   expect([...seen]).toEqual(expect.arrayContaining(["리치만", "리치 + 도라", "리치 + 도라 N"]));
 });
 
-test("下りの締めは、危険な牌を切ってもテンパイしない手だけに言い、難しいと言うのは間に合わない手だけ", () => {
-  let count = 0;
-  for (const { view, advice: { brief, candidates } } of cases) {
-    const { closing, candidateId } = brief.rival ?? {};
-    if (closing?.code !== "FAR") continue;
-    count += 1;
-    const [own, other] = [brief.candidateId, candidateId].map((id) => candidates.find((each) => each.id === id)!);
-    expect(closing.shanten).toBe(Math.min(own!.shanten, other!.shanten));
-    expect(closing.shanten).toBeGreaterThan(0);
-    expect(closing.isOther).toBe(other!.shanten < own!.shanten);
-    // 一回で進む見込みの合計より、テンパイできる見込みは高くならない
-    const near = closing.isOther ? other! : own!;
-    if (closing.draws === null) expect(((view.wallCount / 4 + 1) * near.ukeire.total) / sightOf(view).unseenTotal).toBeGreaterThan(1 / 3);
-  }
-  expect(count).toBeGreaterThan(0);
-});
-
-test("リーチできなくなることは、数がどれだけ変わるかと一緒に言う", () => {
-  let count = 0;
-  for (const { advice: { brief }, ko, ja } of cases) {
-    for (const { candidateId, cause } of Object.values(brief.reviews)) {
-      if (cause?.code !== "NO_RIICHI") continue;
-      count += 1;
-      expect(textOf(ko, ko.notes[candidateId]!).join(" ")).toMatch(/리치할 수 없게 돼서 (화료 확률|기대 점수)[이가] \S+( 미만)?에서 \S+( 미만)?으?로 줄어요\./);
-      expect(textOf(ja, ja.notes[candidateId]!).join("")).toMatch(/リーチできなくなり、(アガリ確率|期待点)が[^。]+から[^。]+に下がります。/);
-    }
-  }
-  expect(count).toBeGreaterThan(0);
-});
-
-test("後で下りられないことは、ほかの人がリーチしているときだけ言う", () => {
-  for (const { view, advice: { brief } } of cases) {
-    const isThreatened = view.players.some(({ riichi }, player) => player !== view.me && riichi.status !== "none");
-    if ([brief.rival, ...Object.values(brief.reviews)].some((each) => each?.cause?.code === "LOCKED")) expect(isThreatened).toBe(true);
-  }
-});
-
 test("一枚だけの字牌を切る理由は、見えている枚数と、自分の風と場の風に合う", () => {
   const seenCounts = new Set<number>();
   for (const { view, advice: { brief } } of cases) {
-    const { loneHonor } = brief;
-    if (!loneHonor) continue;
+    if (brief.why.code !== "HONOR") continue;
+    const { honor: loneHonor } = brief.why;
     const kind = kindOf(loneHonor.tile);
     const count = (tiles: string[]) => tiles.filter((tile) => tile === loneHonor.tile).length;
     const rivers = view.players.flatMap(({ river }) => river.filter(({ calledBy }) => calledBy === null).map(({ tile }) => tile));
@@ -438,45 +659,13 @@ test("一枚だけの字牌を切る理由は、見えている枚数と、自�
   expect(seenCounts.size).toBeGreaterThan(1);
 });
 
-test("字牌を切る理由の文", () => {
-  const { advice } = cases[0]!;
-  const told = (honor: Partial<LoneHonor>, seat: number) => (["ko", "ja"] as const).map((lang) => {
-    const loneHonor: LoneHonor = { tile: "6z", seen: 1, isWind: false, isSeat: false, isRound: false, evidence: [], ...honor };
-    const dealer = ((advice.me - seat + 4) % 4) as typeof advice.dealer;
-    const guide = explainGuide({ ...advice, dealer, roundWind: 0, brief: { ...advice.brief, rival: null, win: null, loneHonor } }, lang);
-    return textOf(guide, guide.reason).join("");
-  });
-  expect(told({}, 0)).toEqual(["발은 이미 1장 나와서, 남은 2장을 모아 역을 만들기 어려워요.", "發はすでに1枚出ていて、残りの2枚を集めて役にするのは難しいです。"]);
-  expect(told({ seen: 2 }, 0)).toEqual(["발은 이미 2장 나와서 이제 머리로만 쓸 수 있어요.", "發はすでに2枚出ていて、もう雀頭にしか使えません。"]);
-  expect(told({ seen: 3 }, 0)).toEqual(["발은 이미 3장 나와서 머리로도 쓸 수 없어요.", "發はすでに3枚出ていて、雀頭にも使えません。"]);
-  expect(told({ tile: "4z", seen: 0, isWind: true }, 1)).toEqual(["동장의 남가라서, 북을 3장 모아도 역이 안 돼요.", "東場の南家なので、北は3枚集めても役になりません。"]);
-  expect(told({ tile: "2z", isWind: true, isSeat: true }, 1)).toEqual(["남가라서 남을 모으면 역이 되지만, 이미 1장 나와서 나머지 2장을 모으기 어려워요.", "南家なので南は集めれば役になりますが、すでに1枚出ていて、残りの2枚を集めるのは難しいです。"]);
-  expect(told({ tile: "1z", seen: 2, isWind: true, isSeat: true, isRound: true }, 0)).toEqual(["동장의 동가라서 동을 모으면 역이 되지만, 이미 2장 나와서 이제 머리로만 쓸 수 있어요.", "東場の東家なので東は集めれば役になりますが、すでに2枚出ていて、もう雀頭にしか使えません。"]);
-});
-
 test("切る牌そのものを受け入れられないことだけを、理由にしない", () => {
   for (const { advice: { brief, candidates } } of cases) {
-    for (const { candidateId, cause } of [brief.rival, ...Object.values(brief.reviews)].flatMap((each) => each ?? [])) {
+    for (const { candidateId, cause } of [brief.rival ?? [], ...Object.values(brief.effects).map(({ candidateId, causes }) => causes.map((cause) => ({ candidateId, cause })))].flat()) {
       if (cause?.code !== "TILES") continue;
       const last = candidates.find(({ id }) => id === candidateId)!.steps.at(-1)!;
       expect(last.type === "discard" && cause.kinds.every((kind) => kind === kindOf(last.tile))).toBe(false);
     }
-  }
-});
-
-test("字牌を別の役に使う手や、もっと使い道のない字牌が残る手では、字牌を切る理由を言わない", () => {
-  const { brief: pairs } = advise(positionView({ rivers: ["7z9m1s2p", "7z1m9s8p", "9p1m2s8s", "9m1p8m"], hand: "2244m55p3366s9p16z7z", me: "北", dora: "4m" }))!;
-  expect([pairs.candidateId, pairs.aim, pairs.loneHonor]).toEqual(["discard:7z:tsumogiri", ["chiitoitsu"], null]);
-  for (const { view, advice: { brief, candidates } } of cases) {
-    if (!brief.loneHonor) continue;
-    const { aims } = candidates.find(({ id }) => id === brief.candidateId)!.forecast;
-    if (brief.loneHonor.seen < 3) expect(aims.filter(({ id, share }) => ["kokushi", "chiitoitsu", "toitoi", "honitsu"].includes(id) && share >= 0.5)).toEqual([]);
-    const held = heldTiles(view);
-    const { unseen } = sightOf(view);
-    const isYaku = (tile: string) => { const kind = kindOf(tile); return kind >= 31 || kind === 27 + view.roundWind || kind === 27 + ((view.me - view.dealer + 4) % 4); };
-    const others = held.filter((tile) => tile.endsWith("z") && tile !== brief.loneHonor!.tile && held.filter((each) => each === tile).length === 1);
-    // 役になる見込みを理由に切るなら、役にならない風は残っていない
-    if (isYaku(brief.loneHonor.tile) && brief.loneHonor.seen === 1) expect(others.filter((tile) => !isYaku(tile) || unseen[kindOf(tile)]! < 2)).toEqual([]);
   }
 });
 

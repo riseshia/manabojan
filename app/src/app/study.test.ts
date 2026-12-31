@@ -48,7 +48,7 @@ test("鳴くかどうかの判断では、順位の札がない行動にも評�
   const { study, view } = examples.find(({ name }) => name === "eight")!;
   for (const action of view.legalActions) {
     const [shown] = cardCandidates(study, candidatesFor(study, [action]));
-    expect(study.guide.notes[shown!.id]!.length).toBeGreaterThan(0);
+    expect(study.guide.notes[shown!.id]!.lines.length).toBeGreaterThan(0);
   }
   const best = bestOf(study, view.legalActions)!;
   expect(badgeRank(study, [best.steps[0]])).toBe(1);

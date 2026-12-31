@@ -12,6 +12,7 @@ import {
   type Standing, afterRiichi, currentTopChance, currentValue, pointsFor, settleWin, settledTopChance, settledValue, totalPoints,
 } from "./scoring";
 import { type Sight, discardedCount } from "./sight";
+import { createRoughSpread } from "./spread";
 import {
   PLAYERS, countDora, countKinds, doraKindOf, isDragon, isHonor, isYaochu, kindOf, shifted, tilesOf,
 } from "./tiles";
@@ -89,7 +90,7 @@ type Curve = { gain: number[]; stats: Stats[] };
 /** 子の点数。親は1.5倍 */
 const MANGAN_POINTS = 8000;
 const HANEMAN_POINTS = 12000;
-/** [アガリ、放銃、アガリの点数、役満でないアガリの翻数、トップ率の変化、役満、満貫以上、跳満以上、役ごとの確率…、役ごとの点数…、リーチやツモのほかに役がないアガリの確率と点数]。順位だけを求めるときは、アガリだけ */
+/** [アガリ、放銃、アガリの点数、役満でないアガリの翻数、トップ率の変化、役満、満貫以上、跳満以上、役ごとの確率…、役ごとの点数…、リーチやツモのほかに役がないアガリの確率と点数、点数ごとのアガリの確率…]。順位だけを求めるときは、アガリだけ */
 type Stats = number[];
 /** オリたときの値。手を生かす道がこれより悪くなればオリる。nullならオリない */
 type Floor = { value: number; stats: Stats } | null;
@@ -131,6 +132,7 @@ export function createEvaluator(sight: Sight) {
   const myRiver = new Set(view.players[me].river.map(({ tile }) => kindOf(tile)));
   const isLocked = view.players[me].riichi.status !== "none";
   const farAimsOf = createFarAims(sight);
+  const roughSpreadOf = createRoughSpread(sight);
 
   const outlines = new Map<HandNode, LeafValue | null>();
   function outlineOf(node: HandNode): LeafValue | null {
@@ -163,7 +165,7 @@ export function createEvaluator(sight: Sight) {
       const forecast: Forecast = {
         win: 1, dealIn: 0, dealInNow: 0, points: total, han: value.yakuman > 0 ? null : value.han,
         mangan: reaches(MANGAN_POINTS), haneman: reaches(HANEMAN_POINTS),
-        yaku: value.yaku.map(({ id }) => ({ id, chance: 1 })), aims: value.yaku.map(({ id }) => ({ id, share: 1, points: total })), top: settledTopChance(settled, me),
+        yaku: value.yaku.map(({ id }) => ({ id, chance: 1 })), aims: value.yaku.map(({ id }) => ({ id, share: 1, points: total })), spread: { scores: [[total, 1]], isRough: false }, top: settledTopChance(settled, me),
       };
       return { id: input.id, total: attack, attack, risk: 0, keep: 0, plan: "win", isBackward: false, dealInNow: 0, forecast, policies: null };
     }
@@ -179,9 +181,21 @@ export function createEvaluator(sight: Sight) {
       }
       if (input.node.shanten > 0) addYaku(outlineOf(input.node));
     }
-    // 役ごとに確率と打点を並べ、最後にリーチとツモのほかに役がないアガリの二つを置く。
+    // 役ごとに確率と打点を並べ、リーチとツモのほかに役がないアガリの二つ、点数ごとの確率を続ける。
     const STAT_COMMON = STAT.yaku + yakuIds.length * 2;
-    const statCount = isDetailed ? STAT_COMMON + 2 : 1;
+    const STAT_SCORES = STAT_COMMON + 2;
+    const isRough = input.isOutlined || (input.node.draws === null && input.node.shanten > 0);
+    const scoreSlots = new Map<number, number>();
+    if (isDetailed && !isRough) {
+      const values = new Map([...leavesOf(input.node)].flatMap(({ waits }) => waits).flatMap(({ ron, tsumo, damaRon, damaTsumo }) => [
+        { value: ron, method: "ron", isRiichi: true }, { value: tsumo, method: "tsumo", isRiichi: true },
+        { value: damaRon, method: "ron", isRiichi: false }, { value: damaTsumo, method: "tsumo", isRiichi: false },
+      ] as const).flatMap(({ value, method, isRiichi }) => (value ? [[`${value.han}/${value.fu}/${value.yakuman}/${method}/${isRiichi}`, { value, method, isRiichi }] as const] : [])));
+      for (const { value, method, isRiichi } of values.values()) for (const [points] of scoresOf(value, method, isRiichi)) {
+        if (!scoreSlots.has(points)) scoreSlots.set(points, STAT_SCORES + scoreSlots.size);
+      }
+    }
+    const statCount = isDetailed ? STAT_SCORES + scoreSlots.size : 1;
     const noStats = (): Stats => new Array<number>(statCount).fill(0);
 
     /** 整数でない翻は、両隣の翻で按分する */
@@ -194,6 +208,12 @@ export function createEvaluator(sight: Sight) {
     function meanOf(han: number, isRiichi: boolean, of: (han: number) => number): number {
       if (!isRiichi) return atHan(han, of);
       return RIICHI_EXTRA_HAN.reduce<number>((sum, share, extra) => sum + share * atHan(han + extra, of), 0);
+    }
+
+    /** このアガリの点数と、その割合。リーチなら、一発と裏ドラで分かれる */
+    function scoresOf(value: LeafValue, method: "ron" | "tsumo", isRiichi: boolean): [points: number, share: number][] {
+      const at = (han: number) => totalPoints(pointsFor(han, value.fu, isDealer, method, value.yakuman));
+      return isRiichi ? RIICHI_EXTRA_HAN.map((share, extra) => [at(value.han + extra), share]) : [[at(value.han), 1]];
     }
 
     function winStats(value: LeafValue, method: "ron" | "tsumo", isRiichi: boolean): Stats {
@@ -224,6 +244,7 @@ export function createEvaluator(sight: Sight) {
         stats[STAT_COMMON] = 1;
         stats[STAT_COMMON + 1] = stats[STAT.points]!;
       }
+      if (!isRough) for (const [points, share] of scoresOf(value, method, isRiichi)) stats[scoreSlots.get(points)!]! += share;
       return stats;
     }
 
@@ -541,10 +562,20 @@ export function createEvaluator(sight: Sight) {
         yaku: yakuIds.map((id, index) => ({ id, chance: perWin(STAT.yaku + index) ?? 0 }))
           .filter(({ chance }) => chance > 0).sort((a, b) => b.chance - a.chance),
         aims: aimsOf(future),
+        spread: spreadOf(future),
         mangan: perWin(STAT.mangan) ?? 0,
         haneman: perWin(STAT.haneman) ?? 0,
         top: topNow + topLossNow + kept * future[STAT.top]!,
       };
+    }
+
+    function spreadOf(future: Stats): Forecast["spread"] {
+      const win = future[STAT.win]!;
+      if (win === 0) return null;
+      if (future[STAT.yakuman]! > win / 2) return { scores: [[Math.round(future[STAT.points]! / win), 1]], isRough };
+      if (isRough) return roughSpreadOf(input.node.hand, input.discard, turnsAlive());
+      const scores = [...scoreSlots].flatMap(([points, slot]): [number, number][] => (future[slot]! > 0 ? [[points, future[slot]! / win]] : []));
+      return { scores: scores.sort(([a], [b]) => a - b), isRough };
     }
 
     function aimsOf(future: Stats): Forecast["aims"] {

@@ -1,6 +1,6 @@
 import type { Hand, TileFace, TileKind } from "@contract";
 import { countKinds, faceOf, isHonor, kindOf, shifted } from "./tiles";
-import type { ReasonBody, WaitShape } from "./types";
+import type { ReasonBody, Remake, WaitShape } from "./types";
 
 type BrokenShape = Extract<ReasonBody, { code: "SHAPE_BROKEN" }>;
 
@@ -78,6 +78,35 @@ function blockScore(counts: number[]): number {
     take([kind], 0), take([kind, kind, kind], 2), take([kind, second, third], 2),
     take([kind, kind], 1), take([kind, second], 1), take([kind, third], 1),
   );
+}
+
+/** そろった面子の最大の数 */
+function meldsIn(counts: number[]): number {
+  const kind = counts.findIndex((count) => count > 0);
+  if (kind < 0) return 0;
+  const take = (kinds: (TileKind | null)[], melds: number): number => {
+    const rest = [...counts];
+    for (const each of kinds) {
+      if (each === null || rest[each]! === 0) return 0;
+      rest[each]!--;
+    }
+    return melds + meldsIn(rest);
+  };
+  return Math.max(take([kind], 0), take([kind, kind, kind], 1), take([kind, shifted(kind, 1), shifted(kind, 2)], 1));
+}
+
+/** この形を崩したせいで作り直すもの。残りの対子を雀頭に回せるなら、雀頭を作り直すとは言えないのでnull */
+export function remakeOf(before: TileFace[], discarded: TileFace, { shape }: Pick<BrokenShape, "shape">, canPon: (kind: TileKind) => boolean): Remake | null {
+  const counts = countKinds(before);
+  const after = [...counts];
+  after[kindOf(discarded)]!--;
+  if (shape === "run" || shape === "triplet") return meldsIn(after) < meldsIn(counts) ? { code: "SET" } : null;
+  if (shape !== "pair") return null;
+  const pairs = after.flatMap((count, kind) => (count >= 2 ? [kind] : []));
+  // 3枚そろった面子から二枚を借りれば雀頭はできるが、その面子を作り直すことになる
+  if (pairs.every((kind) => isHonor(kind) && after[kind]! >= 3)) return { code: "HEAD" };
+  const [only] = pairs;
+  return pairs.length === 1 && after[only!] === 2 && canPon(only!) ? { code: "VALUE", tile: faceOf(only!) } : null;
 }
 
 /** この牌を切って崩れる形。余った牌で何も崩れなければnull */

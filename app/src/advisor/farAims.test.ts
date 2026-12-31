@@ -27,7 +27,7 @@ test.each([
 test("ばらばらの手には、狙える役を出さない", () => {
   const { brief, ...advice } = studyOf("1479m258p369s1357z");
   expect(namesOf(bestOf({ brief, ...advice }))).toEqual([]);
-  expect(brief.aim).toEqual([]);
+  expect(brief.effects[brief.candidateId]!.hopes).toEqual([]);
 });
 
 test("必要な牌が河に見えているほど、その役の割合が下がる", () => {

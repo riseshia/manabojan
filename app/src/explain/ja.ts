@@ -124,7 +124,7 @@ export const ja: Phrasebook = {
       line: line`${shantenName(to)}に進む`, body: line`${shantenName(from)}から${shantenName(to)}に進みます。`,
     }),
     farFromWin: ({ shanten }) => ({
-      line: line`まだ${shantenName(shanten)}で、アガリが遠い`, body: line`自分はまだ${shantenName(shanten)}です。`,
+      line: line`まだ${shantenName(shanten)}で、必要な牌が多い`, body: line`自分はまだ${shantenName(shanten)}です。`,
     }),
 
     wait: ({ shape, kinds, kindCount, count }) => {
@@ -329,8 +329,8 @@ export const ja: Phrasebook = {
       ];
       const costs = [
         ...(state === "none" ? [{ line: line`鳴くと${term("yaku")}がなく、アガりにくい`, say: line`鳴くと${term("yaku")}の見込みがなく、テンパイしてもアガれないおそれがあります` }] : []),
-        ...(called > passed ? [{ line: line`鳴くとテンパイから遠ざかる`, say: line`鳴くとテンパイから遠ざかります` }] : []),
-        ...(called === passed ? [{ line: line`鳴いてもテンパイに近づかない`, say: line`鳴いてもテンパイには近づきません` }] : []),
+        ...(called > passed ? [{ line: line`鳴くとテンパイまでに必要な牌が増える`, say: line`鳴くとテンパイまでに必要な牌が${num(passed, "枚")}から${num(called, "枚")}に増えます` }] : []),
+        ...(called === passed ? [{ line: line`鳴いてもテンパイまでに必要な牌が減らない`, say: line`鳴いてもテンパイまでに必要な牌は${num(called, "枚")}のままです` }] : []),
         ...(points ? [{ line: line`鳴くと最大${num(points[0], "点")}が${num(points[1], "点")}に下がる`, say: line`鳴くとロンの${term("daten")}が最大${num(points[0], "点")}から${num(points[1], "点")}に下がります` }] : []),
         ...(safeTurns ? [{ line: line`鳴くと守れるのが${num(safeTurns[0], "巡")}から${num(safeTurns[1], "巡")}に減る`, say: line`鳴くと手牌が減り、危険度の低い牌でしのげるのが${num(safeTurns[0], "巡")}から${num(safeTurns[1], "巡")}になります` }] : []),
         ...(state === "tsumoOnly" ? [{ line: line`鳴くとロンできない`, say: line`鳴くと${term("yaku")}が付くのはツモのときだけで、ロンできません` }] : []),
@@ -387,7 +387,7 @@ export const ja: Phrasebook = {
   notices: {
     cpuOnly: () => line`アガリ率などの数値は、このゲームのCPUを相手にしたときの目安です。人が相手だと変わります。`,
     styleChanged: (standard) => line`打ち方の設定により、推奨打牌が変わっています（標準設定なら${standard}）。`,
-    outlineValue: () => line`アガリまで遠い手があるので、その${term("daten")}は大まかな見積もりです。`,
+    outlineValue: () => line`アガリまでに必要な牌が多い手があるので、その${term("daten")}は大まかな見積もりです。`,
     callProvisional: () => line`鳴くかどうかの順位は暫定です。`,
   },
   conditions: {

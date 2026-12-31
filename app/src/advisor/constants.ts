@@ -249,8 +249,6 @@ export const FAR_SHANTEN = 3;
 /** 手を見ればわかる役と、必ず付く役。失う役や狙う役としては数えない */
 export const COMMON_YAKU: readonly YakuId[] = ["riichi", "doubleRiichi", "ippatsu", "menzenTsumo", "haitei", "houtei", "rinshan", "chankan"];
 
-/** 1位の確率の差がこれより小さければ、損とは言わず「ほぼ同じ」と言う */
-export const ALIKE_TOP = 0.005;
 /** 狙う役と言うのは、アガリの半分を超えて付くときだけ。めったにアガれない手では、狙うとも言わない */
 export const AIM = {
   share: 0.5, minWin: 0.03, maxNamed: 2, maxRows: 3, twinWin: 0.005, twinPoints: 100,
@@ -299,3 +297,11 @@ export const YAKU_CAUSE = { share: 0.5, drop: 0.3, lost: 0.05 };
 export const KEPT_YAKU = { share: 0.2, drop: 0.05 };
 /** 文で触れる放銃率の差。これより小さければ、表と根拠だけに出す */
 export const TOLD_DEAL_IN = 0.02;
+/** アガる見込みを「同じくらい」と言える差と比 */
+export const ALIKE_WIN = { gap: 0.05, ratio: 0.7 };
+/** 余る牌どうしのアガリ確率は、この差までは計算の刻みのうちと見る */
+export const LINKS_WIN = 0.002;
+/** リーチしていない人がテンパイに見えると言うのは、鳴きの回数とこの牌の放銃率が、どちらもこれに届くときだけ */
+export const TELLING_OPEN_HAND = { melds: 2, rate: 0.05 };
+/** 二人に当たる確率がこの比より近ければ、どちらがより危険かを言わない */
+export const EVEN_THREAT = 0.9;
