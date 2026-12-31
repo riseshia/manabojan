@@ -2,7 +2,7 @@ import { core } from "@core";
 import type { Action, PlayerIndex, RoundResult, TileFace } from "@contract";
 import { hasChoice } from "../app/choice";
 import type { Round } from "../app/FinalStandings";
-import type { Lang } from "../i18n/lang";
+import type { Opponents } from "../cpu/characters";
 import type { Hands } from "../app/scene";
 import { FIRST_ROUND, MATCH_MODES, type MatchMode, type ModeStep, type RoundStart, stepAfter } from "../match/match";
 
@@ -24,11 +24,11 @@ export type SavedMatch = {
   me: PlayerIndex;
   /** 終わった局だけ。途中でやめた東風戦では、最後の局まで続かない */
   rounds: SavedRound[];
-  /** PlayerIndex順。自分の席はnull。人の表から消えても読めるよう、名前も入れる */
-  opponents?: ({ id: string; name: Record<Lang, string> } | null)[];
+  /** 名前のない相手と打った古い記録にはない */
+  opponents?: Opponents;
 };
 
-export const newRecord = (mode: MatchMode, me: PlayerIndex): SavedMatch => ({ version: RECORD_VERSION, startedAt: Date.now(), mode, me, rounds: [] });
+export const newRecord = (mode: MatchMode, me: PlayerIndex, opponents?: Opponents): SavedMatch => ({ version: RECORD_VERSION, startedAt: Date.now(), mode, me, rounds: [], ...(opponents && { opponents }) });
 
 export const withRound = (match: SavedMatch, { wall, moves }: RoundLog, scores: RoundResult["scores"]): SavedMatch => ({
   ...match,

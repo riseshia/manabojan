@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { PlayerView } from "@contract";
+import type { Opponents } from "../cpu/characters";
 import type { Lang } from "../i18n/lang";
 import { useLang } from "../i18n/LangProvider";
 import type { Studies, Study, StudyRequest, StudyResponse } from "./study";
@@ -15,7 +16,7 @@ export function stateOf(answer: Answered | null, view: PlayerView | null, lang: 
 }
 
 /** viewは自分が決める番だけ渡す。渡した時点で計算を始める */
-export function useStudy(view: PlayerView | null): StudyState {
+export function useStudy(view: PlayerView | null, seated: Opponents | undefined): StudyState {
   const lang = useLang();
   const worker = useRef<Worker>(null);
   const lastDecision = useRef(0);
@@ -40,12 +41,12 @@ export function useStudy(view: PlayerView | null): StudyState {
     }
     target.addEventListener("message", receive);
     target.addEventListener("error", fail);
-    target.postMessage({ view, decision } satisfies StudyRequest);
+    target.postMessage({ view, seated, decision } satisfies StudyRequest);
     return () => {
       target.removeEventListener("message", receive);
       target.removeEventListener("error", fail);
     };
-  }, [view]);
+  }, [view, seated]);
 
   return stateOf(answer, view, lang);
 }

@@ -41,7 +41,7 @@ test("予測値は決めた刻みでだけ出て、ヒントには出ない", ()
   for (const advice of advices) {
     const { cards, forecast, notices } = explain(advice);
     const lines = [forecast, ...Object.values(cards).map((card) => card.forecast)].flat();
-    expect(notices.map(({ inlines }) => plainText(inlines)).join("")).toContain("CPUを相手にしたとき");
+    expect(notices.map(({ inlines }) => plainText(inlines)).join("")).toContain("このゲームの相手（CPU）と打つとき");
     for (const { id, value } of lines) {
       const text = plainText(value);
       if (id === "win" || id === "dealIn" || id === "top") expect(text).toMatch(/^(5%未満|95%以上|約\d?[05]%|100%)$/);

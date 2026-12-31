@@ -25,7 +25,7 @@ registerHooks({
   },
 });
 
-const load = <T>(name: string) => import(pathToFileURL(join(ENGINE_DIR, "app/src/advisor", name)).href) as Promise<T>;
+const load = <T>(name: string) => import(pathToFileURL(join(ENGINE_DIR, "app/src", name)).href) as Promise<T>;
 
 // エンジンの型は`@core`エイリアスがないと読めないので、ここで使う分だけ書く。名前が変われば実行時にすぐ止まる。
 type EngineModules = {
@@ -38,20 +38,20 @@ type EngineModules = {
   types: { NORMAL_STYLE: unknown };
 };
 type Sight = { view: PlayerView; threats: PlayerIndex[] };
-type Draft = { candidate: { id: string; steps: Action[]; shanten: number }; input: { id: string } };
+type Draft = { candidate: { id: string; steps: Action[]; shanten: number; ukeire: { total: number } }; input: { id: string } };
 type Evaluator = { evaluate: (input: Draft["input"], scenario: unknown, isDetailed?: boolean) => Evaluation };
 type Evaluation = { id: string; total: number; plan: string; dealInNow: number; forecast: Forecast | null };
 export type Forecast = { win: number; dealIn: number; dealInNow: number; points: number | null; han: number | null; top: number };
 /** 良い順。gapは1位との差(順位価値) */
-export type Option = { steps: Action[]; shanten: number; plan: string; gap: number; forecast: () => Forecast };
+export type Option = { steps: Action[]; shanten: number; ukeire: number; dealInNow: number; plan: string; gap: number; forecast: () => Forecast };
 
-const { createDrafts } = await load<EngineModules["candidates"]>("candidates.ts");
-const { BASE_WOBBLE, MIN_WALL_FOR_RIICHI } = await load<EngineModules["constants"]>("constants.ts");
-const { createEvaluator } = await load<EngineModules["evaluate"]>("evaluate.ts");
-const { createHandGraph } = await load<EngineModules["handGraph"]>("handGraph.ts");
-const { evaluateAll } = await load<EngineModules["ranking"]>("ranking.ts");
-const { sightOf } = await load<EngineModules["sight"]>("sight.ts");
-const { NORMAL_STYLE } = await load<EngineModules["types"]>("types.ts");
+const { createDrafts } = await load<EngineModules["candidates"]>("advisor/candidates.ts");
+const { BASE_WOBBLE, MIN_WALL_FOR_RIICHI } = await load<EngineModules["constants"]>("advisor/constants.ts");
+const { createEvaluator } = await load<EngineModules["evaluate"]>("advisor/evaluate.ts");
+const { createHandGraph } = await load<EngineModules["handGraph"]>("advisor/handGraph.ts");
+const { evaluateAll } = await load<EngineModules["ranking"]>("advisor/ranking.ts");
+const { sightOf } = await load<EngineModules["sight"]>("advisor/sight.ts");
+const { NORMAL_STYLE } = await load<EngineModules["types"]>("advisor/types.ts");
 
 /** adviseと同じ順位。理由と条件の計算を省き、予測は問われたときのみ求める */
 export function optionsOf(view: PlayerView): Option[] {
@@ -60,11 +60,23 @@ export function optionsOf(view: PlayerView): Option[] {
   const evaluator = createEvaluator(sight);
   const scenario = { style: NORMAL_STYLE, standing: view, wobble: BASE_WOBBLE, extraWaits: 0 };
   const evaluations = evaluateAll(evaluator, drafts, scenario);
-  return evaluations.map(({ id, total, plan }) => {
+  return evaluations.map(({ id, total, plan, dealInNow }) => {
     const { candidate, input } = drafts.find((draft) => draft.input.id === id)!;
     return {
-      steps: candidate.steps, shanten: candidate.shanten, plan, gap: evaluations[0]!.total - total,
+      steps: candidate.steps, shanten: candidate.shanten, ukeire: candidate.ukeire.total, dealInNow, plan, gap: evaluations[0]!.total - total,
       forecast: () => evaluator.evaluate(input, scenario, true).forecast!,
     };
   });
 }
+
+type Taste = object;
+type Skill = object;
+type Rules = { SKILLS: Record<string, Skill>; decide: (view: PlayerView, mind: { taste: Taste; skill: Skill; seed: number }) => Action };
+type Characters = {
+  TASTES: Record<string, Taste>;
+  CHARACTERS: Record<string, { taste: string; skill: string }>;
+  castFor: (me: PlayerIndex, random: () => number) => (string | null)[];
+};
+/** ゲームの相手 */
+export const { SKILLS, decide } = await load<Rules>("cpu/rules.ts");
+export const { TASTES, CHARACTERS, castFor } = await load<Characters>("cpu/characters.ts");

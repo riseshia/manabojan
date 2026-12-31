@@ -42,7 +42,7 @@ GitHub Pagesへは、GitHub Actionsの「Deploy to GitHub Pages」を手で実�
 | 場所 | 中身 |
 |---|---|
 | `app/` | ゲームの画面、推奨の計算、解説の文章 |
-| `core/` | ルールエンジン。1局の進行、シャンテン、役と点数、単純なCPU。外に見せる型は`core/contract.ts` |
+| `core/` | ルールエンジン。1局の進行、シャンテン、役と点数、検査に使う単純なCPU。外に見せる型は`core/contract.ts` |
 | `core/harness/` | ルールエンジンが決まりどおりに動くかの検査 |
 | `selfplay/` | CPU同士の対局で牌譜を作り、測る道具。使い方は`selfplay/README.md` |
 | `forecast/` | アガリや放銃を予測するモデル。まだゲームにはつないでいない。詳しくは`forecast/README.md` |
@@ -55,6 +55,7 @@ GitHub Pagesへは、GitHub Actionsの「Deploy to GitHub Pages」を手で実�
 | `app/` | 対局の進行、解説カード、精算、振り返り |
 | `advisor/` | 候補ごとの事実と評価を計算し、推奨と理由のデータを作る。Web Workerで動く |
 | `explain/` | 理由のデータを日本語と韓国語の文にする。用語と役の名前の表もここにある |
+| `cpu/` | 対局相手の打ち方と名前。推奨の計算は使わない |
 | `match/` | 局をつないで対局にする。連荘、南入、終了の判定 |
 | `history/` | 終わった対局の保存と再現、履歴の画面 |
 | `table/`、`table3d/` | 卓に渡すデータの形と、3Dの描画 |

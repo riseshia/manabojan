@@ -416,6 +416,8 @@ function drawReason({ nagashi, tenpai }: Extract<RoundResult["outcome"], { type:
 
 type Props = {
   me: number;
+  /** 自分、下家、対面、上家の順 */
+  names: string[];
   result: RoundResult;
   scene: TableScene;
   indicators: string[];
@@ -426,16 +428,15 @@ type Props = {
   onExit: () => void;
 };
 
-export function Result({ me, result, scene, indicators, step: matchStep, onReplay, onNext, onExit }: Props) {
+export function Result({ me, names: namesFromMe, result, scene, indicators, step: matchStep, onReplay, onNext, onExit }: Props) {
   const text = useText();
   const { result: say, calc } = text;
   const { outcome, deltas, scores } = result;
   const [winIndex, setWinIndex] = useState(0);
   const [step, setStep] = useState<number | null>(null);
-  const nameOfSeat = (offset: number) => (offset === 0 ? text.me : `CPU ${offset}`);
   const seats = SIDES.map((_, player): Seat => {
     const offset = (player - me + 4) % 4;
-    return { ...scene.seats[SIDES[offset]!], name: nameOfSeat(offset) };
+    return { ...scene.seats[SIDES[offset]!], name: namesFromMe[offset]! };
   });
   const isSingle = matchStep === "singleEnd";
   const nextNames = { next: say.nextRound, end: say.toStandings, singleEnd: say.again } satisfies Record<ModeStep["kind"], string>;

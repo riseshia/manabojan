@@ -2,8 +2,6 @@ import type { Action, PlayerView } from "@contract";
 import { useText } from "../i18n/LangProvider";
 import { rich } from "../ui/ruby";
 import { combination, KINDS, targetsOf, type Target } from "./Actions";
-import { sideOf } from "./marks";
-import { SIDES } from "./scene";
 import { TileFaceImage, TileName } from "./Tile";
 
 /** 牌を切るほかにできた行動。リーチは切り方の一つとして除く */
@@ -11,6 +9,8 @@ export const choicesOf = (legal: Action[]) => targetsOf(legal).filter(({ kind })
 
 type Props = {
   view: PlayerView;
+  /** 自分、下家、対面、上家の順 */
+  names: string[];
   /** 実際に選んだ行動 */
   action: Action;
   isShown: (target: Target) => boolean;
@@ -19,7 +19,7 @@ type Props = {
 };
 
 /** 振り返りで、だれのどの牌に何ができる番だったかと、自分の選択。答えではないので、解説を閉じていても出す */
-export function ReplayTurn({ view, action, isShown, onHover, onPick }: Props) {
+export function ReplayTurn({ view, names, action, isShown, onHover, onPick }: Props) {
   const text = useText();
   const choices = choicesOf(view.legalActions);
   if (choices.length === 0) return null;
@@ -34,7 +34,7 @@ export function ReplayTurn({ view, action, isShown, onHover, onPick }: Props) {
   return (
     <section className={`replayTurn ui-panel ${respondingTo ? "" : "is-own"} ${choices.length > 2 ? "is-dense" : ""}`} aria-label={text.replayTurn.label}>
       <p className="replayTurnOf">
-        {respondingTo ? <><span>{text.replayTurn.from(`CPU ${SIDES.indexOf(sideOf(respondingTo.from, view.me))}`)}</span><TileFaceImage face={respondingTo.tile} /><span className="replayTurnName"><TileName face={respondingTo.tile} /></span></> : text.replayTurn.own}
+        {respondingTo ? <><span>{text.replayTurn.from(names[(respondingTo.from - view.me + 4) % 4]!)}</span><TileFaceImage face={respondingTo.tile} /><span className="replayTurnName"><TileName face={respondingTo.tile} /></span></> : text.replayTurn.own}
       </p>
       <p className="replayTurnCan">
         {kinds.map((kind) => (

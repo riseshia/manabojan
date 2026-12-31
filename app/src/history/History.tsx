@@ -2,6 +2,7 @@ import { useState } from "react";
 import type { Opened } from "../app/App";
 import { openGame } from "../app/game";
 import { drawSummary } from "../app/Result";
+import { namesFrom } from "../cpu/characters";
 import { useLang, useText } from "../i18n/LangProvider";
 import type { MatchMode } from "../match/match";
 import { standingsOf } from "../match/match";
@@ -73,10 +74,11 @@ function Rounds({ match, onReplay }: { match: RestoredMatch; onReplay: Props["on
   const lang = useLang();
   const text = useText();
   const { me, mode, rounds, opponents } = match;
-  const names = ([0, 1, 2, 3] as const).map((player) => (player === me ? text.me : opponents?.[player]?.name[lang] ?? `CPU ${(player - me + 4) % 4}`));
+  const seated = [text.me, ...namesFrom(opponents, me, lang)];
+  const names = [0, 1, 2, 3].map((player) => seated[(player - me + 4) % 4]!);
   function open(restored: RestoredRound) {
     const round = decisionsOf(me, restored);
-    onReplay(mode, { game: openGame(restored.state, me), round, replayed: { round, index: 0 } });
+    onReplay(mode, { game: openGame(restored.state, me, opponents), round, replayed: { round, index: 0 } });
   }
   return (
     <>

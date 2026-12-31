@@ -112,7 +112,7 @@ const narrowed = (why: Narrowing | null): Inline[] => {
 };
 
 export const GUIDE_KO: GuideBook = {
-  player: (seat, isDealer) => (isDealer ? line`${term("oya")}인 CPU ${seat}` : line`CPU ${seat}`),
+  player: (name, isDealer) => (isDealer ? line`${term("oya")}인 ${name}` : line`${name}`),
   recommend(subject, { isFold, isCallChoice }) {
     const end = isFold ? "내리는 걸 추천해요." : "버리는 걸 추천해요.";
     switch (subject.type) {

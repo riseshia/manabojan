@@ -40,7 +40,7 @@ function Demo() {
   };
   return (
     <>
-      <Table3D ref={tableRef} scene={scene} marks={marks} selectableKeys={selectableKeys} onIntent={onIntent} wins={demo.wins} />
+      <Table3D ref={tableRef} scene={scene} names={["私", "ハル", "アオイ", "シズ"]} marks={marks} selectableKeys={selectableKeys} onIntent={onIntent} wins={demo.wins} />
       <div style={{ position: "fixed", right: 8, top: 8, display: "grid", gap: 4, justifyItems: "end" }}>
         <select value={name} onChange={(event) => open(event.target.value)}>
           {Object.entries(DEMO_CASES).map(([key, { title }]) => <option key={key} value={key}>{title}</option>)}

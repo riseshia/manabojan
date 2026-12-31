@@ -13,13 +13,15 @@ type Props = {
   /** 1着の点数に加えた、場に残っていた供託 */
   deposits: number;
   me: PlayerIndex;
+  /** 自分、下家、対面、上家の順 */
+  names: string[];
   rounds: Round[];
   onReplay: (round: Round) => void;
   onRestart: () => void;
   onExit: () => void;
 };
 
-export function FinalStandings({ standings, deposits, me, rounds, onReplay, onRestart, onExit }: Props) {
+export function FinalStandings({ standings, deposits, me, names, rounds, onReplay, onRestart, onExit }: Props) {
   const text = useText();
   const { standings: say } = text;
   return (
@@ -30,7 +32,7 @@ export function FinalStandings({ standings, deposits, me, rounds, onReplay, onRe
           {standings.map(({ player, score }, i) => (
             <li key={player} className={player === me ? "ui-inset is-me" : "ui-inset"}>
               <strong className="ui-title">{say.place(i + 1)}</strong>
-              <span className="ui-title">{player === me ? text.me : `CPU ${(player - me + 4) % 4}`}</span>
+              <span className="ui-title">{names[(player - me + 4) % 4]}</span>
               <span><b className="ui-digits">{text.amount(score)}</b>{text.pointUnit}</span>
             </li>
           ))}

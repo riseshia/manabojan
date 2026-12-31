@@ -1,6 +1,8 @@
 import type { Action } from "@contract";
 import { expect, it, vi } from "vitest";
 import { newGame } from "./game";
+import { FIRST_ROUND } from "../match/match";
+import { simpleAnswers, step as advance } from "./testing/step";
 import type { TableScene } from "../table/types";
 import { openHands, sceneOf, SIDES } from "./scene";
 
@@ -28,7 +30,7 @@ function playTsumogiri(start: number) {
     const action = view.legalActions.find(
       (a) => a.type === "pass" || (a.type === "discard" && a.tsumogiri && !a.riichi),
     );
-    game = game.play(action);
+    game = advance(game, action);
   }
   return game;
 }
@@ -71,7 +73,7 @@ it.each([0, 1, 2, 3])("plays seat %i through settlement with distinct tile ident
         a?.type === "discard" && !a.tsumogiri
           ? scene.seats.me.hand.findLast((t) => t.face === a.tile)
           : undefined;
-      game = game.play(a, selected?.key);
+      game = advance(game, a, selected?.key);
       const seats = Object.values(game.scene.seats);
       const all = [
         ...game.scene.wall,
@@ -85,12 +87,14 @@ it.each([0, 1, 2, 3])("plays seat %i through settlement with distinct tile ident
       expect(new Set(all.map((t) => t.key)).size).toBe(all.length);
       if (selected) {
         const next = game.scene.seats.me;
-        expect(next.river.at(-1)?.key).toBe(selected.key);
+        // 鳴かれた牌は副露へ移り、河には印だけが残る
+        if (!next.river.at(-1)!.isCalled) expect(next.river.at(-1)!.key).toBe(selected.key);
         for (const t of [...scene.seats.me.hand, ...(scene.seats.me.drawn ? [scene.seats.me.drawn] : [])]) {
           if (t !== selected) expect(next.hand).toContainEqual(t);
         }
       }
-      if (a?.type === "chi" || a?.type === "pon") {
+      // ほかの人のロンやポンが優先されると、鳴きは通らない
+      if ((a?.type === "chi" || a?.type === "pon") && game.scene.seats.me.melds.length > scene.seats.me.melds.length) {
         const source = Object.values(scene.seats).find((s) => s.isTurn)!;
         const called = game.scene.seats.me.melds.at(-1)!.tiles.find((t) => t.sideways)!;
         expect(called.key).toBe(source.river.at(-1)!.key);
@@ -107,7 +111,7 @@ it("keeps the draw key for tsumogiri and transfers the next wall tile to the CPU
   vi.spyOn(Math, "random").mockReturnValueOnce(0);
   const game = newGame();
   vi.restoreAllMocks();
-  const next = game.play(game.view.legalActions.find((a) => a.type === "discard" && a.tsumogiri));
+  const next = advance(game, game.view.legalActions.find((a) => a.type === "discard" && a.tsumogiri));
   expect(next.scene.seats.me.river[0]?.key).toBe(game.scene.seats.me.drawn?.key);
   expect(next.scene.seats.right.drawn?.key).toBe(game.scene.wall[0]?.key);
 });
@@ -117,13 +121,13 @@ it("moves a discard into a chi and leaves a separate river marker", () => {
   let action: Action | undefined;
   for (let seed = 1; !action && seed <= 500; seed++) {
     const start = dealWithSeed(seed);
-    game = start.play(start.view.legalActions.find((a) => a.type === "discard" && a.tsumogiri && !a.riichi));
-    for (let i = 0; i < 3 && game.view.decisionId === null && !game.result; i++) game = game.play();
+    game = advance(start, start.view.legalActions.find((a) => a.type === "discard" && a.tsumogiri && !a.riichi));
+    for (let i = 0; i < 3 && game.view.decisionId === null && !game.result; i++) game = advance(game);
     action = game.view.legalActions.find((a) => a.type === "chi");
   }
   expect(action).toBeDefined();
   const before = game.scene.seats;
-  const after = game.play(action).scene.seats;
+  const after = advance(game, action).scene.seats;
   const called = before.left.river.at(-1)!;
   expect(after.left.river.at(-1)?.key).not.toBe(called.key);
   const meld = after.me.melds[0]!;
@@ -150,7 +154,7 @@ it("相手の手を開くと3人の手牌がすべて表になり、枚数、牌
       const across = game.handsNow()[(game.view.me + 2) % 4]!;
       expect(seats.across.hand.map(({ face }) => face)).toEqual(across);
     }
-    game = game.play(game.view.legalActions.find((a) => a.type === "pass" || (a.type === "discard" && a.tsumogiri && !a.riichi)));
+    game = advance(game, game.view.legalActions.find((a) => a.type === "pass" || (a.type === "discard" && a.tsumogiri && !a.riichi)));
   }
 });
 
@@ -172,7 +176,7 @@ it("続けて打っても、牌のkeyは重ならず、河はviewと同じで、
         (isCaller && ["minkan", "pon", "chi"].map((type) => view.legalActions.find((a) => a.type === type)).find(Boolean)) ||
         view.legalActions.find((a) => a.type === "pass" || (a.type === "discard" && !a.riichi && a.tsumogiri === (step % 3 > 0))) ||
         view.legalActions.find((a) => a.type === "discard" && !a.riichi);
-      game = game.play(action);
+      game = advance(game, action);
       const { seats } = game.scene;
       const place = `seed ${seed}, step ${step}`;
       const replayed = sceneOf(game.view, undefined, {}, { keys: wallKeys });
@@ -196,3 +200,26 @@ it("続けて打っても、牌のkeyは重ならず、河はviewと同じで、
   expect([...pairs, ...chis].filter((call) => !calls.has(call))).toEqual([]);
   expect([...calls].some((call) => call.startsWith("minkan"))).toBe(true);
 }, 60_000);
+
+it("CPUに渡すのはその席から見えるものだけで、答えはまとめて進む", () => {
+  let game = newGame(undefined, 0);
+  for (let turn = 0; !game.result && turn < 300; turn++) {
+    const { asked, opponents, view } = game;
+    expect(asked.length > 0).toBe(view.decisionId === null);
+    for (const { character, view: seen } of asked) {
+      expect(opponents![seen.me]!.id).toBe(character);
+      expect(seen.legalActions.length).toBeGreaterThan(0);
+      expect(seen.opponentStyles.filter((style) => style !== null)).toEqual(["hidden", "hidden", "hidden"]);
+      expect(Object.keys(seen).sort()).toEqual(Object.keys(view).sort());
+    }
+    game = asked.length > 0 ? game.advance(simpleAnswers(game)) : game.play(view.legalActions.find(({ type }) => type === "pass") ?? view.legalActions.findLast((a) => a.type === "discard" && !a.riichi)!);
+  }
+  expect(game.result).not.toBeNull();
+});
+
+it("三人の相手は重ならず、次の局でも同じ席に座る", () => {
+  const { opponents } = newGame(undefined, 2);
+  expect(opponents![2]).toBeNull();
+  expect(new Set(opponents!.map((each) => each?.id)).size).toBe(4);
+  expect(newGame({ ...FIRST_ROUND, roundNumber: 2 }, 2, opponents).opponents).toBe(opponents);
+});

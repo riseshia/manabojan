@@ -83,6 +83,8 @@ export type TableHandle = { boxOf: (key: string) => ScreenBox | null };
 
 export type TableProps = {
   scene: TableScene;
+  /** 自分、下家、対面、上家の順 */
+  names: string[];
   marks: TableMark[];
   /** 選べる自分の牌のkey */
   selectableKeys: string[];

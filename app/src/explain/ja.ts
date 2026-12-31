@@ -385,7 +385,7 @@ export const ja: Phrasebook = {
     plan: (verdict) => line`${term("oshihiki")}：${PLAN_LABELS[verdict]}`,
   },
   notices: {
-    cpuOnly: () => line`アガリ率などの数値は、このゲームのCPUを相手にしたときの目安です。人が相手だと変わります。`,
+    cpuOnly: () => line`アガリ率などの数値は、このゲームの相手（CPU）と打つときの目安です。人が相手だと変わります。`,
     styleChanged: (standard) => line`打ち方の設定により、推奨打牌が変わっています（標準設定なら${standard}）。`,
     outlineValue: () => line`アガリまでに必要な牌が多い手があるので、その${term("daten")}は大まかな見積もりです。`,
     callProvisional: () => line`鳴くかどうかの順位は暫定です。`,

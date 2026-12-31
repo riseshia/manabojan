@@ -126,11 +126,11 @@ function toRenderTile(
   };
 }
 
-export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ scene, marks, selectableKeys, onIntent, wins }, ref) {
+export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ scene, names, marks, selectableKeys, onIntent, wins }, ref) {
   const lang = useLang();
   const text = useText();
   const tileName = (face: TileFace) => tileText(face, lang).text;
-  const nameOf = (side: Side) => (side === "me" ? text.me : `CPU ${SIDES.indexOf(side)}`);
+  const nameOf = (side: Side) => names[SIDES.indexOf(side)]!;
   const rootRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const [renderer, setRenderer] = useState<Renderer | null>(null);

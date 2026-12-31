@@ -27,7 +27,7 @@ test("高速版のシャンテンと有効牌はコアと一致する", () => {
 
 function option(name: string, gap: number, win: number, plan = "build"): Option {
   const forecast: Forecast = { win, dealIn: 0, dealInNow: 0, points: 1000, han: 1, top: 0 };
-  return { steps: [{ type: "discard", tile: name, tsumogiri: false, riichi: false }], shanten: 1, plan, gap, forecast: () => forecast };
+  return { steps: [{ type: "discard", tile: name, tsumogiri: false, riichi: false }], shanten: 1, ukeire: 10, dealInNow: 0, plan, gap, forecast: () => forecast };
 }
 const style = { width: 0.5, prefer: ({ forecast }: Option) => forecast().win };
 const view = {} as PlayerView;
@@ -59,4 +59,10 @@ test("名前の後に幅を書くと幅だけ変わる", () => {
 test("和了できればスタイルに関係なくエンジンに従う", () => {
   const win = option("1m", 0, 0.1, "win");
   assert.equal(lean([win, option("2m", 0.1, 0.9)], style, view), win);
+});
+
+test("ゲームの相手は、癖と強さの名前で座らせる", () => {
+  assert.equal(styleOf("manyCalls~regular").kind, "opponent");
+  assert.throws(() => styleOf("manyCalls~nothing"));
+  assert.throws(() => styleOf("manyCalls@1"));
 });

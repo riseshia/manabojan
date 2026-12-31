@@ -4,7 +4,8 @@ import { core } from "@core";
 import type { Action } from "@contract";
 import { hasChoice } from "../app/choice";
 import type { Round } from "../app/FinalStandings";
-import { newGame } from "../app/game";
+import { newGame, openGame } from "../app/game";
+import { step } from "../app/testing/step";
 import { historyMatches, playedMatch } from "../dev/scenes";
 import { LangProvider } from "../i18n/LangProvider";
 import { FIRST_ROUND } from "../match/match";
@@ -32,7 +33,7 @@ function playOnScreen() {
         ?? view.legalActions.find((each) => each.type === "discard" && each.riichi) ?? core.simpleCpu(view);
       if (hasChoice(view.legalActions)) decisions.push({ view, action, hands: game.handsNow() });
     }
-    game = game.play(action);
+    game = step(game, action);
   }
   return { game, decisions };
 }
@@ -42,8 +43,9 @@ it("読み直した局は、全員の手牌、自分の決定、結果まで、�
   for (let i = 0; i < 60; i++) {
     const { game, decisions } = playOnScreen();
     const { me } = game.view;
-    saveMatch(withRound({ ...newRecord("single", me), startedAt: i }, game.log, game.result!.scores));
-    const [round] = restoreMatch(loadMatches()[0]!)!.rounds;
+    saveMatch(withRound({ ...newRecord("single", me, game.opponents), startedAt: i }, game.log, game.result!.scores));
+    const { rounds: [round], opponents } = restoreMatch(loadMatches()[0]!)!;
+    expect(openGame(round!.state, me, opponents).opponents).toEqual(game.opponents);
     expect(round!.result).toEqual(game.result);
     expect(decisionsOf(me, round!)).toEqual({ start: FIRST_ROUND, decisions });
     for (const { action } of game.log.moves) types.add(action.type);

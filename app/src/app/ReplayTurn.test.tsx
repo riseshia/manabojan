@@ -18,18 +18,18 @@ const DISCARD: Action = { type: "discard", tile: "3m", tsumogiri: false, riichi:
 function textOf(lang: Lang, legalActions: Action[], action: Action, respondingTo: PlayerView["respondingTo"] = { from: 1, tile: "2p", kind: "discard", seq: 36 }) {
   vi.stubGlobal("localStorage", { getItem: () => lang });
   const view = { me: 2, legalActions, respondingTo } as PlayerView;
-  const html = renderToStaticMarkup(<LangProvider><ReplayTurn view={view} action={action} isShown={() => false} onHover={ignore} onPick={ignore} /></LangProvider>);
+  const html = renderToStaticMarkup(<LangProvider><ReplayTurn view={view} names={["나", "하루", "소라", "렌"]} action={action} isShown={() => false} onHover={ignore} onPick={ignore} /></LangProvider>);
   return html.replace(/<rt>.*?<\/rt>/g, "").replace(/<i [^>]*aria-label="([^"]*)"[^>]*><\/i>/g, "[$1]").replace(/<[^>]+>/g, "");
 }
 
 it("だれのどの牌をどう鳴けたかと、自分の選択を出す", () => {
-  expect(textOf("ko", [PON, LOW, HIGH, PASS], PASS)).toBe("CPU 3의[2통]2통퐁치[1통][3통][3통][4통]내 선택:스루");
-  expect(textOf("ja", [PON, LOW, HIGH, PASS], HIGH)).toBe("CPU 3の[2筒]2筒ポンチー[1筒][3筒][3筒][4筒]あなたの選択：チー[3筒][4筒]");
-  expect(textOf("ko", [PON, PASS], PON)).toBe("CPU 3의[2통]2통퐁가능내 선택:퐁");
+  expect(textOf("ko", [PON, LOW, HIGH, PASS], PASS)).toBe("렌의[2통]2통퐁치[1통][3통][3통][4통]내 선택:스루");
+  expect(textOf("ja", [PON, LOW, HIGH, PASS], HIGH)).toBe("렌の[2筒]2筒ポンチー[1筒][3筒][3筒][4筒]あなたの選択：チー[3筒][4筒]");
+  expect(textOf("ko", [PON, PASS], PON)).toBe("렌의[2통]2통퐁가능내 선택:퐁");
 });
 
 it("ロンと、自分の番のカンも出す", () => {
-  expect(textOf("ko", [{ type: "ron" }, PASS], { type: "ron" })).toBe("CPU 3의[2통]2통론가능내 선택:론");
+  expect(textOf("ko", [{ type: "ron" }, PASS], { type: "ron" })).toBe("렌의[2통]2통론가능내 선택:론");
   expect(textOf("ja", [{ type: "ankan", kind: 0 }, DISCARD], DISCARD, null)).toBe("あなたの番カン[1萬]できるあなたの選択：3萬切り");
 });
 

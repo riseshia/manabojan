@@ -111,7 +111,7 @@ const narrowed = (why: Narrowing | null): Inline[] => {
 };
 
 export const GUIDE_JA: GuideBook = {
-  player: (seat, isDealer) => (isDealer ? line`${term("oya")}のCPU ${seat}` : line`CPU ${seat}`),
+  player: (name, isDealer) => (isDealer ? line`${term("oya")}の${name}` : line`${name}`),
   recommend(subject, { isFold, isCallChoice }) {
     const fold = line`${term("ori")}るのがおすすめです。`;
     switch (subject.type) {

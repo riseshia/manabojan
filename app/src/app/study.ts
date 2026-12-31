@@ -1,22 +1,29 @@
-import type { Action, PlayerView } from "@contract";
+import type { Action, PlayerIndex, PlayerView } from "@contract";
 import { advise, type Advice, type Candidate, NORMAL_STYLE } from "../advisor/index";
+import { type Opponents, namesFrom } from "../cpu/characters";
 import { explain, explainGuide, type Explanation, type GuideText } from "../explain/index";
 import type { Lang } from "../i18n/lang";
 
-export type Study = { advice: Advice; explanation: Explanation; guide: GuideText };
+export type Study = { advice: Advice; explanation: Explanation; guide: GuideText; /** 下家、対面、上家の順 */ opponents: string[] };
 
 /** 言語を切り替えても計算し直さないよう、どの言語の文も作っておく */
 export type Studies = Record<Lang, Study>;
 
-export type StudyRequest = { view: PlayerView; decision: number };
+export type StudyRequest = { view: PlayerView; seated?: Opponents; decision: number };
 export type StudyResponse = { decision: number; studies: Studies | null };
 
-export function studiesOf(view: PlayerView): Studies | null {
+/** seatedは名前を呼ぶためだけに使う。推奨は、だれが相手でも変わらない */
+export function studiesOf(view: PlayerView, seated?: Opponents): Studies | null {
   const advice = advise(view, NORMAL_STYLE);
   if (!advice) return null;
-  const studyIn = (lang: Lang): Study => ({ advice, explanation: explain(advice, lang), guide: explainGuide(advice, lang) });
+  const studyIn = (lang: Lang): Study => {
+    const opponents = namesFrom(seated, view.me, lang);
+    return { advice, opponents, explanation: explain(advice, lang), guide: explainGuide(advice, lang, opponents) };
+  };
   return { ja: studyIn("ja"), ko: studyIn("ko") };
 }
+
+export const opponentName = ({ advice, opponents }: Study, player: PlayerIndex) => opponents[(player - advice.me + 4) % 4 - 1]!;
 
 /** The advisor keeps only one of tsumogiri and tedashi when they discard the same tile. */
 function isSameAction(a: Action, b: Action) {

@@ -2,7 +2,7 @@ import { Fragment } from "react";
 import type { TileFace } from "@contract";
 import { rangeOf, shownWin, type Candidate, type Spread, type Threat } from "../advisor/index";
 import { useText } from "../i18n/LangProvider";
-import type { Study } from "./study";
+import { opponentName, type Study } from "./study";
 import { faceOf, TileFaceImage } from "./Tile";
 
 /** 横軸は点数の対数で、どの牌でも同じ。1,000点から三倍満まで、2倍ごとに同じ幅を取る */
@@ -77,7 +77,7 @@ export function Scores({ study, candidate }: { study: Study; candidate: Candidat
       <span className="hits">
         {shown.map(({ player, forms }) => (
           <Fragment key={player}>
-            {told.length > 1 && <small>{`CPU ${(player - study.advice.me + 4) % 4}`}</small>}
+            {told.length > 1 && <small>{opponentName(study, player)}</small>}
             {forms.map((faces, i) => <span key={i}>{faces.map((face, j) => <TileFaceImage key={j} face={face} />)}</span>)}
           </Fragment>
         ))}

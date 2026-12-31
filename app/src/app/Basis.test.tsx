@@ -5,7 +5,7 @@ import { advise, rangeOf, shownWin, type Advice, type Candidate } from "../advis
 import { EXAMPLES } from "../advisor/testing/examples";
 import { roundViews } from "../advisor/testing/rounds";
 import scenes from "../advisor/testing/studyScenes.json";
-import { explain, explainGuide } from "../explain";
+import { explain, explainGuide, UNNAMED } from "../explain";
 import { LangProvider } from "../i18n/LangProvider";
 import { ko } from "../i18n/text/ko";
 import { Basis } from "./Basis";
@@ -15,7 +15,7 @@ import type { Study } from "./study";
 afterEach(() => vi.unstubAllGlobals());
 
 const advices = [...Object.values(EXAMPLES), ...(Object.values(scenes) as unknown as PlayerView[]), ...roundViews(37).filter((_, index) => index % 4 === 3)].map((view) => advise(view)!);
-const studyOf = (advice: Advice): Study => ({ advice, explanation: explain(advice, "ko"), guide: explainGuide(advice, "ko") }) as Study;
+const studyOf = (advice: Advice): Study => ({ advice, explanation: explain(advice, "ko"), guide: explainGuide(advice, "ko"), opponents: UNNAMED });
 
 /** 期待点数の行の、列ごとのHTML */
 function cellsOf(study: Study, shown: Candidate): string[] {

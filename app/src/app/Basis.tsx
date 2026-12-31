@@ -8,7 +8,7 @@ import { Inlines } from "./Inlines";
 import { comparedWith } from "./ranking";
 import { Hill, topOf } from "./Scores";
 import { discardOf, Name } from "./StudyCard";
-import type { Study } from "./study";
+import { opponentName, type Study } from "./study";
 import { faceOf, TileFaceImage } from "./Tile";
 
 type Progress = Pick<Candidate, "shanten" | "ukeire">;
@@ -122,7 +122,7 @@ export function Basis({ study, shown, isSizer }: BasisProps) {
   const counted = [
     ...progressRows(list).slice(0, advice.brief.isFold ? 1 : undefined), // 役も待ちも決まっていない手の点数は見積もりなので、数えた事実のほうには出さない
     ...(hasWin && list.some(({ shanten }) => shanten === 0) ? [row(text.ronPoints, ron)] : []),
-    ...threats.map((player) => row(text.threat(`CPU ${(player - advice.me + 4) % 4}`), (each) => danger(each, player))),
+    ...threats.map((player) => row(text.threat(opponentName(study, player)), (each) => danger(each, player))),
   ];
   const estimated = [
     ...(hasWin ? [

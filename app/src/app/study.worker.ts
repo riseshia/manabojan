@@ -1,10 +1,10 @@
 import { core } from "@core";
 import { studiesOf, type StudyRequest, type StudyResponse } from "./study";
 
-self.onmessage = ({ data: { view, decision } }: MessageEvent<StudyRequest>) => {
+self.onmessage = ({ data: { view, seated, decision } }: MessageEvent<StudyRequest>) => {
   let studies: StudyResponse["studies"] = null;
   try {
-    studies = studiesOf(view);
+    studies = studiesOf(view, seated);
   } catch (error) {
     console.error(error);
   }

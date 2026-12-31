@@ -28,7 +28,7 @@ type Risk = NonNullable<Effect["risk"]>;
 
 export type GuideBook = {
   /** 親なら、そのことも名前に付ける */
-  player: (seat: number, isDealer: boolean) => Inline[];
+  player: (name: string, isDealer: boolean) => Inline[];
   /** 解説は提案なので、切ることもオリることも、命じずに勧める。isCallChoiceは、見送るのが鳴きのとき */
   recommend: (subject: Subject, choice: { isFold: boolean; isCallChoice: boolean }) => Inline[];
   /** 「〜を切ると」 */
@@ -54,6 +54,9 @@ export type GuideBook = {
   label: Record<PickLabel, Inline>;
   kan: (kan: Kan) => Inline[][];
 };
+
+/** だれが座っているか分からない局面での呼び方 */
+export const UNNAMED = ["CPU 1", "CPU 2", "CPU 3"];
 
 const BOOKS: Record<Lang, GuideBook> = { ja: GUIDE_JA, ko: GUIDE_KO };
 /** 遠い手は完成形まで数えていない推定なので、文では5%刻みにする。それより細かい値を言うと、確かな数に見える */
@@ -86,14 +89,15 @@ const discardOf = ({ steps }: Candidate) => {
 
 const callKey = ({ steps: [first] }: Candidate) => (first.type === "chi" ? `chi:${first.use.join()}` : first.type);
 
-export function explainGuide(advice: Advice, lang: Lang = DEFAULT_LANG): GuideText {
+/** opponentsは、下家、対面、上家の順の名前。推奨には使わず、文で呼ぶだけ */
+export function explainGuide(advice: Advice, lang: Lang = DEFAULT_LANG, opponents: string[] = UNNAMED): GuideText {
   const book = BOOKS[lang];
   const { brief, me, dealer, roundWind, ranking } = advice;
   const candidateOf = new Map(advice.candidates.map((candidate) => [candidate.id, candidate]));
   const best = candidateOf.get(brief.candidateId)!;
   const winds = { seat: (me - dealer + 4) % 4, round: roundWind };
   const names: Names = {
-    winds, playerOf: (player) => book.player((player - me + 4) % 4, player === dealer),
+    winds, playerOf: (player) => book.player(opponents[(player - me + 4) % 4 - 1]!, player === dealer),
     yakuOf: (id) => yakuName(id, winds.seat, winds.round, lang),
   };
   const say = (inlines: Inline[], evidence: TileRef[] = []): GuideLine => ({ inlines, evidence });

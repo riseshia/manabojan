@@ -15,8 +15,8 @@ const TRIALS = 16;
 /** 最初の数巡は河が空で読むものがない */
 const MIN_DISCARDS = 3;
 
-async function playOn(from: RoundState, seats: string[], hero: PlayerIndex, forced: Action[]): Promise<RoundResult> {
-  const players = seats.map((name, player) => seat(name, player as PlayerIndex, []).play);
+async function playOn(from: RoundState, seats: string[], hero: PlayerIndex, forced: Action[], seed: number): Promise<RoundResult> {
+  const players = seats.map((name, player) => seat(name, player as PlayerIndex, [], seed).play);
   const steps = [...forced];
   let state = from;
   for (;;) {
@@ -46,7 +46,7 @@ export async function scenesOf(matches: StyleMatch[], style: string): Promise<Sc
       if (view.players[player].river.length < MIN_DISCARDS) break;
       scenes.push({
         style, matchId: match.id, seats: match.players, view, deviation,
-        actual: resultOf(round), instead: await playOn(decision.state, match.players, player, deviation.top.steps),
+        actual: resultOf(round), instead: await playOn(decision.state, match.players, player, deviation.top.steps, Number(/^s(\d+)/.exec(match.id)![1])),
       });
       break;
     }

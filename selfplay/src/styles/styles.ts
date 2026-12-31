@@ -2,7 +2,7 @@ import { core } from "../../../core/index.ts";
 import { isMenzen, kindOf, removeTiles } from "../../../core/tiles.ts";
 import type { Action, Hand, PlayerIndex, PlayerView } from "../../../core/contract.ts";
 import type { Player } from "../players.ts";
-import { type Forecast, type Option, optionsOf } from "./engine.ts";
+import { type Forecast, type Option, SKILLS, TASTES, decide, optionsOf } from "./engine.ts";
 
 /**
  * スタイルは1位との差がwidth(順位価値)以内の候補の中からのみ選ぶ。
@@ -11,7 +11,9 @@ import { type Forecast, type Option, optionsOf } from "./engine.ts";
 export type Leaning = { kind: "leaning"; width: number; prefer: (option: Option, view: PlayerView) => number };
 /** 弱点は一部の情報を消した視点でエンジンを回す */
 type Blindness = { kind: "blindness"; see: (view: PlayerView) => PlayerView };
-type Style = { kind: "plain" } | Leaning | Blindness | { kind: "kan" };
+/** ゲームの相手。推奨エンジンを使わない */
+type Opponent = { kind: "opponent"; taste: object; skill: object };
+type Style = { kind: "plain" } | { kind: "simple" } | Opponent | Leaning | Blindness | { kind: "kan" };
 
 const EARLY_TURNS = 8;
 /** これより和了しにくい手はスタイルのために鳴かない。降りるか形式テンパイを狙うだけの手で無意味に鳴くことになる */
@@ -47,6 +49,8 @@ function hideRivers(view: PlayerView): PlayerView {
 
 export const STYLES: Record<string, Style> = {
   base: { kind: "plain" },
+  /** coreの単純なCPU。強さを比べるときに座らせる */
+  simpleCpu: { kind: "simple" },
   top: { kind: "leaning", width: 0.8, prefer: (option) => option.forecast().top },
   win: { kind: "leaning", width: 0.8, prefer: (option) => option.forecast().win },
   safe: { kind: "leaning", width: 0.8, prefer: (option) => -option.forecast().dealIn },
@@ -70,8 +74,14 @@ export const STYLES: Record<string, Style> = {
 /** 次の実行で座らせるスタイル。残りは古い結果を出し直すときと、後で見直すときに使う */
 export const CANDIDATES = ["call", "riichi", "dama", "big", "win", "safe", "noRiver"];
 
-/** `call@0.5`のように書くと幅だけ変える */
+/** `call@0.5`のように書くと幅だけ変える。ゲームの相手は`manyCalls~regular`のように癖と強さで書く */
 export function styleOf(name: string): Style {
+  const [tasteId, skillId] = name.split("~") as [string, string?];
+  if (skillId !== undefined) {
+    const [taste, skill] = [TASTES[tasteId], SKILLS[skillId]];
+    if (!taste || !skill) throw new Error(`存在しない相手: ${name}。癖: ${Object.keys(TASTES).join(", ")}、強さ: ${Object.keys(SKILLS).join(", ")}`);
+    return { kind: "opponent", taste, skill };
+  }
   const [id, width] = name.split("@") as [string, string?];
   const style = STYLES[id];
   if (!style) throw new Error(`存在しないスタイル: ${id}。ある名前: ${Object.keys(STYLES).join(", ")}`);
@@ -130,12 +140,17 @@ export type Tally = { player: PlayerIndex; style: string; decisions: number; cal
 export const roundKey = ({ roundWind, roundNumber, honba }: Pick<PlayerView, "roundWind" | "roundNumber" | "honba">) => `${roundWind}-${roundNumber}-${honba}`;
 export const idOf = (steps: Action[]) => JSON.stringify(steps);
 
-/** 一席に座ったスタイル。決定数と、エンジンと違う選択をした場面を併せて残す */
-export function seat(name: string, player: PlayerIndex, deviations: Deviation[]): { play: Player; tally: Tally } {
+/** 局ごとに違う見落としの種。ゲームでは局の初めに乱数で引く */
+const roundSeedOf = ({ roundWind, roundNumber, honba, me }: PlayerView, seed: number) => (((seed * 2 + roundWind) * 4 + roundNumber) * 64 + honba) * 4 + me;
+
+/** 一席に座ったスタイル。決定数と、エンジンと違う選択をした場面を併せて残す。seedは対局のシード */
+export function seat(name: string, player: PlayerIndex, deviations: Deviation[], seed: number): { play: Player; tally: Tally } {
   const style = styleOf(name);
   const tally: Tally = { player, style: name, decisions: 0, calls: 0, kans: 0 };
   const play: Player = (view) => {
     if (view.legalActions.length === 1) return view.legalActions[0]!;
+    if (style.kind === "simple") return core.simpleCpu(view);
+    if (style.kind === "opponent") return decide(view, { taste: style.taste, skill: style.skill, seed: roundSeedOf(view, seed) });
     const options = optionsOf(view);
     const top = options[0]!;
     tally.decisions++;

@@ -1,7 +1,11 @@
 import { expect, test } from "vitest";
+import type { PlayerView } from "@contract";
+import { advise } from "../advisor/index";
 import { EXAMPLES } from "../advisor/testing/examples";
 import { roundViews } from "../advisor/testing/rounds";
-import type { Sentence } from "../explain/index";
+import scenes from "../advisor/testing/studyScenes.json";
+import { opponentsOf } from "../cpu/characters";
+import { plainText, type Sentence } from "../explain/index";
 import { ja } from "../i18n/text/ja";
 import { absentTiles, evidenceKeys, stepMarks } from "./marks";
 import { badgeRank, bestOf, comparedLines, comparedWith, rankOf } from "./ranking";
@@ -109,3 +113,25 @@ test("番が移ったら、前の番の答えは出さず、計算中にする",
   expect(stateOf(answer, { ...before!.view }, "ko")).toEqual({ kind: "computing" });
   expect(stateOf(answer, null, "ko")).toEqual({ kind: "computing" });
 });
+
+test("相手の名前は文にだけ出て、助詞も合い、推奨は変わらない", () => {
+  const seated = opponentsOf(["ren", "haru", "sora", "aoi"]);
+  const views = Object.values(scenes) as unknown as PlayerView[];
+  const said = new Set<string>();
+  for (const view of views) {
+    const named = studiesOf(view, seated)!;
+    expect(named.ko.advice).toEqual(advise(view));
+    for (const lang of ["ja", "ko"] as const) {
+      const { lines, notes } = named[lang].guide;
+      for (const { inlines } of [...lines, ...Object.values(notes).flatMap((note) => note.lines)]) {
+        const text = plainText(inlines, lang);
+        expect(text).not.toMatch(/CPU/);
+        expect(text).not.toMatch(/렌(가|는|를|와)[ ,]|(하루|소라|아오이)(이|은|을|과)[ ,]/);
+        for (const [found] of text.matchAll(/(렌|하루|소라|아오이)(?:이|가|은|는|과|와) /g)) said.add(found);
+      }
+    }
+  }
+  // 終声のある名前とない名前の両方を確かめている
+  expect([...said].some((each) => each.startsWith("렌"))).toBe(true);
+  expect([...said].some((each) => !each.startsWith("렌"))).toBe(true);
+}, 60_000);

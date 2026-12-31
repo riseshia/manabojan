@@ -14,6 +14,8 @@ import { Table3D } from "../table3d/Table3D";
 import { useIsTouch } from "../ui/device";
 import { isClickOfTouch, usePress } from "../ui/press";
 import { Actions, isRiichi, KINDS, targetsOf, type Target } from "./Actions";
+import { namesFrom } from "../cpu/characters";
+import { useCpu } from "../cpu/useCpu";
 import { newRecord, withRound } from "../history/record";
 import { saveMatch } from "../history/store";
 import { waitToDiscard } from "./autoDiscard";
@@ -100,7 +102,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
   const card = useRef<CardHandle>(null);
   const kept = useRef<Kept<Focus, CardState> | null>(opened?.kept ?? null);
   /** この対局の記録。終わった局だけを足していく */
-  const record = useRef(newRecord(mode, game.view.me));
+  const record = useRef(newRecord(mode, game.view.me, game.opponents));
   const viewedAt = useRef(0);
   const pointer = useRef({ x: 0, y: 0 });
   const restingAt = useRef({ x: 0, y: 0 });
@@ -109,6 +111,9 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
   const pressedView = useRef<PlayerView | null>(null);
 
   const { result } = game;
+  const cpuAnswers = useCpu(game.asked);
+  const shownAt = useRef(0);
+  const names = [text.me, ...namesFrom(game.opponents, game.view.me, lang)];
   const isSettled = settledGame === game;
   const round = rounds.at(-1)!;
   const nextRound = result && stepAfter(mode, round.start, result);
@@ -119,7 +124,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
   const canStudy = past !== undefined || (!result && view.decisionId !== null && hasChoice(view.legalActions));
   const isForced = isDiscardForced(view.legalActions);
   const isOpen = canStudy && (past ? isReplayAnswerOn : isAnswerOn);
-  const studyState = useStudy(canStudy ? view : null);
+  const studyState = useStudy(canStudy ? view : null, game.opponents);
   const study = studyState.kind === "ready" ? studyState.study : null;
 
   const { hand, drawn } = scene.seats.me;
@@ -241,22 +246,27 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
     if (nextRound!.kind === "singleEnd") return restart();
     if (nextRound!.kind === "end") return setFinalShown(true);
     setRounds([...rounds, { start: nextRound!.start, decisions: [] }]);
-    setGame(newGame(nextRound!.start, view.me));
+    setGame(newGame(nextRound!.start, view.me, game.opponents));
   }
   function restart() {
     setRounds(NEW_MATCH);
     setFinalShown(false);
     const next = newGame();
-    record.current = newRecord(mode, next.view.me);
+    record.current = newRecord(mode, next.view.me, next.opponents);
     setGame(next);
   }
 
   useEffect(() => {
-    if (result || view.decisionId !== null) return;
+    shownAt.current = performance.now();
+  }, [game]);
+  useEffect(() => {
+    if (!cpuAnswers) return;
     const isRiichi = game.previous && calloutsBetween(game.previous, game.scene).some(({ kind }) => kind === "riichi");
-    const timer = setTimeout(() => setGame(game.play()), CPU_DELAY_MS + (isRiichi ? RIICHI_HOLD_MS : 0));
+    // スルーだけなら待たせない。考えた時間は待ち時間に含める
+    const delay = (cpuAnswers.every(({ type }) => type === "pass") ? 0 : CPU_DELAY_MS) + (isRiichi ? RIICHI_HOLD_MS : 0);
+    const timer = setTimeout(() => setGame(game.advance(cpuAnswers)), delay - (performance.now() - shownAt.current));
     return () => clearTimeout(timer);
-  }, [game, result, view.decisionId]);
+  }, [game, cpuAnswers]);
   const discardDrawn = useEffectEvent(() => discard(drawn!.key));
   useEffect(() => {
     if (!result && !isPaused) return waitToDiscard(game.view, discardDrawn);
@@ -367,7 +377,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
         shown: explained?.kind === "note" ? explained.candidate.id : study?.advice.brief.candidateId,
         title: note && plainText(note.title, lang),
         text: note?.lines.map(({ inlines }) => plainText(inlines, lang)),
-        previous: past ? undefined : round.decisions.at(-1),
+        opponents: game.opponents, previous: past ? undefined : round.decisions.at(-1),
       });
     },
   }));
@@ -386,6 +396,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
       <Table3D
         ref={table}
         scene={scene}
+        names={names}
         marks={tableMarks()}
         selectableKeys={past && !isOpen ? [] : keys}
         wins={isSettled ? [] : winsOf()}
@@ -455,6 +466,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
       {past && (
         <ReplayTurn
           view={view}
+          names={names}
           action={past.action}
           isShown={({ actions }) => (isOpen ? told : hovered())?.actions[0] === actions[0]}
           onHover={(target) => point(target && { kind: "actions", view, target })}
@@ -488,6 +500,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
           result={result!}
           scene={scene}
           me={view.me}
+          names={names}
           indicators={view.doraIndicators}
           step={nextRound!.kind}
           onReplay={round.decisions.length > 0 ? () => replay({ round, index: 0 }) : null}
@@ -500,6 +513,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
           standings={nextRound.standings}
           deposits={nextRound.deposits}
           me={view.me}
+          names={names}
           rounds={rounds}
           onReplay={(round) => replay({ round, index: 0 })}
           onRestart={restart}

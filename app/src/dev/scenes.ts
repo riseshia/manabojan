@@ -6,6 +6,7 @@ import type { Opened } from "../app/App";
 import { openGame } from "../app/game";
 import { sceneOf } from "../app/scene";
 import { decisionsOf, type Move, restoreMatch, type RestoredMatch, type SavedMatch, withRound } from "../history/record";
+import { castFor, type Opponents, opponentsOf } from "../cpu/characters";
 import { FIRST_ROUND, type MatchMode, type RoundStart } from "../match/match";
 import { shuffledWall } from "../match/wall";
 
@@ -14,6 +15,7 @@ export type Copied = {
   mode?: MatchMode;
   view: PlayerView;
   isReplay?: boolean;
+  opponents?: Opponents;
   /** 解説で見ていた行動 */
   looking?: { kind: NonNullable<NonNullable<Opened["kept"]>["viewed"]>["kind"]; actions: Action[] } | null;
 };
@@ -22,9 +24,9 @@ export type Options = { isAnswerOn?: boolean; isBasisOpen: boolean };
 const KEYS = Array.from({ length: 136 }, (_, i) => `scene-${i}`);
 
 /** 自分に見える情報だけでは続きを打てないので、何をしても同じ場面のままにする */
-export function openCopied({ view, isReplay, looking }: Copied, { isAnswerOn, isBasisOpen }: Options): Opened {
+export function openCopied({ view, isReplay, looking, opponents }: Copied, { isAnswerOn, isBasisOpen }: Options): Opened {
   const scene = sceneOf(view, undefined, {}, { keys: KEYS });
-  const game: Opened["game"] = { view, scene, result: null, previous: undefined, handsNow: () => [], log: { wall: [], moves: [] }, play: () => game };
+  const game: Opened["game"] = { view, scene, result: null, previous: undefined, handsNow: () => [], opponents, log: { wall: [], moves: [] }, asked: [], play: () => game, advance: () => game };
   const [action = view.legalActions[0]!] = looking?.actions ?? [];
   const { roundWind, roundNumber, honba, deposits, scores } = view;
   const start = { roundWind, roundNumber, honba, deposits, scores };
@@ -71,9 +73,9 @@ function playRound(start: RoundStart, random: () => number): Played {
 }
 
 /** 四人とも単純なCPUが打った対局。履歴に残るのと同じ形にする */
-export function playedMatch(seed: number, mode: MatchMode, { me = 0, roundLimit = Infinity }: { me?: PlayerIndex; roundLimit?: number } = {}): SavedMatch {
+export function playedMatch(seed: number, mode: MatchMode, { me = 0, roundLimit = Infinity, opponents }: { me?: PlayerIndex; roundLimit?: number; opponents?: Opponents } = {}): SavedMatch {
   const random = randomFrom(seed);
-  let match: SavedMatch = { version: 1, startedAt: Date.UTC(2026, 11, 1 + seed, 12), mode, me, rounds: [] };
+  let match: SavedMatch = { version: 1, startedAt: Date.UTC(2026, 11, 1 + seed, 12), mode, me, rounds: [], ...(opponents && { opponents }) };
   for (let start: RoundStart | null = FIRST_ROUND; start && match.rounds.length < roundLimit; ) {
     const { state, moves } = playRound(start, random);
     match = withRound(match, { wall: state.setup.wall, moves }, core.resultOf(state)!.scores);
@@ -83,8 +85,11 @@ export function playedMatch(seed: number, mode: MatchMode, { me = 0, roundLimit 
   return match;
 }
 
+const seatedWith = (me: PlayerIndex, seed: number) => opponentsOf(castFor(me, randomFrom(seed)));
+
+/** 一番古い一件は、名前のない相手と打った記録 */
 export function historyMatches(): SavedMatch[] {
-  return Array.from({ length: 10 }, (_, i) => playedMatch(10 - i, i % 3 === 1 ? "single" : "east", { me: (i % 4) as PlayerIndex, roundLimit: i === 2 ? 2 : Infinity }));
+  return Array.from({ length: 10 }, (_, i) => playedMatch(10 - i, i % 3 === 1 ? "single" : "east", { me: (i % 4) as PlayerIndex, roundLimit: i === 2 ? 2 : Infinity, opponents: i === 9 ? undefined : seatedWith((i % 4) as PlayerIndex, i) }));
 }
 
 /** 自分がアガった局の、結果か振り返り */
@@ -94,6 +99,6 @@ export function openPlayed(name: "result" | "replay", { isAnswerOn }: Options): 
     const { outcome } = played!.result;
     if (outcome.type !== "win" || outcome.wins[0]!.winner !== 0) continue;
     const round = decisionsOf(0, played!);
-    return { game: openGame(played!.state, 0), round, replayed: name === "replay" ? { round, index: Math.floor(round.decisions.length / 2) } : null, isAnswerOn };
+    return { game: openGame(played!.state, 0, seatedWith(0, 1)), round, replayed: name === "replay" ? { round, index: Math.floor(round.decisions.length / 2) } : null, isAnswerOn };
   }
 }

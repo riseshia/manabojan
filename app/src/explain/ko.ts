@@ -378,7 +378,7 @@ export const ko: Phrasebook = {
     plan: (verdict) => line`${term("oshihiki")}: ${PLAN_LABELS[verdict]}`,
   },
   notices: {
-    cpuOnly: () => line`화료율 같은 수치는 이 게임의 CPU를 상대할 때의 어림값이에요. 사람을 상대하면 달라져요.`,
+    cpuOnly: () => line`화료율 같은 수치는 이 게임의 상대(CPU)와 둘 때의 어림값이에요. 사람을 상대하면 달라져요.`,
     styleChanged: (standard) => line`성향 설정 때문에 추천이 달라졌어요(표준 설정이면 ${standard}).`,
     outlineValue: () => line`화료까지 필요한 패가 많은 손패가 있어서, 그 ${term("daten")}은 대략 어림한 값이에요.`,
     callProvisional: () => line`울지 말지의 순위는 아직 잠정이에요.`,

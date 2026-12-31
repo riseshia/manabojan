@@ -155,6 +155,10 @@ node src/styles/run.ts play    --from 7100001 --blocks 50  --out $DATA          
 node src/styles/run.ts play    --from 7500001 --blocks 100 --out $DATA-solo --solo   # 合否判定。性向1つと基準エンジン3つ、性向ごとに1ブロックに1局
 node src/styles/run.ts overlap --from 7200001 --blocks 20  --out $DATA           # 同じ局面で二つの性向がまったく同じ選択をする割合
 node src/styles/run.ts scenes  --out $DATA                                       # 違う選択をした一手をエンジンどおりに替えて打ち直した結果
+node src/styles/run.ts shown   --from 8200001 --blocks 120 --out $DATA-shown      # 基準エンジンの判断ごとに、見せた値と実際の結果を残す。1ブロック5局
+node src/styles/strength.ts $DATA-solo $DATA-shown                               # 成績、誤差、合否の表
+node src/styles/gauge.ts   $DATA-shown                                           # 見せた値と実際のずれの表
+node src/styles/signs.ts   $DATA-shown $DATA-check base                          # リーチしていない相手がテンパイの気配
 node src/styles/page.ts $DATA $PAGE                                              # 比較表と牌譜をHTML1枚にする
 ```
 
@@ -162,11 +166,22 @@ node src/styles/page.ts $DATA $PAGE                                             
 - 設定の異なる結果が一つのフォルダに混ざらないように、エンジンフォルダ、シード、性向が最初と異なる場合は停止する。同じ`ENGINE_DIR`に別のエンジンを上書きすると検知できないので、コミットごとにフォルダを分ける。
 - `$DATA/summary.html`があれば、ページの最上部にそのまま入れる。人が読んで書いた結論を置く場所である。
 - 結果は`$DATA`の下に、コマンド名のフォルダに分かれる。
+- `shown`と`play --solo`は、`--rival simpleCpu`のように書くと残りの三人を替える。`shown`の1行は`MatchRecord`に判断ごとの記録(`shown.ts`)を加えたもので、相手の手から作った正解(`rons`)を含む。
 - 終わったブロックは飛ばすので、途中で止めても同じコマンドで続きから実行できる。性向の幅や規則をコードで変えた場合は`--out`も変える。
-- ワーカーは8個から始め、ブロックごとに1分間の負荷を見て、全体の負荷が18を超えない範囲で14個まで増やす。
+- ワーカーは8個から始め、ブロックごとに1分間の負荷を見て、全体の負荷が18を超えない範囲で`--workers`(既定は14)まで増やす。
 - `play`の1行は、`MatchRecord`に判断数（`tallies`）とエンジンと違う選択をした判断（`deviations`）を加えたものなので、`check`や`samples`にもそのまま渡せる。
 - エンジンは槓を評価できない。そのため槓の性向だけは幅の代わりに規則で定め、他の性向は槓をしない。
 - `fastCore.ts`はシャンテンと有効牌だけを高速化したコアである。値が同じかは`styles.test.ts`が確認する。
+
+## ゲームの相手（`app/src/cpu/`）
+
+ゲームの相手は推奨エンジンを使わず、人が卓で見て数えられるものだけで打つ。決まりは`rules.ts`、名前と癖と強さの対応は`characters.ts`にある。
+席には`manyCalls~regular`のように、癖と強さの名前で座らせる。癖は`TASTES`、強さは`SKILLS`の名前である。`--rival cast~casual`と書くと、ゲームと同じ選び方の三人が座る。
+
+```sh
+node src/styles/run.ts play --solo --rival cast~casual --styles base --from 9200001 --blocks 120 --workers 4 --out $DATA/ease-casual   # 推奨どおりの一人と、ゲームの相手三人
+node src/styles/pace.ts $DATA/ease-casual                                        # 相手の和了率、放銃率、副露率、リーチ率と、プレイヤー役のテンパイ
+```
 
 ## 選ばなかった行動の価値
 

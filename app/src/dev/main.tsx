@@ -4,6 +4,7 @@ import { LangProvider } from "../i18n/LangProvider";
 import { LANGS } from "../i18n/lang";
 import { History } from "../history/History";
 import { Match } from "../lobby/Lobby";
+import { castFor, opponentsOf } from "../cpu/characters";
 import { type Copied, historyMatches, openCopied, openPlayed, SCENE_NAMES, viewOf } from "./scenes";
 
 const params = new URLSearchParams(location.search);
@@ -19,7 +20,7 @@ window.addEventListener("hashchange", () => location.reload());
 function Scene() {
   const view = name && viewOf(name);
   if (copied) return <Match mode={copied.mode ?? "east"} opened={openCopied(copied, options)} />;
-  if (view) return <Match mode="east" opened={openCopied({ view }, options)} />;
+  if (view) return <Match mode="east" opened={openCopied({ view, opponents: opponentsOf(castFor(view.me, () => 0)) }, options)} />;
   if (name === "result" || name === "replay") return <Match mode="east" opened={openPlayed(name, options)} />;
   if (name === "history" || name === "rounds") {
     const matches = historyMatches();
