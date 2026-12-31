@@ -5,7 +5,7 @@ import { ko } from "./ko";
 /** 値を入れる文も、その場の値で組んで調べる */
 const SAMPLES: Record<string, unknown[][]> = {
   round: [[0, 1], [1, 4]],
-  points: [[1000]], amount: [[25000], [-12000]], ruby: [[true], [false]], effects: [[true], [false]], voice: [[true], [false]],
+  points: [[1000]], amount: [[25000], [-12000]], ruby: [[true], [false]], effects: [[true], [false]], voice: [[true], [false]], replayHands: [[true], [false]],
   discard: [["9s", false], ["0m", true], ["1z", false]],
   useName: [["chi", ["4p", "0p"]], ["kan", ["1z"]]],
   discardName: [["6s", "riichi"], ["6s", "dama"], ["6s", null]], rank: [[1]], shortRank: [[1]], honbaCount: [[2]], depositPoints: [[1000]],
@@ -23,7 +23,7 @@ const SAMPLES: Record<string, unknown[][]> = {
   payers: [[[{ name: "CPU 1", hand: 1000, honba: 100 }, { name: "나", hand: 0, honba: 300 }]]],
   paoReason: [["나", "다이산겐", true], ["CPU 1", "다이산겐", false]],
   place: [[1]], deposits: [[1000]],
-  threat: [["CPU 1"]], footTiles: [[42]],
+  threat: [["CPU 1"]], from: [["CPU 1"]], footTiles: [[42]],
 };
 
 function textsOf(value: unknown, key = ""): string[] {
@@ -43,7 +43,7 @@ it.each([ja, ko])("ふりがなを付けられない所の文には、読みの�
 });
 
 it("keeps the Japanese screen free of Hangul", () => {
-  for (const text of textsOf(ja)) expect(text.replace(/치|퐁|나|만관|다이산겐/g, "")).not.toMatch(/\p{Script=Hangul}|undefined|NaN/u);
+  for (const text of textsOf(ja)) expect(text.replace(/치|퐁|나|만관|다이산겐/g, "")).not.toMatch(/\p{Script=Hangul}|undefined|NaN|期待点(?!数)/u);
 });
 
 it("点数は、韓国語では三桁ごとに区切り、日本語では区切らない", () => {

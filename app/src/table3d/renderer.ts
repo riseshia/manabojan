@@ -5,7 +5,7 @@ import { type Geometry, QUAD, roundedBox } from "./geometry.ts";
 import { seatPoint, SIDES, TILE_DEPTH, TILE_HEIGHT, TILE_WIDTH, TURN } from "./layout.ts";
 import { add, interpolateQuat, lookAt, type Mat4, multiply, normalize, orthographic, type Pose, poseMatrix, scaleBy, type Vec3, yaw } from "./math.ts";
 import {
-  BLUR_FRAGMENT, DEPTH_FRAGMENT, GLOW_FRAGMENT, LIT_FRAGMENT, LIT_VERTEX, MASK_FRAGMENT, SCREEN_VERTEX, SPRITE_FRAGMENT, SPRITE_VERTEX,
+  BLUR_FRAGMENT, DEPTH_FRAGMENT, GLOW_FRAGMENT, litFragment, LIT_VERTEX, MASK_FRAGMENT, SCREEN_VERTEX, SPRITE_FRAGMENT, SPRITE_VERTEX,
 } from "./shaders.ts";
 import { ALL_FACES } from "./tileImages.ts";
 
@@ -68,6 +68,11 @@ const PLAIN: Vec4 = [-1, 0, 1, 0];
 const NO_GLOW: Vec4 = [0, 0, 0, 0];
 const FLOATS_PER_INSTANCE = 24;
 const CONTACT_SPREAD = 0.45;
+/** 布と中央の盤の半分の幅、リーチ棒の位置、影を写す範囲、布の線の両端。線は河と山の間だけに引く */
+type Furniture = { felt: number; console: number; stick: number; shadow: number; guide: [number, number] };
+const FRAMED: Furniture = { felt: 11.4, console: 2.42, stick: 2.73, shadow: 15.5, guide: [3.1, 7.44] };
+// 枠は画面の外に出し、布を画面いっぱいに見せる
+const FRAMELESS: Furniture = { felt: 60, console: 2.9, stick: 3.12, shadow: 19.5, guide: [3.33, 7.74] };
 const LIGHT_SPREAD = 1.1;
 // 光はぼかすので、強調の下絵は画面より粗くてよい
 const GLOW_MAX_HEIGHT = 720;
@@ -75,7 +80,6 @@ const GLOW_MAX_HEIGHT = 720;
 const GLOW_SIGMA = 4.8 / 720;
 
 const LIGHT = normalize([-0.42, 1, 0.3]);
-const LIGHT_VIEW_PROJECTION = multiply(orthographic(15.5, 5, 60), lookAt(scaleBy(LIGHT, 32), [0, 0, 0], [0, 0, -1]));
 
 const at = (position: Vec3, angle = 0): Mat4 => poseMatrix({ position, rotation: yaw(angle), scale: 1 });
 const glowOf = ({ glow }: RenderTile): Vec4 => (glow ? [...glow.color, glow.strength] : NO_GLOW);
@@ -95,7 +99,10 @@ function poseAt({ tile, from }: Motion, t: number): Pose {
 const isSamePose = (a: Pose, b: Pose) =>
   a.scale === b.scale && a.position.every((v, i) => v === b.position[i]) && a.rotation.every((v, i) => v === b.rotation[i]);
 
-export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElement[]): Renderer {
+/** hasFrameは、卓の縁の木の枠を見せるか */
+export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElement[], hasFrame: boolean): Renderer {
+  const { felt, console, stick, shadow, guide } = hasFrame ? FRAMED : FRAMELESS;
+  const lightViewProjection = multiply(orthographic(shadow, 5, 60), lookAt(scaleBy(LIGHT, 32), [0, 0, 0], [0, 0, -1]));
   const canvas = gl.canvas as HTMLCanvasElement;
 
   function createProgram(vertex: string, fragment: string): Program {
@@ -164,7 +171,7 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
     return mesh;
   }
 
-  const lit = createProgram(LIT_VERTEX, LIT_FRAGMENT);
+  const lit = createProgram(LIT_VERTEX, litFragment({ guide, edge: felt - 0.35 }));
   const depth = createProgram(LIT_VERTEX, DEPTH_FRAGMENT);
   const sprite = createProgram(SPRITE_VERTEX, SPRITE_FRAGMENT);
   const glowMask = createProgram(LIT_VERTEX, MASK_FRAGMENT);
@@ -181,12 +188,14 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
   const stickMesh = createSolid([1.45, 0.07, 0.13], 0.05, MATERIAL.stick, []);
   const floorMesh = createSolid([130, 0.1, 60], 0.05, MATERIAL.floor, [at([0, -7, 0])]);
   const furniture = [
-    createSolid([11.4, 0.5, 11.4], 0.05, MATERIAL.felt, [at([0, -0.5, 0])]),
-    createSolid([0.72, 0.85, 12.6], 0.3, MATERIAL.wood, [at([-11.9, -0.12, 0]), at([11.9, -0.12, 0])]),
-    createSolid([11.3, 0.85, 0.72], 0.3, MATERIAL.wood, [at([0, -0.12, -11.9]), at([0, -0.12, 11.9])]),
-    // 卓を奥へ寄せて写すので、手前の縁を伸ばさないと手牌の下に床が見える
-    createSolid([12.6, 0.85, 2.3], 0.3, MATERIAL.wood, [at([0, -0.12, 14.8])]),
-    createSolid([2.42, 0.3, 2.42], 0.12, MATERIAL.console, [at([0, 0.16, 0])]),
+    createSolid([felt, 0.5, felt], 0.05, MATERIAL.felt, [at([0, -0.5, 0])]),
+    ...(hasFrame ? [
+      createSolid([0.72, 0.85, 12.6], 0.3, MATERIAL.wood, [at([-11.9, -0.12, 0]), at([11.9, -0.12, 0])]),
+      createSolid([11.3, 0.85, 0.72], 0.3, MATERIAL.wood, [at([0, -0.12, -11.9]), at([0, -0.12, 11.9])]),
+      // 卓を奥へ寄せて写すので、手前の縁を伸ばさないと手牌の下に床が見える
+      createSolid([12.6, 0.85, 2.3], 0.3, MATERIAL.wood, [at([0, -0.12, 14.8])]),
+    ] : []),
+    createSolid([console, 0.3, console], 0.12, MATERIAL.console, [at([0, 0.16, 0])]),
     stickMesh,
   ];
 
@@ -322,7 +331,7 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
     gl.viewport(0, 0, SHADOW_SIZE, SHADOW_SIZE);
     gl.clear(gl.DEPTH_BUFFER_BIT);
     gl.useProgram(depth.program);
-    gl.uniformMatrix4fv(depth.uniform("uVP"), false, LIGHT_VIEW_PROJECTION);
+    gl.uniformMatrix4fv(depth.uniform("uVP"), false, lightViewProjection);
     [tileMesh, ...furniture].forEach(draw);
     gl.bindTexture(gl.TEXTURE_2D, shadowTexture);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
@@ -334,7 +343,7 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
     gl.uniform1i(lit.uniform("uIsEven"), Number(isEven));
     gl.uniform1f(lit.uniform("uSheen"), sheen);
     gl.uniformMatrix4fv(lit.uniform("uVP"), false, viewProjection);
-    gl.uniformMatrix4fv(lit.uniform("uLightVP"), false, LIGHT_VIEW_PROJECTION);
+    gl.uniformMatrix4fv(lit.uniform("uLightVP"), false, lightViewProjection);
     gl.uniform3f(lit.uniform("uEye"), ...eye);
     gl.uniform3f(lit.uniform("uLight"), ...LIGHT);
     gl.uniform1i(lit.uniform("uShadow"), 0);
@@ -521,7 +530,7 @@ export function createRenderer(gl: WebGL2RenderingContext, images: HTMLImageElem
     setRiichi(sides) {
       setInstances(
         stickMesh,
-        SIDES.filter((side) => sides[side]).map((side) => ({ model: at(seatPoint(side, 0, 0.08, 2.73), TURN[side]), data: PLAIN, glow: NO_GLOW })),
+        SIDES.filter((side) => sides[side]).map((side) => ({ model: at(seatPoint(side, 0, 0.08, stick), TURN[side]), data: PLAIN, glow: NO_GLOW })),
       );
       isShadowStale = true;
       invalidate();

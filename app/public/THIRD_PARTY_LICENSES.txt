@@ -1,0 +1,105 @@
+学ぼうじゃん: 第三者のソフトウェアと素材 / Third-party notices
+
+このゲームのコードと文書はMITライセンスです。次のものは、それぞれの条件に従います。
+The code and documents of this game are under the MIT License. The items below keep their own terms.
+
+==============================================================================
+ゲームに入っているもの / Shipped with the game
+==============================================================================
+
+1. React, React DOM, Scheduler
+   https://github.com/facebook/react
+   MIT License (全文は下のA / full text in A below)
+
+2. 牌の画像 / Tile images (tiles/)
+   FluffyStuff/riichi-mahjong-tiles
+   https://github.com/FluffyStuff/riichi-mahjong-tiles
+   CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+
+3. 打牌の音 / Tile sounds (audio/table-tiles.wav)
+   録音 / Recording: Detective_Lemons
+   https://freesound.org/people/Detective_Lemons/sounds/785585/
+   CC0 1.0 https://creativecommons.org/publicdomain/zero/1.0/
+   編集 / Edit: tsukikage-mahjong
+   https://github.com/hiroshi-manabe/tsukikage-mahjong
+   MIT License (全文は下のB / full text in B below)
+
+4. 声 / Voices (audio/voice/)
+   VOICEVOX:ずんだもん
+   MITライセンスには含まれません。使う人は、次の二つの規約に従ってください。
+   Not covered by the MIT License. Anyone who uses them must follow both terms.
+   https://voicevox.hiroshiba.jp/term/
+   https://zunko.jp/con_ongen_kiyaku.html
+
+5. 題字の書体 / Typeface of the title
+   Zen Kaku Gothic New https://github.com/googlefonts/zen-kakugothic
+   SIL Open Font License 1.1 https://openfontlicense.org/
+   文字をパスにした絵だけを使い、フォントのファイルは含みません。
+   Only outlined letters are used. No font file is included.
+
+==============================================================================
+リポジトリにだけあるもの / Only in the repository
+==============================================================================
+
+6. forecast/weights.ts
+   AkaFox v0.2.0のモデルどうしの対局から学習した重みです。
+   Weights trained on games played by the AkaFox v0.2.0 model.
+   https://github.com/baiweichihu/AkaFox
+   AkaFoxのモデルは、RiichiLabの牌譜で学習されています。
+   The AkaFox model was trained on game records from RiichiLab.
+   https://riichi.dev
+   どちらも / Both: CC BY 4.0 https://creativecommons.org/licenses/by/4.0/
+   AkaFoxのコード(AGPL-3.0-or-later)とモデルは含みません。
+   Neither the code (AGPL-3.0-or-later) nor the model of AkaFox is included.
+
+==============================================================================
+A. React, React DOM, Scheduler
+==============================================================================
+
+MIT License
+
+Copyright (c) Meta Platforms, Inc. and affiliates.
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+B. tsukikage-mahjong
+==============================================================================
+
+MIT License
+
+Copyright (c) 2026 Tsukikage Mahjong contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

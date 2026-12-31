@@ -366,7 +366,7 @@ export type Opinion = {
 /** 解説で比べる数。dealInは、この牌での放銃。topは1位の確率 */
 export type Metric = "win" | "points" | "dealIn" | "ukeire" | "top";
 
-/** 狙える役と、その役でアガる確率、そのときの期待点。いつも一緒に付く役は一つにまとめる。doraは、ほかに役がない行だけ */
+/** 狙える役と、その役でアガる確率、そのときの期待点数。いつも一緒に付く役は一つにまとめる。doraは、ほかに役がない行だけ */
 export type Aim = { ids: AimId[]; win: number; points: number; dora: HeldDora | null };
 
 /** balance = 推奨, highPoints = 現実的な範囲で最も高い役, highChance = アガリ確率が最も高い牌 */
@@ -392,6 +392,12 @@ export type Danger = { code: "THREAT"; tile: TileFace; hits: Threat[]; worst: Pl
 /** 形を崩したせいで作り直すもの。VALUE = 残る対子が役牌だけなので、雀頭にするか、ポンして役にするかのどちらかになる */
 export type Remake = { code: "SET" | "HEAD" } | { code: "VALUE"; tile: TileFace };
 
+/**
+ * 受け入れが少なくなる理由。NO_HEAD = 面子の候補が四つあって雀頭がなく、新しい形を作っても進まない,
+ * BROKEN = 切った牌を使う形が崩れた, SHARED = 同じ牌を二つの形で使っていて、片方がそろうともう片方が崩れる。isCut = 切ったのと同じ牌
+ */
+export type Narrowing = { code: "NO_HEAD" } | { code: "BROKEN"; shape: BrokenShape; tiles: TileFace[] } | { code: "SHARED"; tile: TileFace; isCut: boolean };
+
 /** ある候補を選ぶと失うもの */
 export type Cause =
   /** isLost = もう狙えない。そうでなければ付きにくくなるだけ */
@@ -407,7 +413,7 @@ export type Cause =
   | { code: "NO_YAKU" }
   | { code: "LATER_WAITS" }
   /** 受け入れ(テンパイなら待ち)の枚数が減る */
-  | { code: "FEWER"; from: number; to: number; isWait: boolean }
+  | { code: "FEWER"; from: number; to: number; isWait: boolean; why: Narrowing | null }
   /** テンパイまでに要る枚数がfromからtoに増える。brokenはそのとき崩す形 */
   | { code: "FARTHER"; from: number; to: number; broken: { shape: BrokenShape; tiles: TileFace[] } | null; remake: Remake | null }
   | { code: "BROKEN"; shape: BrokenShape; tiles: TileFace[] }

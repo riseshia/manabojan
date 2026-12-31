@@ -2,6 +2,7 @@ import { useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "re
 import type { TileFace } from "@contract";
 import { glossaryOf, TERM_FACTS, type TermId } from "../explain/index";
 import { useLang, useText } from "../i18n/LangProvider";
+import { useIsTouch } from "../ui/device";
 import type { Study } from "./study";
 import { TileFaceImage } from "./Tile";
 
@@ -12,15 +13,19 @@ const GAP = 6;
 type Props = { study: Study | null; candidateId: string | null };
 type Opened = Props & { element: HTMLElement; isHover: boolean };
 
+/** 解説を開閉するボタン。押しても、開いている窓や根拠は閉じず、開き直したときに戻す */
+export const ANSWER_TOGGLES = ".answerToggle, .keys";
+export const termsIn = (card: Element) => [...card.querySelectorAll<HTMLElement>("[data-term]")];
 const termAt = (target: EventTarget | null) => (target instanceof Element ? target.closest<HTMLElement>("[data-term]") : null);
 
 /**
  * 解説の用語を指すと出る、意味の窓。
  * カードの側に状態を持たせると、語に載せるたびに文がカードに収まるかを測り直すので、親の要素のイベントをここで直接受ける
  */
-export function TermNote({ study, candidateId }: Props) {
+export function TermNote({ study, candidateId, keptTerm }: Props & { keptTerm: number }) {
   const box = useRef<HTMLDivElement>(null);
   const pointerType = useRef("mouse");
+  const isTouch = useIsTouch();
   const [latest, setOpened] = useState<Opened | null>(null);
   // 同じ要素が別の語に使い回されるので、解説が変わったら、指したままでも前の語の窓は出さない
   const opened = latest?.study === study && latest.candidateId === candidateId ? latest : null;
@@ -49,7 +54,8 @@ export function TermNote({ study, candidateId }: Props) {
   const onPointerLeave = useEffectEvent(() => opened?.isHover && setOpened(null));
   const onPointerDown = useEffectEvent((event: PointerEvent) => {
     pointerType.current = event.pointerType;
-    if (element && termAt(event.target) !== element) setOpened(null);
+    const isToggle = event.target instanceof Element && event.target.closest(ANSWER_TOGGLES);
+    if (element && !isToggle && termAt(event.target) !== element) setOpened(null);
   });
   const onClick = useEffectEvent((event: MouseEvent) => {
     const target = pointerType.current === "mouse" ? null : termAt(event.target);
@@ -90,6 +96,10 @@ export function TermNote({ study, candidateId }: Props) {
     return () => events.abort();
   }, []);
 
+  useLayoutEffect(() => {
+    const term = termsIn(box.current!.parentElement!)[keptTerm];
+    if (term) open(term, !isTouch);
+  }, []);
   useLayoutEffect(() => {
     if (!element) return;
     place();

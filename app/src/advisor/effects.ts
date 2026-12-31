@@ -8,6 +8,7 @@ import { discardOf } from "./reasons";
 import { brokenShape, isIsolated } from "./shapes";
 import type { Sight } from "./sight";
 import { countDora, countKinds, faceOf, isHonor, kindOf, shifted, tilesOf } from "./tiles";
+import { narrowingOf } from "./narrowing";
 import type { Candidate, Cause, Chance, Choice, Division, Effect, Hope, Why, LoneHonor, Merit, Metric, Rival, Spread, TileRef, WinReason } from "./types";
 
 type Found = { cause: Cause; evidence: TileRef[] } | null;
@@ -192,6 +193,11 @@ export function createEffects({ sight, drafts, candidates, picks, rival, canBeYa
     return shanten <= TOLD_WIDEST && ukeire.total === widest && ukeire.total > 0 ? { code: "WIDEST", count: ukeire.total } : null;
   }
 
+  function whyNarrower(own: Candidate, other: Candidate, tile: TileFace) {
+    const [mine, theirs] = [own, other].map(({ id, ukeire }) => ({ hand: inputOf.get(id)!.node.hand, ukeire }));
+    return narrowingOf(mine!, theirs!, tile);
+  }
+
   function causesOf(candidate: Candidate, merit: Merit | null, risk: Effect["risk"]): Cause[] {
     const tile = tileOf(candidate);
     const { shanten, ukeire } = candidate;
@@ -212,7 +218,10 @@ export function createEffects({ sight, drafts, candidates, picks, rival, canBeYa
     const from = candidate === best || isCall(candidate) !== isCall(best) || !tile
       ? sameAction.filter((each) => each !== candidate).sort((a, b) => a.shanten - b.shanten || b.ukeire.total - a.ukeire.total)[0] : best;
     if (tile && from && shanten > from.shanten) add(fartherOf(candidate));
-    else if (tile && from && merit?.code !== "WAITS" && shanten === from.shanten && from.ukeire.total - ukeire.total >= Math.max(NOTABLE_UKEIRE, from.ukeire.total * NOTABLE_UKEIRE_RATIO)) add({ code: "FEWER", from: from.ukeire.total, to: ukeire.total, isWait: shanten === 0 });
+    else if (tile && from && merit?.code !== "WAITS" && shanten === from.shanten && from.ukeire.total - ukeire.total >= Math.max(NOTABLE_UKEIRE, from.ukeire.total * NOTABLE_UKEIRE_RATIO)) add({ code: "FEWER", from: from.ukeire.total, to: ukeire.total, isWait: shanten === 0, why: whyNarrower(candidate, from, tile) });
+    // 崩れる形は、枚数の理由として言うか、もっと大きな理由に譲る
+    const fewer = found.find((cause) => cause.code === "FEWER");
+    if (fewer?.code === "FEWER" && fewer.why) found.splice(0, found.length, ...found.filter(({ code }) => code !== "BROKEN"));
     if (!tile && view.respondingTo && unseen[kindOf(view.respondingTo.tile)]! < 3) {
       const called = kindOf(view.respondingTo.tile);
       if (countKinds(restOf(candidate))[called]! >= 2) add({ code: "LAST", tile: view.respondingTo.tile, count: unseen[called]! });

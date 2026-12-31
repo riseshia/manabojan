@@ -18,7 +18,8 @@ precision mediump float; flat in vec4 vGlow; out vec4 frag;
 void main() { frag = vec4(vGlow.rgb * vGlow.a, step(.001, vGlow.a)); }`;
 
 /** vData: 図柄の層（-1は無地）、暗さ、不透明度、ドラなら1。uSheenは光の帯の位置。vGlow: 強調の色と強さ */
-export const LIT_FRAGMENT = `#version 300 es
+/** guideは布に引く線の内側と外側の端、edgeは縁の線の位置。どれも卓の中心からの距離 */
+export const litFragment = ({ guide: [inner, outer], edge }: { guide: [number, number]; edge: number }) => `#version 300 es
 precision highp float; precision highp sampler2DShadow; precision highp sampler2DArray;
 in vec3 vPos, vNor, vLocal, vLocalNor; flat in vec4 vData, vGlow;
 uniform int uMat; uniform vec3 uEye, uLight, uHalf; uniform mat4 uLightVP;
@@ -67,9 +68,9 @@ void main() {
     N = normalize(N + vec3(noise(vPos.xz * 34.) - .5, 0., noise(vPos.zx * 34. + 9.) - .5) * .28);
     spec = 0.;
     float ring = max(abs(vPos.x), abs(vPos.z)), across = abs(abs(vPos.x) - abs(vPos.z));
-    float guide = (1. - smoothstep(.015, .04, across)) * step(3.1, ring) * step(ring, 7.44) + (1. - smoothstep(.015, .04, abs(ring - 7.44)));
+    float guide = (1. - smoothstep(.015, .04, across)) * step(${inner.toFixed(2)}, ring) * step(ring, ${outer.toFixed(2)}) + (1. - smoothstep(.015, .04, abs(ring - ${outer.toFixed(2)})));
     base = mix(base, vec3(.045, .22, .21), min(guide, 1.) * .5);
-    base = mix(base, vec3(.42, .31, .12), (1. - smoothstep(.02, .045, abs(ring - 11.05))) * .55);
+    base = mix(base, vec3(.42, .31, .12), (1. - smoothstep(.02, .045, abs(ring - ${edge.toFixed(2)}))) * .55);
   } else if (uMat == 2) {
     vec2 g = uHalf.z > uHalf.x ? vPos.xz : vPos.zx;
     float grain = fbm(vec2(g.x * 6. + fbm(g * vec2(.8, .25)) * 3., g.y * .35));

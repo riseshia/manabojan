@@ -115,6 +115,13 @@ export function sceneOf(
 }
 
 /** 相手の手牌を開いて見せる。番や河はそのまま */
+/** 振り返りの卓は、記録したviewだけから組み直す。相手の手は、見る設定のときだけ後から載せる */
+const REPLAY_KEYS = Array.from({ length: 136 }, (_, i) => `replay-${i}`);
+export function replaySceneOf({ view, hands }: { view: PlayerView; hands: Hands }, areHandsOpen: boolean): TableScene {
+  const scene = sceneOf(view, undefined, {}, { keys: REPLAY_KEYS });
+  return areHandsOpen ? openHands(scene, view.me, hands) : scene;
+}
+
 export function openHands(scene: TableScene, me: PlayerIndex, hands: Hands): TableScene {
   const seats = { ...scene.seats };
   for (const [offset, side] of SIDES.entries()) {

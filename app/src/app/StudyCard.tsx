@@ -1,4 +1,4 @@
-import { memo, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Action, TileFace } from "@contract";
 import type { Candidate, TileRef } from "../advisor/index";
 import { isSameKan, type GuideLine } from "../explain/index";
@@ -13,7 +13,7 @@ import { Scores } from "./Scores";
 import { Shape } from "./Shape";
 import type { Study } from "./study";
 import type { StudyState } from "./useStudy";
-import { TermNote } from "./TermNote";
+import { TermNote, ANSWER_TOGGLES, termsIn } from "./TermNote";
 import { TileFaceImage } from "./Tile";
 
 /** カードがいま見せている解説。何も指していなければ推奨、牌や行動を指していればその候補 */
@@ -169,7 +169,15 @@ function MoreButton({ isOpen, onToggle }: MoreButtonProps) {
   return <button className="basisToggle" aria-expanded={isOpen} onClick={onToggle}>{isOpen ? text.close : text.open}</button>;
 }
 
+/** 閉じて開いても戻す、カードの中の様子。termは開いている用語の、カードの中での順番 */
+export type CardState = { isBasisOpen: boolean; scrolls: number[]; term: number };
+export type CardHandle = { read: () => CardState };
+const SCROLLERS = [".cardMain:not(.is-sizer)", ".basis:not(.is-sizer)"];
+
 type Props = {
+  ref: Ref<CardHandle>;
+  /** この番で前に閉じたときの様子。開いた瞬間だけ使う */
+  kept: CardState | null;
   state: StudyState;
   /** 解説のない行動ならnull */
   shown: Shown | null;
@@ -183,13 +191,24 @@ type Props = {
 };
 
 /** 手牌のすぐ上に出る、ただ一つの解説。根拠は、牌を移っても開いたままにする */
-export function StudyCard({ state, shown, kind, action, onEnter, onLeave, onPick }: Props) {
+export function StudyCard({ ref, kept, state, shown, kind, action, onEnter, onLeave, onPick }: Props) {
   const text = useText();
-  const [isBasisOpen, setBasisOpen] = useState(false);
+  const [isBasisOpen, setBasisOpen] = useState(kept?.isBasisOpen ?? false);
+  const box = useRef<HTMLElement>(null);
+  useImperativeHandle(ref, () => ({
+    read: () => ({
+      isBasisOpen,
+      scrolls: SCROLLERS.map((name) => box.current!.querySelector(name)?.scrollTop ?? 0),
+      term: termsIn(box.current!).findIndex((term) => term.classList.contains("is-open")),
+    }),
+  }));
+  useLayoutEffect(() => {
+    kept?.scrolls.forEach((top, i) => box.current!.querySelector(SCROLLERS[i]!)?.scrollTo({ top }));
+  }, []);
   useEffect(() => {
     if (!isBasisOpen) return;
-    // 手牌は、根拠を開いたまま見比べるために押すので除く
-    const close = ({ target }: PointerEvent) => target instanceof Element && !target.closest(".card, .table3d-hand") && setBasisOpen(false);
+    // 手牌は、根拠を開いたまま見比べるために押すので除く。解説を閉じるボタンは、開き直したときに根拠も戻すので除く
+    const close = ({ target }: PointerEvent) => target instanceof Element && !target.closest(`.card, .table3d-hand, ${ANSWER_TOGGLES}`) && setBasisOpen(false);
     // スマホの卓はclickを出さないので、押した瞬間を見る
     document.addEventListener("pointerdown", close, true);
     return () => document.removeEventListener("pointerdown", close, true);
@@ -199,6 +218,7 @@ export function StudyCard({ state, shown, kind, action, onEnter, onLeave, onPick
   const more = <MoreButton isOpen={isBasisOpen} onToggle={() => setBasisOpen(!isBasisOpen)} />;
   return (
     <aside
+      ref={box}
       className={`card ui-panel ${study?.advice.kind === "call" ? "is-call" : ""}`}
       aria-label={text.controls.answer}
       // Focus on a button here would make Enter press it instead of discarding the selected tile.
@@ -223,7 +243,7 @@ export function StudyCard({ state, shown, kind, action, onEnter, onLeave, onPick
             </div>
           )}
       </div>
-      <TermNote study={study} candidateId={shown?.kind === "note" ? shown.candidate.id : null} />
+      <TermNote study={study} candidateId={shown?.kind === "note" ? shown.candidate.id : null} keptTerm={kept?.term ?? -1} />
     </aside>
   );
 }

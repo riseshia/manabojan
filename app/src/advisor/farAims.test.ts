@@ -38,7 +38,7 @@ test("必要な牌が河に見えているほど、その役の割合が下が�
   expect(both).toBe(0);
 });
 
-test("遠い手の役は、全体のアガリ確率と期待点に収まる", () => {
+test("遠い手の役は、全体のアガリ確率と期待点数に収まる", () => {
   let far = 0;
   for (const view of roundViews(1).filter((_, i) => i % 3 === 0)) {
     const candidates = advise(view)?.candidates ?? [];

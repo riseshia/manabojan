@@ -14,15 +14,18 @@ import { Table3D } from "../table3d/Table3D";
 import { useIsTouch } from "../ui/device";
 import { isClickOfTouch, usePress } from "../ui/press";
 import { Actions, isRiichi, KINDS, targetsOf, type Target } from "./Actions";
+import { hasChoice, isDiscardForced } from "./choice";
 import { newGame } from "./game";
+import { type Kept, recall } from "./kept";
 import { evidenceKeys, respondingKey, sideOf, stepMarks } from "./marks";
 import { Overlay } from "./Overlay";
 import { badgeRank, bestOf } from "./ranking";
+import { ReplayTurn } from "./ReplayTurn";
 import { Result } from "./Result";
-import { openHands, sceneOf } from "./scene";
+import { replaySceneOf } from "./scene";
 import { FinalStandings, type Round } from "./FinalStandings";
 import { candidatesFor } from "./study";
-import { cardCandidates, cardEvidence, type Shown, StudyCard } from "./StudyCard";
+import { cardCandidates, cardEvidence, type CardHandle, type CardState, type Shown, StudyCard } from "./StudyCard";
 import { CROSSING_MS, LEAVE_DELAY_MS, useLinger } from "./useLinger";
 import { TileFaceImage } from "./Tile";
 import { tileCommand } from "./tileCommand";
@@ -40,8 +43,6 @@ const NEW_MATCH: Round[] = [{ start: FIRST_ROUND, decisions: [] }];
 const DOUBLE_TAP_MS = 400;
 /** これより動いていないマウスは、前の番から手牌の上に置いたままで、牌を指しているのではない */
 const REST_DISTANCE = 6;
-/** 振り返りの卓は、記録したviewだけから組み直す */
-const REPLAY_KEYS = Array.from({ length: 136 }, (_, i) => `replay-${i}`);
 
 /** 解説のカードに出すもの。手牌の1枚か、ボタンの行動。重ねただけのものをEnterで実行しないよう、選んだものだけisPickedにする */
 type Focus = { kind: ActionKind | null; actions: Action[]; key: string | null; isPicked?: boolean };
@@ -50,13 +51,16 @@ type Hover = { kind: "tile"; key: string } | { kind: "actions"; view: PlayerView
 type Props = {
   mode: MatchMode;
   isRubyOn: boolean;
+  /** 振り返りで相手の手を見るか。対局中の卓には使わない */
+  areHandsOpen: boolean;
+  onToggleHands: () => void;
   onExit: () => void;
   /** 今の局面と、出ている解説を写したJSON。プレイヤーが見られる情報だけを入れる */
   snapshot: Ref<Snapshot>;
 };
 export type Snapshot = { read: () => string };
 
-export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
+export function App({ mode, isRubyOn, areHandsOpen, onToggleHands, onExit, snapshot }: Props) {
   const lang = useLang();
   const text = useText();
   const { controls: say } = text;
@@ -64,14 +68,12 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
   const [picked, select] = useState<string | null>(null);
   const [isPickingRiichi, setPickingRiichi] = useState(false);
   const [settledGame, setSettledGame] = useState<typeof game | null>(null);
-  const [isTableShown, setTableShown] = useState(false);
   const [rounds, setRounds] = useState(NEW_MATCH);
   const [isFinalShown, setFinalShown] = useState(false);
   const [replayed, setReplayed] = useState<{ round: Round; index: number } | null>(null);
   /** 一度開いたら、番や局が変わっても、プレイヤーが閉じるまで開いたままにする */
   const [isAnswerOn, setAnswerOn] = useState(false);
   const [isReplayAnswerOn, setReplayAnswerOn] = useState(true);
-  const [areHandsOpen, setHandsOpen] = useState(false);
   const [hover, setHover] = useState<Hover | null>(null);
   /** 解説を開いている間に見ているもの。nullなら最初の1位 */
   const [viewed, setViewed] = useState<Focus | null>(null);
@@ -79,6 +81,8 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
   const [pinned, setPinned] = useState<Focus | null>(null);
   const isTouch = useIsTouch();
   const table = useRef<TableHandle>(null);
+  const card = useRef<CardHandle>(null);
+  const kept = useRef<Kept<Focus, CardState> | null>(null);
   const viewedAt = useRef(0);
   const pointer = useRef({ x: 0, y: 0 });
   const restingAt = useRef({ x: 0, y: 0 });
@@ -92,13 +96,10 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
   const nextRound = result && stepAfter(mode, round.start, result);
   const past = replayed?.round.decisions[replayed.index];
   const view = past?.view ?? game.view;
-  const scene = useMemo(() => {
-    if (!past) return game.scene;
-    const replayScene = sceneOf(past.view, undefined, {}, { keys: REPLAY_KEYS });
-    return areHandsOpen ? openHands(replayScene, past.view.me, past.hands) : replayScene;
-  }, [past, game, areHandsOpen]);
+  const scene = useMemo(() => (past ? replaySceneOf(past, areHandsOpen) : game.scene), [past, game, areHandsOpen]);
   const isChoosingRiichi = past ? isRiichi(past.action) : isPickingRiichi;
-  const canStudy = past !== undefined || (!result && view.decisionId !== null);
+  const canStudy = past !== undefined || (!result && view.decisionId !== null && hasChoice(view.legalActions));
+  const isForced = isDiscardForced(view.legalActions);
   const isOpen = canStudy && (past ? isReplayAnswerOn : isAnswerOn);
   const studyState = useStudy(canStudy ? view : null);
   const study = studyState.kind === "ready" ? studyState.study : null;
@@ -142,17 +143,17 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
     setHover(null);
     show(null);
   }
-  function show(next: Focus | null) {
+  function show(next: Focus | null, pinned = next?.isPicked ? next : null) {
     // 局や見ている番が変わるときも必ずここを通るので、古い解説への切り替えは残らない
     linger.cancel();
     viewedAt.current = performance.now();
     setViewed(next);
-    setPinned(next?.isPicked ? next : null);
+    setPinned(pinned);
   }
   function point(target: Hover | null) {
     setHover(target);
     if (!isOpen) return;
-    const next = target?.kind === "tile" ? tileFocus(target.key) : target && { ...target.target, key: null };
+    const next = target?.kind === "tile" ? (isForced ? null : tileFocus(target.key)) : target && { ...target.target, key: null };
     if (!next) return leaveLater();
     // カードへ斜めに上がる途中で隣の牌をかすめても、読もうとした解説を替えない。牌のすき間ではhoverが空になるので、待っている間も含める
     if (viewed && (hover || linger.isWaiting()) && linger.isRising()) return linger.changeLater(() => setViewed(next), CROSSING_MS);
@@ -166,19 +167,30 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
   function leaveLater() {
     linger.changeLater(() => setViewed(pinned), LEAVE_DELAY_MS);
   }
+  const now = { turn: replayed ?? view, isChoosingRiichi, selected };
   function toggleAnswer() {
     if (past) setReplayAnswerOn(!isOpen);
     else setAnswerOn(!isOpen);
+    if (isOpen) {
+      const left = viewed?.isPicked && viewed.key && discards.has(viewed.key) ? viewed.key : null;
+      kept.current = { ...now, selected: past ? selected : left, viewed, pinned, card: card.current!.read() };
+      show(null);
+      return select(left);
+    }
+    const seen = recall(kept.current, now);
+    kept.current = seen;
+    if (seen) {
+      show(seen.viewed, seen.pinned);
+      return select(null);
+    }
     // 迷っている牌や切ると決めた牌があれば、1位ではなくその牌の判定から見せる
     const isPointing = Math.hypot(pointer.current.x - restingAt.current.x, pointer.current.y - restingAt.current.y) > REST_DISTANCE;
-    const chosen = !isOpen && !past ? (selected ? { ...tileFocus(selected)!, isPicked: true } : isPointing ? hovered() : null) : null;
+    const chosen = !past ? (selected ? { ...tileFocus(selected)!, isPicked: true } : isPointing ? hovered() : null) : null;
     show(chosen);
-    if (isOpen && viewed?.isPicked && viewed.key && discards.has(viewed.key)) select(viewed.key);
-    else select(null);
+    select(null);
   }
   function submit(action: Action, key: string | null = null) {
-    // A forced discard after riichi leaves nothing to look back on.
-    if (view.legalActions.length > 1) setRounds([...rounds.slice(0, -1), { ...round, decisions: [...round.decisions, { view, action, hands: game.handsNow() }] }]);
+    if (hasChoice(view.legalActions)) setRounds([...rounds.slice(0, -1), { ...round, decisions: [...round.decisions, { view, action, hands: game.handsNow() }] }]);
     chooseRiichi(false);
     restingAt.current = pointer.current;
     setGame(game.play(action, key ?? undefined));
@@ -203,7 +215,6 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
     if (round.decisions[index + offset]) replay({ round, index: index + offset });
   }
   function goNext() {
-    setTableShown(false);
     if (nextRound!.kind === "singleEnd") return restart();
     if (nextRound!.kind === "end") return setFinalShown(true);
     setRounds([...rounds, { start: nextRound!.start, decisions: [] }]);
@@ -297,23 +308,31 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
   }
   function firstShown(): Focus | null {
     if (past) return selected ? tileFocus(selected) : { kind: kindOf(past.action), actions: [past.action], key: null };
+    if (isForced) return choiceShown();
     const best = study && bestOf(study, available);
     return best && focusOf(best);
   }
+  /** 切る牌が決まっている番に、カードで解説する行動 */
+  function choiceShown(): Focus | null {
+    const best = study && bestOf(study, targets.flatMap(({ actions }) => actions));
+    return best ? focusOf(best) : targets[0] ? { ...targets[0], key: null } : null;
+  }
   const isMain = !viewed && !past && !isChoosingRiichi;
   const focus = isOpen ? viewed ?? firstShown() : null;
-  const shown = focus && study ? cardCandidates(study, candidatesFor(study, focus.actions)) : [];
-  const explained: Shown | null = isMain ? { kind: "main" } : shown[0] ? { kind: "note", candidate: shown[0] } : null;
+  /** カードが解説するもの。決まった牌は、選んでいても解説しない */
+  const told = focus?.key && isForced ? choiceShown() : focus;
+  const shown = told && study ? cardCandidates(study, candidatesFor(study, told.actions)) : [];
+  const explained: Shown | null = isMain && !(isForced && shown.length === 0) ? { kind: "main" } : shown[0] ? { kind: "note", candidate: shown[0] } : null;
   const evidence = isOpen && study && explained ? cardEvidence(study, explained) : [];
   useImperativeHandle(snapshot, () => ({
     read() {
-      const told = isOpen && study && explained ? study.guide.notes[explained.kind === "main" ? study.advice.brief.candidateId : explained.candidate.id] : undefined;
+      const note = isOpen && study && explained ? study.guide.notes[explained.kind === "main" ? study.advice.brief.candidateId : explained.candidate.id] : undefined;
       return JSON.stringify({
         mode, lang, view, isReplay: past !== undefined,
-        looking: focus && { kind: focus.kind, actions: focus.actions },
+        looking: told && { kind: told.kind, actions: told.actions },
         shown: explained?.kind === "note" ? explained.candidate.id : study?.advice.brief.candidateId,
-        title: told && plainText(told.title, lang),
-        text: told?.lines.map(({ inlines }) => plainText(inlines, lang)),
+        title: note && plainText(note.title, lang),
+        text: note?.lines.map(({ inlines }) => plainText(inlines, lang)),
         previous: past ? undefined : round.decisions.at(-1),
       });
     },
@@ -355,10 +374,12 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
         )}
         {isOpen && (
           <StudyCard
+            ref={card}
+            kept={kept.current?.turn === now.turn ? kept.current.card : null}
             state={studyState}
             shown={explained}
-            kind={focus?.kind ?? null}
-            action={focus?.actions[0] ?? null}
+            kind={told?.kind ?? null}
+            action={told?.actions[0] ?? null}
             onEnter={linger.cancel}
             onLeave={leaveLater}
             onPick={(candidate) => {
@@ -398,11 +419,20 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
         </ul>
       )}
       {past && (
+        <ReplayTurn
+          view={view}
+          action={past.action}
+          isShown={({ actions }) => (isOpen ? told : hovered())?.actions[0] === actions[0]}
+          onHover={(target) => point(target && { kind: "actions", view, target })}
+          onPick={(target) => (isOpen ? show({ ...target, key: null }) : setHover({ kind: "actions", view, target }))}
+        />
+      )}
+      {past && (
         <nav className="actions is-replay" aria-label={say.replay}>
           <span className="actionsLead ui-panel">{replayed!.index + 1} / {replayed!.round.decisions.length}</span>
           <button className="ui-button" disabled={replayed!.index === 0} onClick={() => replayStep(-1)}>{say.previous}</button>
           <button className="ui-button" disabled={replayed!.index === replayed!.round.decisions.length - 1} onClick={() => replayStep(1)}>{say.next}</button>
-          <button className="handsToggle ui-button" onClick={() => setHandsOpen(!areHandsOpen)}>{areHandsOpen ? say.hideHands : say.showHands}</button>
+          <button className="handsToggle ui-button" aria-pressed={areHandsOpen} onClick={onToggleHands}>{areHandsOpen ? say.hideHands : say.showHands}</button>
           <button className="ui-button" onClick={() => replay(null)}>{say.backToResult}</button>
         </nav>
       )}
@@ -419,17 +449,13 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
           </button>
         </p>
       )}
-      {isSettled && !past && isTableShown && (
-        <button className="ui-button backToResult" onClick={() => setTableShown(false)}>{say.backToResult}</button>
-      )}
-      {isSettled && !past && !isTableShown && !isFinalShown && (
+      {isSettled && !past && !isFinalShown && (
         <Result
           result={result!}
           scene={scene}
           me={view.me}
           indicators={view.doraIndicators}
           step={nextRound!.kind}
-          onTable={() => setTableShown(true)}
           onReplay={round.decisions.length > 0 ? () => replay({ round, index: 0 }) : null}
           onNext={goNext}
           onExit={onExit}
@@ -490,7 +516,7 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
     const [steps] = uses.values();
     if (uses.size !== 1 || !steps) {
       // 手牌のどれを使うかはボタンに書いてある事実なので、解説を開かなくても示す
-      const target = focus ?? hovered();
+      const target = told ?? hovered();
       return target?.key === null && target.actions.length === 1 ? ([target.actions[0]!] satisfies [Action]) : null;
     }
     return shown.length === 1 ? steps : ([steps[0]] satisfies [Action]);
@@ -498,7 +524,7 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
 
   /** 同じ牌が複数あるときは、見ている1枚を優先して順位を付ける */
   function handRanks() {
-    if (!study || !isOpen) return [];
+    if (!study || !isOpen || isForced) return [];
     const faces = new Map<string, { key: string; rank: number }>();
     for (const [key, action] of discards) {
       const rank = badgeRank(study, [action]);

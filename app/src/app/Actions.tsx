@@ -13,7 +13,7 @@ export const KINDS: Record<Exclude<Action["type"], "discard">, ActionKind> = {
 
 export const isRiichi = (action: Action) => action.type === "discard" && action.riichi;
 
-function combination(action: Action) {
+export function combination(action: Action) {
   switch (action.type) {
     case "pon":
     case "chi":

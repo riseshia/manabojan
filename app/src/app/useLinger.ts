@@ -11,6 +11,14 @@ const RISE_RATIO = 0.4;
 
 type Trace = Pick<PointerEvent, "clientX" | "clientY" | "timeStamp">;
 
+/** PCのカードは手牌の右上にあるので、動いている向きの先にカードがあるかでも見る。まっすぐ上にあるスマホのカードは、上への動きだけで足りる */
+function isHeadingToCard({ clientX, clientY }: Trace, across: number, rise: number) {
+  const card = document.querySelector(".card")?.getBoundingClientRect();
+  if (!card || across <= 0) return false;
+  const heightAt = (x: number) => clientY - ((x - clientX) / across) * rise;
+  return heightAt(card.right) < card.bottom && heightAt(Math.max(card.left, clientX)) > card.top;
+}
+
 /** カーソルを牌からカードへ運ぶ間、見ていた解説を残す。待っている切り替えは一つだけ持つ */
 export function useLinger() {
   const waiting = useRef<{ timer: number; change: () => void; delay: number } | null>(null);
@@ -32,7 +40,8 @@ export function useLinger() {
     const [first, last] = [trail.current[0], trail.current.at(-1)];
     if (!first || !last) return false;
     const rise = first.clientY - last.clientY;
-    return rise > MIN_RISE && rise > Math.abs(last.clientX - first.clientX) * RISE_RATIO;
+    const across = last.clientX - first.clientX;
+    return rise > MIN_RISE && (rise > Math.abs(across) * RISE_RATIO || isHeadingToCard(last, across, rise));
   }
   function track({ clientX, clientY, timeStamp }: Trace) {
     const recent = trail.current.filter((each) => timeStamp - each.timeStamp < TRAIL_MS);

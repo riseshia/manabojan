@@ -1,5 +1,6 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import type { Snapshot } from "../app/App";
+import { areHandsSavedOpen, saveHandsOpen } from "../app/replayHands";
 import { MATCH_MODES, type MatchMode } from "../match/match";
 import { markCompact } from "../ui/device";
 import { isSoundOn, setSoundOn, type SoundGroup, wakeSound } from "../audio/player";
@@ -27,6 +28,7 @@ function Match({ mode }: { mode: MatchMode }) {
   const menuButton = useRef<HTMLButtonElement>(null);
   const [isMenuOpen, setMenuOpen] = useState(false);
   const [isRubyOn, setRubyOn] = useState(isSavedRubyOn);
+  const [areHandsOpen, setHandsOpen] = useState(areHandsSavedOpen);
   const [sounds, setSounds] = useState({ effects: isSoundOn("effects"), voice: isSoundOn("voice") });
   const snapshot = useRef<Snapshot>(null);
   const [copied, setCopied] = useState<{ isDone: boolean } | null>(null);
@@ -91,6 +93,11 @@ function Match({ mode }: { mode: MatchMode }) {
     setRubyOn(!isRubyOn);
   }
 
+  function toggleHands() {
+    saveHandsOpen(!areHandsOpen);
+    setHandsOpen(!areHandsOpen);
+  }
+
   function toggleSound(group: SoundGroup) {
     setSoundOn(group, !sounds[group]);
     setSounds({ ...sounds, [group]: !sounds[group] });
@@ -104,7 +111,7 @@ function Match({ mode }: { mode: MatchMode }) {
 
   return (
     <div ref={container}>
-      <Game mode={mode} isRubyOn={isRubyOn} onExit={() => history.back()} snapshot={snapshot} />
+      <Game mode={mode} isRubyOn={isRubyOn} areHandsOpen={areHandsOpen} onToggleHands={toggleHands} onExit={() => history.back()} snapshot={snapshot} />
       {copied && !isMenuOpen && <p className="copied ui ui-panel" role="status">{copied.isDone ? say.copied : say.copyFailed}</p>}
       <button ref={menuButton} className="matchMenu ui-button is-icon" aria-label={say.title} aria-haspopup="dialog" onClick={openMenu}>
         <svg viewBox="0 0 22 22" aria-hidden="true">
@@ -115,6 +122,9 @@ function Match({ mode }: { mode: MatchMode }) {
         <button className="ui-button is-main" onClick={() => menu.current!.close()}>{say.resume}</button>
         <button className="ui-button" role="switch" aria-checked={isRubyOn} onClick={toggleRuby}>
           {say.ruby(isRubyOn)}
+        </button>
+        <button className="ui-button" role="switch" aria-checked={areHandsOpen} onClick={toggleHands}>
+          {say.replayHands(areHandsOpen)}
         </button>
         {(["effects", "voice"] as const).map((group) => (
           <button key={group} className="ui-button" role="switch" aria-checked={sounds[group]} onClick={() => toggleSound(group)}>

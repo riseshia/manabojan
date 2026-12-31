@@ -9,7 +9,7 @@ import { term } from "../ui/ruby.tsx";
 import { createCompactStage, createPortraitStage, createWideStage, type Insets, PORTRAIT_ROWS, project, projectTile, type Stage } from "./camera.ts";
 import { drawCenterPanel, panelSignature } from "./centerPanel.ts";
 import { doraKindOf, isRed, kindOf } from "../advisor/tiles";
-import { doraIndicators, layoutTable, type Placement, SIDES, type TableStyle } from "./layout.ts";
+import { doraIndicators, layoutTable, type Placement, RIVER_COLUMN, RIVER_TILES, SIDES, type TableStyle, TILE_DEPTH } from "./layout.ts";
 import { add, type Pose, type Vec3 } from "./math.ts";
 import { createRenderer, type Glow, type Renderer, type RenderTile } from "./renderer.ts";
 import "../ui/theme.css";
@@ -44,44 +44,30 @@ const GLOW: Record<TableMark["kind"], Vec3> = {
 
 const DIM = { tsumogiri: 0.2, behindEvidence: 0.42, unselectable: 0.6 };
 
-/** 左右の名札は手牌の中央の真横、自分と対面は手牌の並び始めの隣。卓の中心に対して点対称になる */
-const PLATE_ANCHOR: Record<Side, Vec3> = {
-  me: [-10.95, 0, 10.7],
-  right: [12.88, 0, 0],
-  across: [7.2, 0, -11.95],
-  left: [-12.88, 0, 0],
-};
-const WIDE_PLATE_REACH = 36;
-function widePlateAt(side: Side, { table, hand }: Stage, unit: number): { x: number; y: number } {
-  const { x, y } = project(side === "me" ? hand : table, PLATE_ANCHOR[side]);
-  return { x, y: Math.max(WIDE_PLATE_REACH * unit, y) };
+/** 縦の画面のほかでは、名札を河と河の間の四隅、その席から見て自分の河の右に置く。横に倒した宣言牌の分も空ける */
+const CORNER_INNER = 3.5;
+const CORNER_SIGN: Record<Side, [x: number, z: number]> = { me: [1, 1], right: [1, -1], across: [-1, -1], left: [-1, 1] };
+const WIDE_PLATE = { width: 140, height: 60, gap: 3 };
+/** overflowは、19枚目から後の捨て牌の数。左右の家の河は名札の側へ伸びるので、そのぶん名札を遠ざける */
+function cornerPlateAt(side: Side, table: Stage["table"], { width, height, gap }: typeof WIDE_PLATE, overflow: number): { x: number; y: number } {
+  const [sx, sz] = CORNER_SIGN[side];
+  const reach = sx === sz ? 0 : overflow * RIVER_COLUMN;
+  // 奥の端は、牌の厚みの分だけ高く写る
+  const { y } = project(table, [sx * 5, sz < 0 ? TILE_DEPTH : 0, sz * (CORNER_INNER + reach)]);
+  const { x } = project(table, [sx * CORNER_INNER, 0, sz * 5]);
+  return { x: sx > 0 ? x : x - width, y: y + sz * (gap + height / 2) };
 }
 /** 宣言の札を出す点。河の3段目の外側で、宣言牌と副露した牌を隠さない */
-const CALLOUT_ANCHOR: Record<Side, Vec3> = { me: [0, 0, 6.8], right: [7.3, 0, 0], across: [0, 0, -8], left: [-7.3, 0, 0] };
+const CALLOUT_ANCHOR: Record<Side, Vec3> = { me: [0, 0, 7.1], right: [7.6, 0, 0], across: [0, 0, -8.3], left: [-7.6, 0, 0] };
 const CALLOUT_MS = 1400;
 /** 画面の端で切れないための、宣言の札の幅の半分 */
 const CALLOUT_REACH = 70;
 /** 同じく、牌に付ける札の幅の半分。「切る」の札は隣の「使う」の札に近いので、狭く見積もる */
 const LABEL_REACH = { discard: 23, name: 36 };
 
-/** スマホの名札 */
+/** 縦の画面の名札 */
 const COMPACT_PLATE = { width: 108, height: 44, margin: 6 };
-/** 右上のメニューと「解説」のボタンの幅。study.cssと同じ */
-const COMPACT_TOP_BUTTONS = 138;
-/** 自分の名札の下に空ける、選んだ牌とその名前の札の高さ */
-const COMPACT_RAISED_ROOM = 46;
-
-/** 横の画面では、右の列の上にあるボタンの並びに下家と対面の名札を続ける */
-function compactPlateAt(side: Side, { table, handTop }: Stage, insets: Insets): { x: number; y: number } {
-  const { width, height, margin } = COMPACT_PLATE;
-  const x = insets.left + margin;
-  const mine = handTop - COMPACT_RAISED_ROOM - height / 2;
-  if (side === "me") return { x, y: mine };
-  if (side === "left") return { x, y: Math.min(project(table, [-RIVER_SIDE, 0, 0]).y, mine - margin - height) };
-  const right = table.width - insets.right - COMPACT_TOP_BUTTONS - width;
-  return { x: side === "right" ? right : right - margin - width, y: insets.top + margin + height / 2 };
-}
-const RIVER_SIDE = 9.5;
+const CORNER_PLATE = { width: 98, height: COMPACT_PLATE.height, gap: 1 };
 
 /** 縦の画面では、相手3人の名札をメニューの左に一行で、自分の名札をボタンの行の左に置く */
 function portraitPlateAt(side: Side, { table, bandTop }: Stage, insets: Insets): { x: number; y: number; width?: number } {
@@ -207,7 +193,7 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
       if (isDisposed) return;
       if (!images) return setStatus("noImages");
       try {
-        created = createRenderer(gl, images);
+        created = createRenderer(gl, images, isPortrait);
         setRenderer(created);
         setStatus("ready");
       } catch (error) {
@@ -239,7 +225,8 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
       canvas.removeEventListener("webglcontextlost", onLost);
       canvas.removeEventListener("webglcontextrestored", restart);
     };
-  }, [contextGeneration]);
+  // 縦と横では、卓の作りが違う
+  }, [contextGeneration, isPortrait]);
 
   const { insets } = size;
   const stage = useMemo(() => {
@@ -358,7 +345,8 @@ export const Table3D = forwardRef<TableHandle, TableProps>(function Table3D({ sc
 
       {SIDES.map((side) => {
         const seat = scene.seats[side];
-        const { x, y, width } = isPortrait ? portraitPlateAt(side, stage, insets) : { ...(isCompact ? compactPlateAt(side, stage, insets) : widePlateAt(side, stage, unit)), width: undefined };
+        const plate = isCompact ? CORNER_PLATE : { width: WIDE_PLATE.width * unit, height: WIDE_PLATE.height * unit, gap: WIDE_PLATE.gap * unit };
+        const { x, y, width } = isPortrait ? portraitPlateAt(side, stage, insets) : { ...cornerPlateAt(side, stage.table, plate, Math.max(0, seat.river.length - RIVER_TILES)), width: undefined };
         return (
           <section key={side} className={`table3d-plate ui-panel is-${side} ${seat.isTurn ? "is-turn" : ""}`} style={{ left: x, top: y, width }}>
             <span className={`ui-wind ${seat.isDealer ? "is-dealer" : ""}`}>{text.winds[seat.wind]}</span>

@@ -1,7 +1,7 @@
 import type { PlayerIndex, TileFace } from "@contract";
 import { isSameForms, worstOf } from "../advisor/danger";
 import { faceOf, isHonor, kindOf } from "../advisor/tiles";
-import type { Danger, Remake, Safety, Threat, WaitShape, WinReason } from "../advisor/types";
+import type { Danger, Remake, Safety, Threat, WaitShape, WinReason, Narrowing } from "../advisor/types";
 import type { Clause, GuideBook, Names, Subject } from "./guide";
 import { join, kindList, line, num, term, tile, tiles } from "./inline";
 import { shapeName } from "./names";
@@ -101,6 +101,15 @@ const restOf = (faces: TileFace[], discard: TileFace | null): Inline[] => {
 const shapeOf = ({ shape, tiles: faces }: { shape: keyof typeof SHAPES; tiles: TileFace[] }): Inline[] =>
   shape === "triplet" ? line`そろった${tile(faces[0]!)}${num(faces.length, "枚")}` : line`${shape === "pair" ? tile(faces[0]!) : tiles(faces)}の${term(SHAPES[shape])}`;
 
+const narrowed = (why: Narrowing | null): Inline[] => {
+  switch (why?.code) {
+    case "NO_HEAD": return line`${term("mentsu")}の候補は四つあっても${term("jantou")}がないので、`;
+    case "BROKEN": return line`${shapeOf(why)}が崩れて、`;
+    case "SHARED": return line`${why.isCut ? "残る" : ""}${tile(why.tile)}を二つの形で同時に使うので、`;
+    default: return [];
+  }
+};
+
 export const GUIDE_JA: GuideBook = {
   player: (seat, isDealer) => (isDealer ? line`${term("oya")}のCPU ${seat}` : line`CPU ${seat}`),
   recommend(subject, { isFold, isCallChoice }) {
@@ -187,7 +196,7 @@ export const GUIDE_JA: GuideBook = {
       case "NO_WAITS": return { and: line`待ちの牌が一枚も残っておらず、`, but: line`待ちの牌が一枚も残っていませんが、`, end: line`待ちの牌が一枚も残っていません。` };
       case "NO_YAKU": return cannot(line`${YAKU}がないのでロン`, "でき");
       case "LATER_WAITS": return verb(line`${term("tenpai")}したときの待ちが少なく`, "なり");
-      case "FEWER": return verb(line`${cause.isWait ? line`待ちの牌` : [term("ukeire")]}が${num(cause.from, "枚")}から${num(cause.to, "枚")}に`, "減り");
+      case "FEWER": return verb(line`${narrowed(cause.why)}${cause.isWait ? line`待ちの牌` : [term("ukeire")]}が${num(cause.from, "枚")}から${num(cause.to, "枚")}に`, "減り");
       case "FARTHER": {
         const lost = cause.broken && (cause.remake?.code === "SET" && cause.broken.shape === "run" ? tiles(cause.broken.tiles) : shapeOf(cause.broken));
         const why = lost ? line`${lost}が崩れて${cause.remake ? remade(cause.remake) : ""}、` : [];

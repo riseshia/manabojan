@@ -420,14 +420,13 @@ type Props = {
   scene: TableScene;
   indicators: string[];
   step: ModeStep["kind"];
-  onTable: () => void;
   /** 振り返る決定がない局ではnull */
   onReplay: (() => void) | null;
   onNext: () => void;
   onExit: () => void;
 };
 
-export function Result({ me, result, scene, indicators, step: matchStep, onTable, onReplay, onNext, onExit }: Props) {
+export function Result({ me, result, scene, indicators, step: matchStep, onReplay, onNext, onExit }: Props) {
   const text = useText();
   const { result: say, calc } = text;
   const { outcome, deltas, scores } = result;
@@ -506,7 +505,6 @@ export function Result({ me, result, scene, indicators, step: matchStep, onTable
         </div>
         <div className="result-foot">
           {win && <button className="ui-button result-open" onClick={() => setStep(0)}>{say.calculation}</button>}
-          <button className="ui-button" onClick={onTable}>{say.showTable}</button>
           {onReplay && <button className="ui-button" onClick={onReplay}>{say.replay}</button>}
           {isSingle && <button className="ui-button" onClick={onExit}>{text.standings.toTitle}</button>}
           <button className="ui-button is-main" onClick={onNext}>{nextNames[matchStep]}</button>

@@ -1,11 +1,12 @@
 import type { ReactNode } from "react";
 import type { PlayerIndex } from "@contract";
-import { aimsOf, isFar, shownWin, type Candidate, type Kan, type Metric } from "../advisor/index";
+import { aimsOf, isFar, rangeOf, shownWin, type Candidate, type Kan, type Metric } from "../advisor/index";
 import { aimName, figure, type Inline } from "../explain/index";
 import { shapeName, shantenName } from "../explain/names";
 import { useText } from "../i18n/LangProvider";
 import { Inlines } from "./Inlines";
 import { comparedWith } from "./ranking";
+import { Hill, topOf } from "./Scores";
 import { discardOf, Name } from "./StudyCard";
 import type { Study } from "./study";
 import { faceOf, TileFaceImage } from "./Tile";
@@ -53,11 +54,12 @@ type BasisProps = { study: Study; shown: Candidate; /** 高さを決めるため
 
 /** 推奨のもとになった材料。見えている牌から数えた事実と、推定した値を分け、見ている候補と比べる候補を並べる */
 export function Basis({ study, shown, isSizer }: BasisProps) {
-  const text = useText().answer.basis;
+  const { basis: text, rough, pointRange } = useText().answer;
   const progressRows = useProgressRows(study);
   const { advice, explanation: { lang } } = study;
   const list = comparedWith(study, shown);
-  const threats = [...new Set(advice.candidates.flatMap(({ danger }) => danger.map(({ player }) => player)))];
+  // 比べる相手がなければ、ほかの牌の危険にも触れない
+  const threats = [...new Set((list.length > 1 ? advice.candidates : list).flatMap(({ danger }) => danger.map(({ player }) => player)))];
   const hasWin = list.some(({ forecast }) => shownWin(forecast.win) > 0);
   const say = (metric: Metric, value: number) => <Inlines inlines={figure(metric, value, lang)} />;
   const row = (label: ReactNode, cell: (each: Candidate) => ReactNode): Row => ({ label, cells: list.map(cell) });
@@ -96,6 +98,27 @@ export function Basis({ study, shown, isSizer }: BasisProps) {
     ));
   }
 
+  /** アガりに向かう候補だけが、分布を持つ */
+  const spreadOf = ({ plan, forecast: { spread, win } }: Candidate) => (plan === "fold" || shownWin(win) === 0 ? null : spread);
+  const top = topOf(list.flatMap((each) => spreadOf(each) ?? []));
+
+  function expected(each: Candidate): ReactNode {
+    const { points, win } = each.forecast;
+    const spread = spreadOf(each);
+    return (
+      <>
+        {say("points", shownWin(win) > 0 ? points ?? 0 : 0)}
+        {spread && (
+          <span className="basisSpread">
+            <Hill spread={spread} top={top} points={points ?? undefined} />
+            <small>{pointRange(...rangeOf(spread))}</small>
+            {spread.isRough && <small className="isRough">{rough}</small>}
+          </span>
+        )}
+      </>
+    );
+  }
+
   const counted = [
     ...progressRows(list).slice(0, advice.brief.isFold ? 1 : undefined), // 役も待ちも決まっていない手の点数は見積もりなので、数えた事実のほうには出さない
     ...(hasWin && list.some(({ shanten }) => shanten === 0) ? [row(text.ronPoints, ron)] : []),
@@ -105,7 +128,7 @@ export function Basis({ study, shown, isSizer }: BasisProps) {
     ...(hasWin ? [
       row(text.aims, aims),
       row(<Inlines inlines={[{ t: "term", id: "winChance" }]} />, ({ forecast }) => say("win", forecast.win)),
-      row(<Inlines inlines={[{ t: "term", id: "expectedPoints" }]} />, ({ forecast }) => say("points", shownWin(forecast.win) > 0 ? forecast.points ?? 0 : 0)),
+      row(<Inlines inlines={[{ t: "term", id: "expectedPoints" }]} />, expected),
     ] : []),
     ...(list.some(discardOf) ? [row(text.dealIn, (each) => (discardOf(each) ? say("dealIn", each.forecast.dealInNow) : "–"))] : []),
     row(text.top, ({ forecast }) => say("top", forecast.top)),

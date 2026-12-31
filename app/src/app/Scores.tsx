@@ -28,10 +28,12 @@ function heightsOf({ scores }: Spread): number[] {
   });
 }
 
-/** アガったときの点の分布。under は、比べる推奨の分布 */
-function Hill({ spread, under }: { spread: Spread; under: Spread | null }) {
+/** 横に並べる山の、そろえた縦の尺 */
+export const topOf = (spreads: Spread[]) => Math.max(FULL_HEIGHT, ...spreads.flatMap(heightsOf));
+
+/** アガったときの点の分布。underは、重ねて比べる推奨の分布。pointsは、山の上に印を付ける期待点数 */
+export function Hill({ spread, under = null, top = topOf(under ? [spread, under] : [spread]), points }: { spread: Spread; under?: Spread | null; top?: number; points?: number }) {
   const [own, other] = [heightsOf(spread), under && heightsOf(under)];
-  const top = Math.max(FULL_HEIGHT, ...own, ...(other ?? []));
   const pathOf = (heights: number[]) => `M0 ${HEIGHT}${heights.map((height, i) => `L${((i / STEPS) * WIDTH).toFixed(1)} ${(HEIGHT - (height / top) * (HEIGHT - 2)).toFixed(1)}`).join("")}L${WIDTH} ${HEIGHT}`;
   const mangan = xOf(doublingsOf(MANGAN));
   return (
@@ -39,6 +41,7 @@ function Hill({ spread, under }: { spread: Spread; under: Spread | null }) {
       {other && <path className="hillUnder" d={pathOf(other)} />}
       <path className="hillOwn" d={pathOf(own)} />
       <path className="hillMangan" d={`M${mangan} 0V${HEIGHT}`} />
+      {points !== undefined && <path className="hillPoints" d={`M${xOf(doublingsOf(points)).toFixed(1)} 0l-3.5 -5h7z`} />}
       <path className="hillBase" d={`M0 ${HEIGHT}H${WIDTH}`} />
     </svg>
   );

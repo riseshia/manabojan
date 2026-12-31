@@ -1,27 +1,22 @@
-/* 下端から、手牌、順位の札、解説のカード、行動のボタンの順に積む。camera.tsのcreateWideStageが、この高さだけ卓を上へ寄せる */
-main { --cardBottom: calc(128 * var(--u)); --cardHeight: calc(112 * var(--u)); --cardTop: calc(var(--cardBottom) + var(--cardHeight)); }
 .actions .ui-button { position: relative; }
 .actions .ui-button[aria-current="true"] { outline: calc(3 * var(--u)) solid var(--ui-pick); outline-offset: calc(2 * var(--u)); }
 .actionRank { position: absolute; top: 0; right: 0; transform: translate(20%, -55%); }
-.actions { position: fixed; z-index: 5; right: calc(50vw - 628 * var(--u)); bottom: calc(var(--cardTop) + 8 * var(--u)); max-width: calc(520 * var(--u)); flex-wrap: wrap; justify-content: flex-end; display: flex; align-items: center; gap: var(--ui-space-3); }
+.actions { position: fixed; z-index: 5; justify-content: flex-end; display: flex; align-items: center; }
 .actionsLead { padding: var(--ui-space-2) var(--ui-space-3); }
 .actions .ui-tile { display: inline-block; margin: 0 calc(1 * var(--u)); }
 /* 鳴き方ごとのボタン。行動の名前と、手牌から使う牌を書く。一段に収めて、自分の河に重ねない */
 .actions .ui-button.is-use { min-width: 0; padding: 0 calc(8 * var(--u)); display: flex; align-items: center; justify-content: center; }
 .useLabel { margin-right: calc(4 * var(--u)); font-size: calc(18 * var(--u)); }
-.actions.is-grid { gap: calc(8 * var(--u)); max-width: calc(540 * var(--u)); }
 html:not(.is-compact) .actions.is-grid .ui-button:not(.is-use) { min-width: calc(96 * var(--u)); }
-html:not(.is-compact) .actions.is-dense { max-width: none; }
 
-/* 手牌の並び始めより左、自分の名札の上 */
-.keys { position: fixed; z-index: 5; left: calc(50vw - 628 * var(--u)); bottom: calc(80 * var(--u)); margin: 0; display: flex; gap: var(--ui-space-2); font-size: calc(13 * var(--u)); line-height: 1.4; white-space: nowrap; color: var(--ui-text-dim); }
+/* 長いときは下へ折り返す。左へ伸ばすと、浮いたツモ牌に重なる */
+.keys { position: fixed; z-index: 5; right: calc(50vw - 628 * var(--u)); top: calc(100vh - var(--frame-space) - 121 * var(--u)); max-width: calc(170 * var(--u)); margin: 0; display: flex; flex-wrap: wrap; justify-content: flex-end; gap: calc(2 * var(--u)) var(--ui-space-2); font-size: calc(13 * var(--u)); line-height: 1.4; white-space: nowrap; color: var(--ui-text-dim); }
 .keys .ui-key { min-width: 0; height: calc(18 * var(--u)); padding: 0 calc(4 * var(--u)); font-size: calc(11 * var(--u)); color: inherit; }
 .keys button { all: unset; cursor: pointer; }
 .keys button:hover { color: var(--ui-text); }
 
-.answerToggle { position: fixed; z-index: 7; top: var(--ui-space-3); right: calc(68 * var(--u)); }
+.answerToggle { position: fixed; z-index: 7; top: calc(var(--frame-space) + var(--ui-space-3)); right: calc(68 * var(--u)); }
 
-.backToResult { position: fixed; z-index: 9; right: max(var(--ui-space-3), 50vw - 628 * var(--u)); top: calc(68 * var(--u)); }
 
 .study { line-break: strict; }
 .study .ui-tile { display: inline-block; width: calc(20 * var(--u)); height: calc(27 * var(--u)); vertical-align: middle; margin: 0 calc(1 * var(--u)) calc(3 * var(--u)); }
@@ -29,25 +24,22 @@ html:not(.is-compact) .actions.is-dense { max-width: none; }
 .study ul { list-style: none; }
 
 /* 手牌とボタンに近い下の辺を固定する。高さは、この番でいちばん長い解説に合わせる */
-.card { position: fixed; z-index: 6; box-sizing: border-box; left: calc(50vw - 350 * var(--u)); width: calc(978 * var(--u)); bottom: var(--cardBottom); max-height: var(--cardHeight); display: flex; flex-direction: column; }
+.card { position: fixed; z-index: 6; box-sizing: border-box; display: flex; flex-direction: column; }
 /* 見えない解説を同じ場所に重ねて、高さだけを借りる */
 :is(.cardStage, .basisStage) { min-height: 0; display: grid; grid-template: minmax(0, 1fr) / minmax(0, 1fr); }
 :is(.cardStage, .basisStage) > * { grid-area: 1 / 1; }
 .is-sizer { visibility: hidden; pointer-events: none; }
-/* 左に文、右に手牌の形と点の分布 */
-.cardMain { box-sizing: border-box; min-height: 0; padding: calc(5 * var(--u)) var(--ui-space-3); display: grid; grid-template: "advice shape" auto "effect scores" auto "effect options" 1fr / minmax(0, 1fr) calc(360 * var(--u)); column-gap: var(--ui-space-4); align-items: start; overflow: hidden; font-size: calc(15 * var(--u)); line-height: 1.42; }
+/* 上から、手牌の形、推奨、「〜を切ると」 */
+.cardMain { box-sizing: border-box; min-height: 0; display: flex; flex-direction: column; align-items: stretch; overflow: hidden; font-size: calc(15 * var(--u)); line-height: 1.42; }
 .cardMain.is-plain { display: block; }
-:is(.advice, .effectText) { text-wrap: pretty; }
-.advice { grid-area: advice; }
 .advice strong { font-size: calc(17 * var(--u)); }
 .advice .ui-badge, .effectText .ui-badge { margin-right: calc(6 * var(--u)); vertical-align: middle; }
-.effect { display: contents; }
-.effectText { grid-area: effect; margin-top: calc(3 * var(--u)); padding-top: calc(3 * var(--u)); border-top: 1px solid var(--ui-line-soft); }
+.effect { border-top: 1px solid var(--ui-line-soft); }
 .effectText strong { color: var(--ui-pick); }
 .effectText strong.is-best { color: var(--ui-advice); }
 
 /* 手牌の形。牌の数が変わっても一行に収める */
-.shape { grid-area: shape; container-type: inline-size; display: flex; gap: calc(9 * var(--u)); --tile: min(calc(24 * var(--u)), (100cqw - var(--gaps) * 9 * var(--u)) / var(--tiles)); }
+.shape { order: -1; container-type: inline-size; display: flex; }
 .shapeGroup { flex: none; text-align: center; white-space: nowrap; }
 .shapeGroup > div { display: flex; justify-content: center; }
 .shapeGroup small { display: block; margin: calc(2 * var(--u)) -4em 0; font-size: calc(11 * var(--u)); line-height: calc(15 * var(--u)); color: var(--ui-text-dim); }
@@ -59,7 +51,7 @@ html:not(.is-compact) .actions.is-dense { max-width: none; }
 .shapeTile.is-shown { outline: calc(2 * var(--u)) solid var(--ui-pick); }
 
 /* 点の範囲と分布 */
-.scores { grid-area: scores; display: flex; align-items: center; gap: calc(7 * var(--u)); min-height: calc(27 * var(--u)); margin-top: calc(2 * var(--u)); white-space: nowrap; }
+.scores { display: flex; align-items: center; gap: calc(7 * var(--u)); min-height: calc(27 * var(--u)); white-space: nowrap; }
 .scores :is(.scoresName, small) { font-size: calc(12 * var(--u)); color: var(--ui-text-dim); }
 .scores small { padding: 0 calc(4 * var(--u)); border: 1px dashed var(--ui-text-dim); border-radius: var(--ui-radius-small); }
 .hill { flex: none; width: calc(96 * var(--u)); height: calc(26 * var(--u)); overflow: visible; }
@@ -67,13 +59,14 @@ html:not(.is-compact) .actions.is-dense { max-width: none; }
 .hillUnder { fill: var(--ui-advice); fill-opacity: 0.22; }
 .hill.is-rough .hillOwn { fill-opacity: 0.16; stroke-dasharray: 3 2.4; }
 .hillMangan { stroke: var(--ui-text-dim); stroke-width: 0.8; stroke-dasharray: 1.5 1.5; }
+.hillPoints { fill: var(--ui-text); }
 .hillBase { stroke: var(--ui-text-dim); stroke-width: 0.8; }
 .hits { display: flex; align-items: center; gap: calc(9 * var(--u)); }
 .hits > span { display: flex; }
 .scores .hits small { padding: 0; border: 0; }
 .hits .ui-tile { width: calc(19 * var(--u)); height: calc(26 * var(--u)); margin: 0; }
 
-.cardMain .options { grid-area: options; display: flex; gap: calc(6 * var(--u)); margin-top: calc(2 * var(--u)); }
+.cardMain .options { display: flex; gap: calc(6 * var(--u)); margin-top: calc(2 * var(--u)); }
 .option { display: flex; align-items: center; gap: calc(5 * var(--u)); height: calc(23 * var(--u)); padding: 0 calc(8 * var(--u)); border: 1px solid var(--ui-line-soft); border-radius: var(--ui-radius-small); background: var(--ui-raised); color: inherit; font: 400 calc(13 * var(--u)) / 1.2 var(--ui-sans); white-space: nowrap; cursor: pointer; }
 .option[aria-current="true"] { border-color: var(--ui-pick); }
 .option .ui-tile { width: calc(13 * var(--u)); height: calc(18 * var(--u)); margin: 0; }
@@ -86,16 +79,10 @@ html:not(.is-compact) .actions.is-dense { max-width: none; }
 
 .card button:focus-visible, .keys button:focus-visible { outline: calc(2 * var(--u)) solid var(--ui-pick); }
 
-/* 根拠はカードの上側に開く。結論の高さは変えず、長ければ根拠の中だけを動かす */
+/* 根拠は、縦の画面ではカードの上側に、横の画面では左に、PCでは下に開く。結論の高さは変えず、長ければ根拠の中だけを動かす */
 .card:has(.basis) { max-height: none; }
 .card:has(.basis) .cardStage { flex: none; max-height: var(--cardHeight); border-top: 1px solid var(--ui-line-soft); }
-/* 右上のメニューに重ねない */
-.basisStage { max-height: calc(100dvh - var(--cardTop) - 64 * var(--u)); }
 .basis { min-height: 0; overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; padding: calc(8 * var(--u)) var(--ui-space-3); font-size: calc(14 * var(--u)); line-height: 1.4; }
-/* 根拠を開いても、鳴きやリーチのボタンを同じ場所で押せるように、結論との間を空ける */
-html:not(.is-compact) main:has(.actions > *) .card:has(.basis) .cardStage { min-height: var(--cardHeight); }
-html:not(.is-compact) main:has(.actions > *) .basisStage { margin-bottom: calc(72 * var(--u)); max-height: calc(100dvh - var(--cardTop) - 136 * var(--u)); }
-html:not(.is-compact) main:has(.basis) .actions { z-index: 7; }
 /* 見出しの列だけ幅を決め、比べる候補の列は同じ幅に分ける */
 .basis table { width: 100%; table-layout: fixed; border-collapse: collapse; margin: calc(4 * var(--u)) 0; }
 .basis :is(th, td) { padding: calc(3 * var(--u)) var(--ui-space-2) calc(3 * var(--u)) 0; text-align: left; vertical-align: baseline; font-weight: 400; }
@@ -112,6 +99,9 @@ html:not(.is-compact) main:has(.basis) .actions { z-index: 7; }
 :is(.basisTiles > span, .basisAim) { vertical-align: top; }
 .basisTiles > span { display: inline-block; margin-right: calc(6 * var(--u)); white-space: nowrap; }
 .basisAim { display: inline-block; margin-right: 1em; }
+.basisSpread { display: flex; flex-wrap: wrap; align-items: center; gap: calc(2 * var(--u)) calc(8 * var(--u)); padding-top: calc(7 * var(--u)); }
+.basisSpread small { margin: 0; }
+.basisSpread .isRough { padding: 0 calc(4 * var(--u)); border: 1px dashed var(--ui-text-dim); border-radius: var(--ui-radius-small); }
 .basisFoot { color: var(--ui-text-dim); font-size: 0.92em; }
 
 /* 横に持ったタブレット。文字は12pxより小さくしない */
@@ -129,9 +119,8 @@ html:not(.is-compact) main:has(.basis) .actions { z-index: 7; }
 .rank { position: absolute; transform: translate(-50%, -100%); line-height: 1.3; }
 
 /* 手牌の上端までの高さ。camera.tsのcreateCompactStageと同じ計算 */
-.is-compact main { --strip: calc(min(52px, (100vw - var(--ui-safe-left) - var(--ui-safe-right) - 12px) / 14.6) * 1.52 + var(--ui-safe-bottom) + 4px); --edge: calc(var(--ui-safe-right) + 6px); --below-menu: calc(var(--ui-safe-top) + 56px); --side: 324px; }
+.is-compact main { --strip: calc(min(46px, (100vw - var(--ui-safe-left) - var(--ui-safe-right) - 12px) / 14.6) * 1.52 + var(--ui-safe-bottom) + 4px); --edge: calc(var(--ui-safe-right) + 6px); --below-menu: calc(var(--ui-safe-top) + 56px); --side: 324px; }
 .is-compact .answerToggle { top: calc(var(--ui-safe-top) + 6px); right: calc(var(--edge) + 50px); min-width: 0; width: 76px; padding: 0; }
-.is-compact .backToResult { top: var(--below-menu); right: var(--edge); }
 
 /* 横の画面は、右の列に上からメニュー、解説、行動のボタンを積む。列の幅はcamera.tsのCOMPACT_SIDE_WIDTHと対になる */
 .is-compact .actions { right: var(--edge); bottom: calc(var(--strip) + 6px); width: var(--side); max-width: none; flex-wrap: nowrap; gap: 6px; }
@@ -151,14 +140,12 @@ html:not(.is-compact) main:has(.basis) .actions { z-index: 7; }
 .is-compact .actionsLead { padding: 4px 8px; font-size: var(--ui-size-sub); line-height: 1.3; }
 
 .is-compact .card { left: auto; right: var(--edge); width: var(--side); bottom: calc(var(--strip) + 62px); max-height: calc(100dvh - var(--below-menu) - var(--strip) - 62px); }
-.is-compact .cardMain { padding: 5px 10px; display: flex; flex-direction: column; align-items: stretch; font-size: 14px; line-height: 1.42; }
+.is-compact .cardMain { padding: 5px 10px; font-size: 14px; line-height: 1.42; }
 /* 列が狭いので、形の絵を上に置き、点の分布は「〜を切ると」の行の右に入れる */
-.is-compact :is(.advice, .effectText) { text-wrap: wrap; }
-.is-compact .shape { order: -1; gap: 7px; margin-bottom: 3px; --tile: min(22px, (100cqw - var(--gaps) * 7px) / var(--tiles)); }
+.is-compact .shape { gap: 7px; margin-bottom: 3px; --tile: min(22px, (100cqw - var(--gaps) * 7px) / var(--tiles)); }
 .is-compact .shapeGroup small { font-size: 10px; line-height: 13px; }
 .is-compact .advice strong { font-size: 15px; }
-.is-compact .effect { display: block; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--ui-line-soft); }
-.is-compact .effectText { margin: 0; padding: 0; border: 0; }
+.is-compact .effect { margin-top: 4px; padding-top: 4px; }
 .is-compact .scores { float: right; min-height: 0; margin: 0 0 0 8px; gap: 5px; }
 .is-compact .scoresName { display: none; }
 .is-compact .scores :is(strong, small) { font-size: 12px; }
@@ -179,7 +166,7 @@ html:not(.is-compact) main:has(.basis) .actions { z-index: 7; }
 .card .is-measuring :is(.basisToggle, .option)::after { display: none; }
 /* 下の余白にはみ出した分はscrollHeightに出ない。余白を枠に置き換えて、縁に付く前に詰める */
 .card .cardMain.is-measuring { padding-bottom: 0; border-bottom: 4px solid transparent; }
-.is-compact .basisStage { max-height: none; flex: 0 1 auto; }
+.is-compact .basisStage { flex: 0 1 auto; }
 .is-compact .basis { font-size: 13px; padding: 6px 10px; }
 .is-compact .basis thead td { width: 6em; }
 .is-compact .basis .ui-tile { width: 17px; height: 23px; }
@@ -199,7 +186,6 @@ html:not(.is-compact) main:has(.basis) .actions { z-index: 7; }
 /* 縦の画面。下から、手牌、選んだ牌が持ち上がる場所、ボタンの行、解説の順に積む。camera.tsのPORTRAIT_ROWSと同じ高さ */
 .is-compact.is-portrait main { --strip: calc((100vw - 6px) / 14.4 * 1.5 + var(--ui-safe-bottom) + 4px); --band: calc(var(--strip) + 62px); --above: calc(var(--band) + 52px); --cardHeight: 212px; }
 .is-compact.is-portrait .answerToggle { top: auto; right: auto; left: calc(var(--ui-safe-left) + 120px); bottom: var(--band); width: 64px; }
-.is-compact.is-portrait .backToResult { top: calc(var(--ui-safe-top) + 50px); }
 /* 「解説」のボタンの右の端が184px。狭い画面では、重なる前に段を分ける */
 .is-compact.is-portrait main .actions { bottom: var(--band); width: auto; max-width: min(206px, 100vw - 190px); flex-wrap: wrap-reverse; }
 .is-compact.is-portrait main .actions .ui-button { min-width: 60px; padding: 0 4px; }
@@ -229,11 +215,39 @@ html:not(.is-compact) main:has(.basis) .actions { z-index: 7; }
   .is-compact.is-portrait main .actions.is-grid { max-width: none; width: calc(100vw - 88px); }
 }
 
-/* 振り返りのボタン。二段に折り返すと、開いた下家の手牌に重なる */
-html:not(.is-compact) .actions.is-replay { max-width: none; flex-wrap: nowrap; }
-html:not(.is-compact) .actions.is-replay .ui-button { height: calc(36 * var(--u)); font-size: calc(17 * var(--u)); }
-/* 横に持ったスマホでは、左の名札が開いた上家の手牌に重なる */
-.is-compact:not(.is-portrait) main:has(.openHands) .table3d-plate:is(.is-left, .is-me) { display: none; }
+/* 振り返りの番号の札の上。下家の手牌より外の、木の床に置く */
+.replayTurn { position: fixed; z-index: 5; box-sizing: border-box; display: grid; line-height: 1.35; }
+.replayTurn p { margin: 0; display: flex; align-items: center; gap: calc(5 * var(--u)); white-space: nowrap; }
+.replayTurn .ui-tile { flex: none; display: inline-block; width: calc(17 * var(--u)); height: calc(23 * var(--u)); }
+.replayTurn .replayTurnOf .ui-tile { width: calc(20 * var(--u)); height: calc(27 * var(--u)); }
+.replayTurn.is-dense .replayTurnCan .ui-tile { width: calc(14 * var(--u)); height: calc(19 * var(--u)); }
+.replayTurn .replayTurnCan { flex-wrap: wrap; }
+.replayTurnCan > span { display: contents; }
+.replayTurnUse { display: inline-flex; }
+.replayTurn button { position: relative; display: flex; align-items: center; gap: calc(4 * var(--u)); min-height: calc(27 * var(--u)); padding: 0 calc(6 * var(--u)); border: 1px solid var(--ui-line-soft); border-radius: var(--ui-radius-small); background: var(--ui-raised); color: inherit; font: 700 1em / 1.2 var(--ui-sans); cursor: pointer; }
+.replayTurn button[aria-current="true"] { border-color: var(--ui-pick); }
+.replayTurn button:focus-visible { outline: calc(2 * var(--u)) solid var(--ui-pick); }
+.replayTurnMine span:first-child, .replayTurnCan > span:last-child:not(:has(button)) { display: block; color: var(--ui-text-dim); }
+.replayTurnMine strong { display: flex; align-items: center; gap: calc(4 * var(--u)); }
+/* 横に持ったスマホでは、左上の角 */
+.is-compact .replayTurn { left: calc(var(--ui-safe-left) + 6px); right: auto; top: calc(var(--ui-safe-top) + 6px); bottom: auto; width: 116px; padding: 4px 5px; gap: 3px; font-size: 12px; }
+.is-compact .replayTurn p { gap: 4px; }
+.is-compact .replayTurn button { min-height: 24px; padding: 0 4px; gap: 3px; }
+.is-compact .replayTurn button::after { content: ""; position: absolute; inset: -8px -1px; }
+.is-compact .replayTurn .ui-tile { width: 13px; height: 18px; }
+/* 縦では、ボタンの行と手牌の間の一行。自分の番は、選んだ牌がそこへ持ち上がるので、名札の下に置く */
+.is-compact.is-portrait .replayTurn { right: var(--edge); width: auto; top: auto; bottom: calc(var(--strip) + 25px); height: 32px; padding: 0 8px; display: flex; align-items: center; justify-content: space-between; gap: 6px; }
+.is-compact.is-portrait .replayTurn.is-own { top: calc(var(--ui-safe-top) + 52px); bottom: auto; }
+/* 鳴き方が多くても、自分の選択は切らさない。はみ出す鳴き方は横に動かして見る */
+.is-compact.is-portrait .replayTurn .replayTurnCan { flex-wrap: nowrap; min-width: 0; overflow-x: auto; scrollbar-width: none; }
+.is-compact.is-portrait .replayTurn button { flex: none; }
+.is-compact.is-portrait .replayTurn.is-dense { padding: 0 5px; gap: 4px; }
+.is-compact .replayTurn.is-dense p, .is-compact .replayTurn.is-dense button { gap: 2px; }
+.is-compact .replayTurn.is-dense .ui-tile { width: 11px; height: 15px; }
+.is-compact .replayTurn.is-dense .replayTurnOf .ui-tile { width: 13px; height: 18px; }
+.is-portrait .replayTurn.is-dense .replayTurnName { display: none; }
+.is-portrait main:has(.replayTurn.is-own) .openHands { top: calc(var(--ui-safe-top) + 94px); }
+
 /* 縦の画面では左右の家の手牌が外に切れるので、卓の奥の空いた所に並べる */
 .openHands { display: none; }
 /* 高さの足りない画面では卓が小さく写り、左右の手牌も収まる */
@@ -244,6 +258,71 @@ html:not(.is-compact) .actions.is-replay .ui-button { height: calc(36 * var(--u)
 .openHands li + li { margin-top: 3px; }
 .openHands .ui-sub { flex: none; width: 20px; }
 .is-portrait .openHands .ui-tile { flex: none; width: min(24px, (100vw - 62px) / 13); height: auto; aspect-ratio: 20 / 27; }
-.is-compact .handsToggle.ui-button { white-space: normal; font-size: 14px; line-height: 1.2; max-width: 84px; word-break: keep-all; }
+.is-compact .handsToggle.ui-button { white-space: normal; font-size: 14px; line-height: 1.2; max-width: 84px; }
 .is-compact.is-portrait main nav.actions .ui-button { min-width: 0; font-size: 15px; }
 .is-compact.is-portrait main nav.actions .handsToggle { flex: 1 0 64px; font-size: 13px; }
+
+/* PC。行動のボタンは手牌の右上に、解説は画面の右上に置く。根拠を開くと下へ伸びるので、カードの文は動かない。自分の手牌、ボタン、メニューのほかには重なってよい */
+html:not(.is-compact) main { --side: calc(272 * var(--u)); --cardUnit: max(0.85px, 1.25 * var(--u)); --cardWidth: calc(620 * var(--u)); --sideRight: calc(50vw - 628 * var(--u)); --cardTop: calc(var(--frame-space) + 12 * var(--u)); --sideBottom: calc(var(--frame-space) + 124 * var(--u)); --sideRow: calc(48 * var(--u)); --sideActions: var(--sideRow); --sideGap: calc(14 * var(--u)); --cardBottom: calc(var(--sideBottom) + var(--sideActions) + var(--sideGap)); --cardHeight: calc(100vh - var(--cardTop) - var(--cardBottom)); }
+html:not(.is-compact) main:not(:has(.actions > *)) { --sideActions: calc(-1 * var(--sideGap)); }
+html:not(.is-compact) main:has(.actions.is-grid) { --sideActions: calc(2 * var(--sideRow) + 6 * var(--u)); }
+html:not(.is-compact) main:has(.actions.is-dense) { --sideActions: calc(3 * var(--sideRow) + 12 * var(--u)); }
+html:not(.is-compact) main:has(.actions.is-replay) { --sideRow: calc(46 * var(--u)); }
+html:not(.is-compact) main:has(.replayTurn) { --turnBottom: calc(var(--sideBottom) + var(--sideActions) + var(--sideGap)); --cardBottom: calc(var(--turnBottom) + 76 * var(--u)); }
+html:not(.is-compact) .card { right: calc(var(--sideRight) + 52 * var(--u)); top: var(--cardTop); width: var(--cardWidth); max-height: var(--cardHeight); }
+/* カードの中は、単位ごと大きくする。文字も牌の絵も点の山も同じ比率で変わる */
+html:not(.is-compact) .card { --u: var(--cardUnit); --ui-size-ruby: calc(11 * var(--u)); --ui-size-sub: calc(15 * var(--u)); --ui-size-body: calc(18 * var(--u)); --ui-space-1: calc(4 * var(--u)); --ui-space-2: calc(8 * var(--u)); --ui-space-3: calc(12 * var(--u)); }
+html:not(.is-compact) .cardMain { padding: calc(8 * var(--u)) calc(9 * var(--u)); }
+html:not(.is-compact) .shape { flex-wrap: wrap; gap: calc(4 * var(--u)) calc(11 * var(--u)); margin-bottom: calc(5 * var(--u)); padding-right: calc(10 * var(--u)); --tile: max(21 * var(--u), min(24 * var(--u), (100cqw - var(--gaps) * 11 * var(--u)) / var(--tiles))); }
+/* PCのカードは幅が広いので、牌の絵を見分けやすい大きさにする。手牌の形は、入りきらなければ縮めずに折り返す */
+html:not(.is-compact) .card .ui-tile { width: calc(26 * var(--u)); height: calc(35 * var(--u)); }
+html:not(.is-compact) .card .shapeTile .ui-tile { width: 100%; height: 100%; }
+html:not(.is-compact) .card .hits .ui-tile { width: calc(25 * var(--u)); height: calc(34 * var(--u)); }
+html:not(.is-compact) .card .option { height: calc(29 * var(--u)); }
+html:not(.is-compact) .card .option .ui-tile { width: calc(17 * var(--u)); height: calc(23 * var(--u)); }
+html:not(.is-compact) .effect { margin-top: calc(6 * var(--u)); padding-top: calc(6 * var(--u)); }
+html:not(.is-compact) .scores { flex-wrap: wrap; margin: 0 0 calc(4 * var(--u)); }
+html:not(.is-compact) .options { flex-wrap: wrap; margin-top: calc(6 * var(--u)); }
+/* 表は結論の下に、同じ幅で付ける。二列の数と点の山が続けて見えるよう、行の間を詰める */
+html:not(.is-compact) .card:has(.basis) { max-height: var(--cardHeight); }
+html:not(.is-compact) .card:has(.basis) .cardStage { border: 0; }
+/* ボタンが二段以上の番は高さが足りないので、ほかの候補のための余白を表に回す。全体の高さは変わらない */
+html:not(.is-compact) main:has(.actions.is-grid) .card:has(.basis) { height: var(--cardHeight); }
+html:not(.is-compact) main:has(.actions.is-grid) .card:has(.basis) .cardMain.is-sizer { display: none; }
+html:not(.is-compact) .card .basisStage { order: 1; flex: 0 1 auto; border-top: 1px solid var(--ui-line-soft); }
+html:not(.is-compact) .basis { padding-block: calc(4 * var(--u)); line-height: 1.3; }
+html:not(.is-compact) .basis table { margin: 0; }
+html:not(.is-compact) .basis :is(th, td) { padding-block: calc(1 * var(--u)); }
+html:not(.is-compact) .basis thead td { width: 8em; }
+html:not(.is-compact) .basis .basisGroup th { padding-top: calc(3 * var(--u)); }
+html:not(.is-compact) .card .basis .ui-tile { width: calc(21 * var(--u)); height: calc(28 * var(--u)); margin-block: 0 calc(1 * var(--u)); }
+/* 山は点数の横、範囲はその下 */
+html:not(.is-compact) .basisSpread { display: contents; }
+html:not(.is-compact) .basisSpread .hill { height: calc(22 * var(--u)); margin: calc(5 * var(--u)) 0 0 calc(8 * var(--u)); vertical-align: bottom; }
+
+html:not(.is-compact) .actions { right: var(--sideRight); bottom: var(--sideBottom); width: var(--side); gap: calc(6 * var(--u)); }
+html:not(.is-compact) .actions .ui-button { box-sizing: border-box; flex: 0 1 calc(140 * var(--u)); min-width: 0; height: var(--sideRow); padding: 0 calc(6 * var(--u)); font-size: calc(18 * var(--u)); }
+html:not(.is-compact) .actions .useLabel { white-space: nowrap; font-size: calc(16 * var(--u)); }
+html:not(.is-compact) .actions.is-grid { display: grid; grid-template-columns: 1fr 1fr; }
+html:not(.is-compact) .actions.is-grid > .ui-badge { position: absolute; right: 0; bottom: calc(100% + 4 * var(--u)); }
+html:not(.is-compact) .actions.is-dense .ui-tile { width: calc(17 * var(--u)); height: calc(23 * var(--u)); }
+/* 七つ以上は三列にし、牌の絵だけで見分ける */
+html:not(.is-compact) .actions.is-dense:has(> .ui-button:nth-of-type(7)) { grid-template-columns: repeat(3, 1fr); }
+html:not(.is-compact) .actions.is-dense:has(> .ui-button:nth-of-type(7)) .useLabel { display: none; }
+html:not(.is-compact) .actionsLead { text-align: center; }
+html:not(.is-compact) .actions.is-replay { gap: calc(5 * var(--u)); }
+html:not(.is-compact) .actions.is-replay .actionsLead { flex: none; box-sizing: border-box; padding: calc(4 * var(--u)); font-size: calc(14 * var(--u)); }
+html:not(.is-compact) .actions.is-replay .ui-button { flex: 1 0 auto; padding: 0 calc(3 * var(--u)); font-size: calc(15 * var(--u)); line-height: 1.15; }
+/* 長い名前だけ二行にする。韓国語は語の途中で折らない */
+html:not(.is-compact) .actions.is-replay .ui-button:is(.handsToggle, :last-child) { flex: 1 0 calc(66 * var(--u)); white-space: normal; }
+html:not(.is-compact) .actions.is-replay .ui-button:last-child { flex-basis: calc(52 * var(--u)); }
+html:lang(ko) .actions.is-replay .ui-button { word-break: keep-all; }
+/* 鳴けた牌の札は、ボタンのすぐ上に置き、カードをその上に積む */
+html:not(.is-compact) .replayTurn { right: var(--sideRight); bottom: var(--turnBottom); width: var(--side); grid-template: "of mine" auto "can can" auto / 1fr auto; gap: calc(3 * var(--u)) calc(8 * var(--u)); padding: calc(5 * var(--u)) calc(9 * var(--u)); font-size: calc(14 * var(--u)); }
+html:not(.is-compact) .replayTurnOf { grid-area: of; }
+html:not(.is-compact) .replayTurnMine { grid-area: mine; }
+html:not(.is-compact) .replayTurnCan { grid-area: can; }
+/* 指で触れる端末では、メニューの左に「解説」のボタンが並ぶ */
+@media (pointer: coarse) {
+  html:not(.is-compact) main { --cardTop: calc(var(--frame-space) + var(--ui-space-3) + max(52px, 52 * var(--u))); }
+}

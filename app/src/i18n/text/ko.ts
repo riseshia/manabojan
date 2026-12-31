@@ -55,6 +55,7 @@ export const ko: Text = {
     ruby: (isOn) => `후리가나: ${isOn ? "켬" : "끔"}`,
     effects: (isOn) => `효과음: ${isOn ? "켬" : "끔"}`,
     voice: (isOn) => `목소리: ${isOn ? "켬" : "끔"}`,
+    replayHands: (isOn) => `복기에서 상대 패 보기: ${isOn ? "켬" : "끔"}`,
     estimateNote: `해설의 확률과 평균 ${word("daten")}은 CPU를 상대할 때의 추정값이에요.`,
     language: "화면 언어",
     copy: "지금 상황 복사 (C)",
@@ -86,6 +87,7 @@ export const ko: Text = {
     compare: "다른 후보",
     confirm: "실행",
   },
+  replayTurn: { label: "이번 차례에 할 수 있던 것", from: (name) => `${name}의`, own: "내 차례", can: "가능", mine: "내 선택:" },
   marks: { use: "사용", discard: "버리기", discarded: "버린 패" },
 
   answer: {
@@ -118,7 +120,6 @@ export const ko: Text = {
     noWebgl: "탁자를 표시할 수 없어요. 브라우저 설정에서 WebGL2와 하드웨어 가속을 켜 주세요.",
     noImages: "패 그림을 불러오지 못했어요. 통신 상태를 확인하고 다시 불러와 주세요.",
     reload: "다시 불러오기",
-    remaining: "패산",
     dora: "도라 표시패",
     honbaCount: (count) => `${count}${ROUND_TERMS_KO.honba.text}`,
     depositPoints: (points) => `${ROUND_TERMS_KO.deposits.text} ${withCommas(points)}`,
@@ -154,7 +155,6 @@ export const ko: Text = {
     noten: NOTEN,
     stickIncluded: `${STICK} -1,000 포함`,
     calculation: "점수 계산",
-    showTable: "탁자 보기",
     replay: "이번 국 복기",
     toStandings: "최종 순위",
     nextRound: "다음 국",

@@ -6,6 +6,8 @@
 :root {
   /* 1280x720で1px。窓に合わせて全体が同じ比率で伸びる */
   --u: min(calc(100vw / 1280), calc(100vh / 720));
+  /* PCの対局は16:9の枠に置き、枠を窓の中央に寄せる。その上と下の余白 */
+  --frame-space: calc((100vh - 720 * var(--u)) / 2);
 
   /* ノッチとホームバー */
   --ui-safe-left: env(safe-area-inset-left, 0px);
@@ -34,9 +36,9 @@
 
   --ui-digits: "Segoe UI", Arial, sans-serif;
 
-  --ui-size-ruby: calc(11 * var(--u));
-  --ui-size-sub: calc(15 * var(--u));
-  --ui-size-body: calc(18 * var(--u));
+  --ui-size-ruby: max(8px, 11 * var(--u));
+  --ui-size-sub: max(11px, 15 * var(--u));
+  --ui-size-body: max(12px, 18 * var(--u));
   --ui-size-title: calc(26 * var(--u));
   --ui-size-hero: calc(48 * var(--u));
 

@@ -84,4 +84,8 @@ node harness/run.ts --quick    # --quickを外すと全件
 - 声：VOICEVOX:ずんだもん
 - 題字の書体：[Zen Kaku Gothic New](https://github.com/googlefonts/zen-kakugothic)（SIL OFL 1.1）。文字をパスにして使い、フォントは含まない
 
-出どころと条件の原文は`app/public/tiles/`と`app/public/audio/`にある。このリポジトリ自体のライセンスは未定。
+出どころと条件の原文は`app/public/tiles/`と`app/public/audio/`にある。
+
+## ライセンス
+
+コードと文書は[MIT](LICENSE)。素材、ゲームに入っているライブラリ、`forecast/weights.ts`はそれぞれの条件に従う。一覧と全文は[THIRD_PARTY_LICENSES.txt](app/public/THIRD_PARTY_LICENSES.txt)にあり、公開したゲームと一緒に配る。

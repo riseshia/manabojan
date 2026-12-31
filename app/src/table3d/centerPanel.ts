@@ -21,9 +21,11 @@ const SEGMENTS: Record<string, string> = {
   "5": "afgcd", "6": "afgedc", "7": "abc", "8": "abcdefg", "9": "abcdfg",
 };
 
-/** 全自動卓の表示器に似せた7セグメントの数字 */
-function drawDigits(c: CanvasRenderingContext2D, text: string, left: number, top: number, height: number) {
+/** 全自動卓の表示器に似せた7セグメントの数字を、(x, y)を中心に描く */
+function drawDigits(c: CanvasRenderingContext2D, text: string, x: number, y: number, height: number) {
   const width = height * 0.54;
+  const advance = height * 0.68;
+  const slant = height * 0.08;
   const bar = height * 0.135;
   const upright = height / 2 - bar * 0.9;
   const shapes: Record<string, [number, number, number, number]> = {
@@ -36,8 +38,8 @@ function drawDigits(c: CanvasRenderingContext2D, text: string, left: number, top
     c: [width - bar, height / 2 + bar * 0.3, bar, upright],
   };
   c.save();
-  c.translate(left, top);
-  c.transform(1, 0, -0.08, 1, height * 0.08, 0);
+  c.translate(x - (advance * (text.length - 1) + width + slant) / 2, y - height / 2);
+  c.transform(1, 0, -0.08, 1, slant, 0);
   for (const character of text) {
     for (const [segment, shape] of Object.entries(shapes)) {
       c.fillStyle = SEGMENTS[character]!.includes(segment) ? IVORY : "#ffffff09";
@@ -45,7 +47,7 @@ function drawDigits(c: CanvasRenderingContext2D, text: string, left: number, top
       c.roundRect(...shape, bar * 0.4);
       c.fill();
     }
-    c.translate(height * 0.68, 0);
+    c.translate(advance, 0);
   }
   c.restore();
 }
@@ -101,10 +103,7 @@ export function drawCenterPanel(c: CanvasRenderingContext2D, scene: TableScene, 
   c.fillText(ja.round(scene.roundWind, scene.roundNumber), center, titleY, 490);
   c.font = `700 92px ${TEXT_FONT[lang]}`;
   stakes.forEach((stake, i) => c.fillText(stake, center, titleY + 144 + i * 106 - stakes.length * 12, 490));
-  c.font = `700 84px ${TEXT_FONT[lang]}`;
-  c.fillText(text.table.remaining, 392, restY);
-  const digits = stakes.length === 2 ? 112 : 142;
-  drawDigits(c, String(scene.wallCount), 500, restY + 1 - digits / 2, digits);
+  drawDigits(c, String(scene.wallCount), center, restY, stakes.length === 2 ? 116 : 164);
   SIDES.forEach((side) => drawSeat(c, scene, side));
 }
 

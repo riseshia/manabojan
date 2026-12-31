@@ -63,6 +63,12 @@ test("すべての候補と、切れる牌のすべてに、選ぶとどうな�
   }
 });
 
+test("日本語では「期待点数」と書き、「期待点」で止めない", () => {
+  const texts = cases.flatMap(({ ja }) => textOf(ja, linesOf(ja)));
+  expect(texts.some((text) => text.includes("期待点数"))).toBe(true);
+  for (const text of texts) expect(text).not.toMatch(/期待点(?!数)|期待点数数/);
+});
+
 test("同じ番の候補は、題だけで見分けられる", () => {
   for (const guide of both) {
     const titles = Object.values(guide.notes).map(({ title }) => plainText(title, guide.lang));
@@ -241,7 +247,7 @@ test("点の分布は合計が1で、形を数えられる手には必ずあり�
     expect(spread.scores.reduce((sum, [, share]) => sum + share, 0)).toBeCloseTo(1, 6);
     const [low, high] = rangeOf(spread);
     expect(spread.scores.reduce((sum, [score, share]) => sum + (score >= low && score <= high ? share : 0), 0)).toBeGreaterThanOrEqual(0.8 - 1e-9);
-    // 完成形まで数えた分布は、期待点と同じ計算から出る
+    // 完成形まで数えた分布は、期待点数と同じ計算から出る
     if (!spread.isRough && points! < 30000) expect(Math.abs(spread.scores.reduce((sum, [score, share]) => sum + score * share, 0) / points! - 1)).toBeLessThan(0.15);
   }
 });
@@ -350,15 +356,15 @@ const SCENE_TEXTS: Record<keyof typeof scenes, Record<"ko" | "ja", string[]>> = 
     ko: [
       "5통을 버리는 걸 추천해요.",
       "3삭을 버리면 유효패는 더 많지만, 기대 점수가 낮아져요.",
-      "유효패가 11장에서 8장으로 줄어요.",
+      "남은 5통을 두 모양에 같이 써서, 유효패가 11장에서 8장으로 줄어요.",
       "일기통관을 노릴 수 있고, 이번 국에 날 확률은 23%쯤이에요.",
       "밸런스·고타점",
       "확률",
     ],
     ja: [
       "5筒切りを推奨します。",
-      "3索を切ると、受け入れは多くなりますが、期待点が下がります。",
-      "受け入れが11枚から8枚に減ります。",
+      "3索を切ると、受け入れは多くなりますが、期待点数が下がります。",
+      "残る5筒を二つの形で同時に使うので、受け入れが11枚から8枚に減ります。",
       "イッツーを狙え、この局でアガれる確率は23%くらいです。",
       "バランス・高打点",
       "確率",
@@ -715,7 +721,7 @@ test("どのアガリも、いずれかの役か「リーチのみ」に数え�
       if (win === 0 || points === null || aims.length === 0) continue;
       for (const { share } of aims) expect(share).toBeLessThanOrEqual(1 + 1e-9);
       expect(aims.reduce((sum, { share }) => sum + share, 0)).toBeGreaterThanOrEqual(1 - 1e-9);
-      // 一つの役にまとまるアガリなら、その平均が全体の期待点になる
+      // 一つの役にまとまるアガリなら、その平均が全体の期待点数になる
       if (aims.length === 1) expect(aims[0]!.points).toBeCloseTo(points, 6);
     }
   }

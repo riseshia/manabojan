@@ -44,6 +44,7 @@ export const ja = {
     ruby: (isOn: boolean) => `ふりがな：${isOn ? "オン" : "オフ"}`,
     effects: (isOn: boolean) => `効果音：${isOn ? "オン" : "オフ"}`,
     voice: (isOn: boolean) => `ボイス：${isOn ? "オン" : "オフ"}`,
+    replayHands: (isOn: boolean) => `振り返りの相手の手：${isOn ? "オン" : "オフ"}`,
     estimateNote: "解説の確率と平均[打点 ダテン]は、CPUを相手にしたときの[推定 スイテイ]です。",
     language: "表示する言語",
     copy: "今の局面をコピー（C）",
@@ -75,6 +76,8 @@ export const ja = {
     compare: "見比べる",
     confirm: "決定",
   },
+  /** 振り返りで、鳴きやアガりを決めた番に出す札 */
+  replayTurn: { label: "この番にできたこと", from: (name: string) => `${name}の`, own: "あなたの番", can: "できる", mine: "あなたの選択：" },
   marks: { use: "使う", discard: "切る", discarded: "切った牌" },
 
   answer: {
@@ -110,7 +113,6 @@ export const ja = {
     noWebgl: "卓を表示できません。ブラウザの設定で、WebGL2とハードウェアアクセラレーションを有効にしてください。",
     noImages: "牌の画像を読み込めませんでした。通信を確かめて、もう一度読み込んでください。",
     reload: "もう一度読み込む",
-    remaining: "残り",
     dora: "[ドラ表示牌 ドラヒョウジハイ]",
     honbaCount: (count: number) => `${count}本場`,
     depositPoints: (points: number) => `供託${points}`,
@@ -146,7 +148,6 @@ export const ja = {
     noten: "ノーテン",
     stickIncluded: "リーチ棒 -1000を含む",
     calculation: "点数の計算",
-    showTable: "卓を見る",
     replay: "この局を振り返る",
     toStandings: "最終順位へ",
     nextRound: "次局へ",

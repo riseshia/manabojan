@@ -5,10 +5,7 @@ import { COMPACT_STYLE, doraIndicators, layoutTable, type Placement, TILE_DEPTH,
 import { poseMatrix } from "./math.ts";
 
 const TOLERANCE = 0.05;
-const WIDE = createWideStage(1280, 720);
-const CAMERA = WIDE.hand;
-// ここより左は名札と上家の副露の場所
-const MY_HAND_LEFT = 270;
+const CAMERA = createWideStage(1280, 720).table;
 
 /** 牌を囲む直方体。どの牌もほぼ90度刻みで置かれるので、傾けた自分の手牌以外は実寸に近い */
 function bounds({ pose }: Placement) {
@@ -26,7 +23,7 @@ function overlaps(a: Placement, b: Placement) {
 }
 
 describe("layoutTable", () => {
-  it.each(Object.entries(DEMO_CASES))("%s: 牌同士が重ならず、卓の縁の内側に収まり、自分の手牌は画面に収まる", (_, { scene }) => {
+  it.each(Object.entries(DEMO_CASES))("%s: 牌同士が重ならず、画面に収まる", (_, { scene }) => {
     const placements = layoutTable(scene);
     const collisions = placements.flatMap((a, i) =>
       placements.slice(i + 1).filter((b) => overlaps(a, b)).map((b) => `${a.key} × ${b.key}`),
@@ -34,15 +31,11 @@ describe("layoutTable", () => {
     expect(collisions).toEqual([]);
     expect(new Set(placements.map(({ key }) => key)).size).toBe(placements.length);
     for (const placement of placements) {
-      if (placement.zone === "hand" && placement.side === "me") {
-        const { left, top, width, height } = projectTile(CAMERA, placement.pose);
-        expect(left, placement.key).toBeGreaterThan(MY_HAND_LEFT);
-        expect(left + width, placement.key).toBeLessThan(CAMERA.width);
-        expect(top + height, placement.key).toBeLessThan(CAMERA.height);
-        continue;
-      }
-      const [x, , z] = bounds(placement);
-      expect(Math.max(-x![0], x![1], -z![0], z![1]), placement.key).toBeLessThan(11.2);
+      const { left, top, width, height } = projectTile(CAMERA, placement.pose);
+      expect(left, placement.key).toBeGreaterThan(0);
+      expect(left + width, placement.key).toBeLessThan(CAMERA.width);
+      expect(top, placement.key).toBeGreaterThan(0);
+      expect(top + height, placement.key).toBeLessThan(CAMERA.height);
     }
   });
 
@@ -112,7 +105,8 @@ describe("スマホの配置", () => {
       if (placement.zone !== "river") continue;
       const { left, width: tileWidth } = projectTile(stage.table, placement.pose);
       expect(left, placement.key).toBeGreaterThan(insets.left);
-      expect(left + tileWidth, placement.key).toBeLessThan(width - insets.right - COMPACT_SIDE_WIDTH + 4);
+      // 列の左の端とカードの間は6空いている
+      expect(left + tileWidth, placement.key).toBeLessThan(width - insets.right - COMPACT_SIDE_WIDTH + 6);
     }
   });
 
@@ -131,13 +125,24 @@ describe("スマホの配置", () => {
 });
 
 describe("PCの配置", () => {
-  it.each([[1280, 720], [1920, 1080], [1280, 960], [1720, 720]])("%ix%i: 4人の河は、解説のカードより上に収まる", (width, height) => {
-    const { table, bandTop } = createWideStage(width, height);
+  it.each([[1280, 720], [1920, 1080], [1280, 960], [1720, 720]])("%ix%i: 4人の河は、自分の手牌より上に収まる", (width, height) => {
+    const { table, handTop } = createWideStage(width, height);
     for (const placement of layoutTable(DEMO_CASES.long!.scene)) {
       if (placement.zone !== "river") continue;
       const { top, height: tileHeight } = projectTile(table, placement.pose);
       expect(top, placement.key).toBeGreaterThan(0);
-      expect(top + tileHeight, placement.key).toBeLessThan(bandTop + 2);
+      expect(top + tileHeight, placement.key).toBeLessThan(handTop);
+    }
+  });
+
+  it.each([[1920, 1080], [1920, 940], [1280, 1024], [1600, 1200], [1200, 1400], [2560, 1080]])("%ix%i: 1280x720の配置が、同じ比率のまま画面の中央に写る", (width, height) => {
+    const { table } = createWideStage(width, height);
+    const unit = Math.min(width / 1280, height / 720);
+    for (const { pose, key } of layoutTable(DEMO_CASES.calls!.scene)) {
+      const [box, base] = [projectTile(table, pose), projectTile(CAMERA, pose)];
+      expect(box.left, key).toBeCloseTo((width - 1280 * unit) / 2 + base.left * unit, 3);
+      expect(box.top, key).toBeCloseTo((height - 720 * unit) / 2 + base.top * unit, 3);
+      expect(box.width, key).toBeCloseTo(base.width * unit, 3);
     }
   });
 });

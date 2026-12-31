@@ -111,3 +111,7 @@ test("画面に出す形を差し替えた用語は、見た目と読みと助�
   expect(plainText(line`${shantenName(4)}です。`)).toBe("4シャンテンです。");
   expect(shantenName(4)[0]).toMatchObject({ t: "term", id: "shanten" });
 });
+
+test("日本語では「期待点数」と書き、「期待点」で止めない", () => {
+  for (const { text, meaning } of Object.values(GLOSSARY)) expect(text + meaning).not.toMatch(/期待点(?!数)|期待点数数/);
+});

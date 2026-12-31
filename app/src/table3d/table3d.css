@@ -6,13 +6,11 @@
 .table3d-notice p { margin: 0 0 var(--ui-space-3); }
 
 
-.table3d-plate { position: absolute; box-sizing: border-box; width: calc(168 * var(--u)); height: calc(60 * var(--u)); display: grid; grid-template: 1fr 1fr / auto 1fr; align-items: center; column-gap: var(--ui-space-2); padding: calc(5 * var(--u)) var(--ui-space-2); white-space: nowrap; pointer-events: none; }
+.table3d-plate { position: absolute; box-sizing: border-box; width: calc(140 * var(--u)); height: calc(60 * var(--u)); display: grid; grid-template: 1fr 1fr / auto 1fr; align-items: center; column-gap: var(--ui-space-2); padding: calc(5 * var(--u)) var(--ui-space-2); white-space: nowrap; pointer-events: none; transform: translateY(-50%); }
+/* 名前と並ばないので、上の縁にまたがせる */
+.table3d-plate .ui-badge { position: absolute; right: 0; top: 0; transform: translateY(-45%); }
 .table3d-plate .ui-wind { grid-row: 1 / -1; }
 .table3d-plate.is-turn { box-shadow: 0 0 0 calc(3 * var(--u)) var(--ui-turn), var(--ui-shadow); }
-.table3d-plate.is-me { transform: translate(-100%, -100%); }
-.table3d-plate.is-left { transform: translate(-100%, -50%); }
-.table3d-plate.is-right { transform: translateY(-50%); }
-.table3d-plate.is-across { transform: translateY(-50%); }
 .table3d-name { display: flex; justify-content: space-between; align-items: center; gap: var(--ui-space-1); font-size: var(--ui-size-sub); line-height: 1.2; color: var(--ui-text-dim); }
 .table3d-score { font-size: calc(25 * var(--u)); line-height: 1; }
 
@@ -32,11 +30,12 @@
 .is-compact .table3d-label.is-use { padding-inline: 1px; font-size: 11px; }
 .table3d-label.is-discard, .table3d-label.is-evidence { background: var(--ui-advice); color: var(--ui-ink); }
 
-.is-compact .table3d-plate { width: 108px; height: 44px; column-gap: 4px; padding: 3px 4px; }
+.is-compact .table3d-plate { width: 98px; height: 44px; column-gap: 4px; padding: 3px 4px; }
 .is-compact .table3d-plate .ui-wind { width: 22px; height: 32px; font-size: 17px; }
 .is-compact .table3d-score { font-size: 18px; }
-.is-compact .table3d-plate.ui-panel { transform: translateY(-50%); }
 .is-compact .table3d-plate .ui-badge { padding: 0 2px; font-size: 10px; }
+.is-portrait .table3d-plate { width: 108px; }
+.is-portrait .table3d-plate .ui-badge { position: static; transform: none; }
 .is-compact .table3d-notice { width: 300px; }
 
 /* 狭い名札には名前と並ばないので、下の縁にまたがせる */

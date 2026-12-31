@@ -325,7 +325,7 @@ type FarAimsInput = {
   hand: Hand;
   /** 局が続く見込みまで入れた、残りのツモの回数 */
   turns: number;
-  /** 役を問わない期待点。役ごとの点数は、これとの比で出す */
+  /** 役を問わない期待点数。役ごとの点数は、これとの比で出す */
   points: number;
   pointsAt: (han: number, fu: number, isClosed: boolean) => number;
 };

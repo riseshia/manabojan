@@ -1,7 +1,7 @@
 import type { PlayerIndex, TileFace } from "@contract";
 import { isSameForms, worstOf } from "../advisor/danger";
 import { faceOf, isHonor, kindOf } from "../advisor/tiles";
-import type { Danger, Safety, Threat, WaitShape, WinReason, Remake } from "../advisor/types";
+import type { Danger, Safety, Threat, WaitShape, WinReason, Narrowing, Remake } from "../advisor/types";
 import type { Clause, GuideBook, Names, Subject } from "./guide";
 import { join, kindList, koLine as line, num, term, tile, tiles } from "./inline";
 import { shapeName } from "./names";
@@ -102,6 +102,15 @@ const restOf = (faces: TileFace[], discard: TileFace | null): Inline[] => {
 const shapeOf = ({ shape, tiles: faces }: { shape: keyof typeof SHAPES; tiles: TileFace[] }): Inline[] =>
   shape === "triplet" ? line`모인 ${tile(faces[0]!)} ${num(faces.length, "枚")}` : line`${shape === "pair" ? tile(faces[0]!) : tiles(faces)} ${term(SHAPES[shape])}`;
 
+const narrowed = (why: Narrowing | null): Inline[] => {
+  switch (why?.code) {
+    case "NO_HEAD": return line`몸통 후보 네 개는 찼는데 머리가 없어서, `;
+    case "BROKEN": return line`${shapeOf(why)}[이] 깨져서, `;
+    case "SHARED": return line`${why.isCut ? "남은 " : ""}${tile(why.tile)}[을] 두 모양에 같이 써서, `;
+    default: return [];
+  }
+};
+
 export const GUIDE_KO: GuideBook = {
   player: (seat, isDealer) => (isDealer ? line`${term("oya")}인 CPU ${seat}` : line`CPU ${seat}`),
   recommend(subject, { isFold, isCallChoice }) {
@@ -188,7 +197,7 @@ export const GUIDE_KO: GuideBook = {
       case "NO_WAITS": return clause(line`기다리는 패가 하나도 안 `, "남", "남아요");
       case "NO_YAKU": return clause(line`${YAKU}[이] 없어서 론할 수 `, "없", "없어요");
       case "LATER_WAITS": return clause(line`${term("tenpai")}했을 때 기다리는 패가 `, "적어지", "적어져요");
-      case "FEWER": return clause(line`${cause.isWait ? line`기다리는 패` : [term("ukeire")]}[이] ${num(cause.from, "枚")}에서 ${num(cause.to, "枚")}으로 `, "줄", "줄어요");
+      case "FEWER": return clause(line`${narrowed(cause.why)}${cause.isWait ? line`기다리는 패` : [term("ukeire")]}[이] ${num(cause.from, "枚")}에서 ${num(cause.to, "枚")}으로 `, "줄", "줄어요");
       case "FARTHER": {
         const lost = cause.broken && (cause.remake?.code === "SET" && cause.broken.shape === "run" ? tiles(cause.broken.tiles) : shapeOf(cause.broken));
         const why = !lost ? [] : cause.remake ? line`${lost}[이] 깨져 ${remade(cause.remake)}, ` : line`${lost}[이] 깨져서, `;

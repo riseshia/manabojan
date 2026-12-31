@@ -11,6 +11,7 @@ import { placeOf, settleWin } from "./scoring";
 import { brokenShape, remakeOf } from "./shapes";
 import { locationsOf, type Sight } from "./sight";
 import { countDora, countKinds, isHonor, isYaochu, kindOf, sortTiles, tilesOf } from "./tiles";
+import { narrowingOf } from "./narrowing";
 import type { Aim, AimId, Brief, Candidate, Cause, Choice, Hope, LoneHonor, Metric, Point, Rival, TileRef, Why } from "./types";
 
 type Input = { sight: Sight; drafts: Draft[]; /** 良い順 */ candidates: Candidate[]; compare: Compare };
@@ -250,7 +251,7 @@ export function briefOf({ sight, drafts, candidates, compare }: Input): Brief {
     }
     if (lossOf("LATER_WAITS")) return say({ code: "LATER_WAITS" });
     const [from, to] = [winner.ukeire.total, loser.ukeire.total];
-    return loser.shanten === winner.shanten && from - to >= NOTABLE_UKEIRE ? say({ code: "FEWER", from, to, isWait: loser.shanten === 0 }) : null;
+    return loser.shanten === winner.shanten && from - to >= NOTABLE_UKEIRE ? say({ code: "FEWER", from, to, isWait: loser.shanten === 0, why: narrowingOf({ hand: nodeOf.get(loser.id)!.hand, ukeire: loser.ukeire }, { hand: nodeOf.get(winner.id)!.hand, ukeire: winner.ukeire }, tile) }) : null;
   }
 
   /** 数では言えるほど開かないとき、手に残る牌の違いを言う */

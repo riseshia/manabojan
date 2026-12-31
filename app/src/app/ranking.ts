@@ -1,6 +1,7 @@
 import type { Action } from "@contract";
 import type { Candidate } from "../advisor/index";
 import type { RankedLine } from "../explain/index";
+import { isDiscardForced } from "./choice";
 import { candidatesFor, type Study } from "./study";
 
 const MAX_SECONDS = 3;
@@ -46,6 +47,8 @@ export function bestOf(study: Study, actions: Action[]): Candidate | null {
 /** 根拠と表で横に並べる候補。先頭が、いま見ている候補 */
 export function comparedWith(study: Study, shown: Candidate): Candidate[] {
   const { brief, candidates } = study.advice;
+  // 切る牌が決まっている番では、その牌は選ぶ相手ではない
+  if (isDiscardForced(candidates.map(({ steps: [first] }) => first))) return [shown];
   const isBest = shown.id === brief.candidateId;
   const picks = brief.picks.slice(1).map(({ candidateId }) => candidateId);
   const next = brief.rival?.candidateId ?? comparedLines(study).find(({ candidateId }) => candidateId !== shown.id)?.candidateId;
