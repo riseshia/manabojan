@@ -1,15 +1,15 @@
 import type { Lang } from "../i18n/lang.ts";
 import type { Text } from "../i18n/LangProvider.tsx";
+import { ja } from "../i18n/text/ja.ts";
 import type { Side, TableScene } from "../table/types.ts";
 import { SIDES } from "./layout.ts";
 
 export const PANEL_SIZE = 1024;
-/** 風の字は牌と同じ漢字なので、どの言語でも変えない */
+/** 風の字は牌と同じ漢字なので、どの言語でも変えない。局の名前もそれにそろえる */
 const WIND_GLYPHS = "東南西北";
 const SERIF = '"BIZ UDPMincho", "Yu Mincho", "IPAPMincho", serif';
 const SANS = '"BIZ UDPGothic", "Yu Gothic UI", "IPAPGothic", sans-serif';
-const ROUND_FONT: Record<Lang, string> = { ja: SERIF, ko: '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", sans-serif' };
-const REMAINING_FONT: Record<Lang, string> = { ...ROUND_FONT, ja: SANS };
+const TEXT_FONT: Record<Lang, string> = { ja: SANS, ko: '"Malgun Gothic", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", sans-serif' };
 const IVORY = "#f3ecd9";
 const INK = "#1c2b27";
 const TURN_LIGHT = "#8fd694";
@@ -70,7 +70,7 @@ function drawSeat(c: CanvasRenderingContext2D, scene: TableScene, side: Side) {
   c.restore();
 }
 
-type PanelText = Pick<Text, "round" | "table">;
+type PanelText = Pick<Text, "table">;
 
 export function drawCenterPanel(c: CanvasRenderingContext2D, scene: TableScene, lang: Lang, text: PanelText) {
   const center = PANEL_SIZE / 2;
@@ -97,11 +97,11 @@ export function drawCenterPanel(c: CanvasRenderingContext2D, scene: TableScene, 
   ];
   // 本場と供託があるときだけ、その行のぶん局の名前と残り枚数を上下に寄せる
   const [titleY, titleSize, restY] = ([[430, 164, 634], [356, 150, 668], [326, 124, 700]] as const)[stakes.length]!;
-  c.font = `700 ${titleSize}px ${ROUND_FONT[lang]}`;
-  c.fillText(text.round(scene.roundWind, scene.roundNumber), center, titleY, 490);
-  c.font = `700 92px ${REMAINING_FONT[lang]}`;
+  c.font = `700 ${titleSize}px ${SERIF}`;
+  c.fillText(ja.round(scene.roundWind, scene.roundNumber), center, titleY, 490);
+  c.font = `700 92px ${TEXT_FONT[lang]}`;
   stakes.forEach((stake, i) => c.fillText(stake, center, titleY + 144 + i * 106 - stakes.length * 12, 490));
-  c.font = `700 84px ${REMAINING_FONT[lang]}`;
+  c.font = `700 84px ${TEXT_FONT[lang]}`;
   c.fillText(text.table.remaining, 392, restY);
   const digits = stakes.length === 2 ? 112 : 142;
   drawDigits(c, String(scene.wallCount), 500, restY + 1 - digits / 2, digits);

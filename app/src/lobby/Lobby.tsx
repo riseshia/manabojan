@@ -1,5 +1,4 @@
 import { lazy, Suspense, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
-import { tileImageUrl } from "../table3d/tileImages";
 import type { Snapshot } from "../app/App";
 import { MATCH_MODES, type MatchMode } from "../match/match";
 import { markCompact } from "../ui/device";
@@ -7,6 +6,7 @@ import { isSoundOn, setSoundOn, type SoundGroup, wakeSound } from "../audio/play
 import { LangPicker, LangProvider, useText } from "../i18n/LangProvider";
 import { rich } from "../ui/ruby";
 import "../ui/theme.css";
+import titleUrl from "./title.svg";
 import "./lobby.css";
 
 markCompact();
@@ -183,12 +183,7 @@ function Title({ mode, onMode, onStart }: TitleProps) {
   return (
     <main className="lobby">
       <div className="lobbyFelt">
-        <div className="lobbyTiles" aria-hidden="true">
-          {["6z", "1p", "7z"].map((face) => (
-            <img key={face} src={tileImageUrl(face)} alt="" />
-          ))}
-        </div>
-        <h1 lang="ja">学ぼうじゃん</h1>
+        <h1 lang="ja"><img src={titleUrl} alt="学ぼうじゃん" /></h1>
         <div className="modePicker ui-ruby" role="group" aria-label={menu.mode}>
           {MATCH_MODES.map((each) => (
             <button

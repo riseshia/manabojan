@@ -329,10 +329,6 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
       onPointerDownCapture={() => (pressedView.current = view)}
       onClick={result && !isSettled ? () => setSettledGame(game) : undefined}
     >
-      <link
-        rel="icon"
-        href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect x='4' y='1' width='24' height='30' rx='4' fill='ivory'/%3E%3Ccircle cx='16' cy='16' r='7' fill='firebrick'/%3E%3C/svg%3E"
-      />
       <Table3D
         ref={table}
         scene={scene}
@@ -469,10 +465,7 @@ export function App({ mode, isRubyOn, onExit, snapshot }: Props) {
   function tableMarks(): TableMark[] {
     const marks: TableMark[] = [];
     const called = view.respondingTo && canStudy ? respondingKey(view, scene) : null;
-    if (called) {
-      const { text: label, reading } = tileText(view.respondingTo!.tile, lang);
-      marks.push({ key: called, kind: "target", label, reading });
-    }
+    if (called) marks.push({ key: called, kind: "target" });
     const face = tiles.find(({ key }) => key === shownSelected)?.face;
     if (shownSelected && face) {
       const { text: label, reading } = tileText(face, lang);

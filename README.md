@@ -82,5 +82,6 @@ node harness/run.ts --quick    # --quickを外すと全件
 - 牌の画像：[FluffyStuff/riichi-mahjong-tiles](https://github.com/FluffyStuff/riichi-mahjong-tiles)（CC0）
 - 打牌の音：[Freesound 785585](https://freesound.org/people/Detective_Lemons/sounds/785585/)（CC0）を[tsukikage-mahjong](https://github.com/hiroshi-manabe/tsukikage-mahjong)（MIT）が編集したもの
 - 声：VOICEVOX:ずんだもん
+- 題字の書体：[Zen Kaku Gothic New](https://github.com/googlefonts/zen-kakugothic)（SIL OFL 1.1）。文字をパスにして使い、フォントは含まない
 
 出どころと条件の原文は`app/public/tiles/`と`app/public/audio/`にある。このリポジトリ自体のライセンスは未定。
