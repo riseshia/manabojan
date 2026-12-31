@@ -1,7 +1,7 @@
 import { core } from "@core";
 import type { Action, Hand, Meld, PlayerIndex, PlayerView, TileKind } from "@contract";
 import { genbutsuOf, sightOf } from "../advisor/sight";
-import { PLAYERS, countDora, countKinds, isDragon, isHonor, isMenzen, isYaochu, kindOf, removeTiles, tilesOf } from "../advisor/tiles";
+import { PLAYERS, countDora, countKinds, faceOf, isDragon, isHonor, isMenzen, isYaochu, kindOf, removeTiles, tilesOf } from "../advisor/tiles";
 import { shapeOf } from "./shape";
 
 /**
@@ -9,7 +9,7 @@ import { shapeOf } from "./shape";
  * 形の良し悪しの付け方だけshape.tsにある。
  */
 
-/** 好み。0が真ん中で、1は多く、-1は少なくする。callの1は、門前でも役牌はすぐ鳴き、遠いタンヤオや染め手も鳴いて作る。riichiの-1は、役があればダマにする */
+/** 好み。0が真ん中で、1は多く、-1は少なくする。callの1は、門前でも役牌はすぐ鳴き、遠いタンヤオや染め手も鳴いて作る。riichiは、ダマにする理由(WAITING)を認める幅を変える */
 export type Taste = { call: -1 | 0 | 1; riichi: -1 | 0 | 1 };
 
 /** 見落としの割合。同じ局の同じ牌については、一度見落としたら最後まで気づかない */
@@ -50,13 +50,42 @@ const OFF_GOAL = { closed: 0.5, open: 5 };
 const COUNTABLE = 2;
 /** 狙う役に合わない牌がこれより多ければ、その役は見えていない。鳴きが多い人は、もっと遠くから狙う */
 const MAX_OFF = { usual: 3, eager: 5 };
+const ALL_KINDS: TileKind[] = Array.from({ length: 34 }, (_, kind) => kind);
 const LATE = 12;
 /** ここからテンパイを目指しても間に合わない */
 const LAST = 16;
 /** 終わり際は、テンパイでもこれより危ない牌は切らない */
 const LAST_DANGER = 2;
 const EARLY = 6;
-const MANGAN_HAN = 4;
+/** これより少なければ悪い待ち */
+const GOOD_WIDTH = 2;
+/** シャンポン待ちの枚数。待ちは2種類でも、カンチャンと同じ枚数しかない */
+const SHANPON_TILES = 4;
+/** オーラスにアガっても、だれもこれに届かなければ対局が続く */
+const RETURN_SCORE = 30000;
+/**
+ * 門前でテンパイすれば、基本はリーチする。ダマにするのは、次の理由を認めたときだけ。
+ * 役がなければダマではロンできないので、待ちが良くなる牌がはっきり多いときと、終わり際のほかはリーチする。
+ */
+type Waiting = {
+  /** 役があり、ダマでもこれだけの翻がある */
+  han: number;
+  /** 悪い待ちで、広い待ちになるか役の付く牌がこれだけの種類ある */
+  changes: { yaku: number; noYaku: number };
+  /** 待ちが変わるのを、この巡目までは待つ */
+  patience: number;
+  /** 役はあるが待ちが悪く、これだけの人がリーチしている */
+  riichis: number;
+  /** オーラスで、ダマでアガるだけでこの着順以内に上がるか、もうトップ */
+  place: number;
+  /** この巡目からは、もうほとんどツモれない */
+  last: number;
+};
+const WAITING: Record<Taste["riichi"], Waiting> = {
+  [-1]: { han: 3, changes: { yaku: 2, noYaku: 6 }, patience: 12, riichis: 1, place: 2, last: 16 },
+  0: { han: 4, changes: { yaku: 3, noYaku: 7 }, patience: 9, riichis: 1, place: 1, last: 16 },
+  1: { han: 6, changes: { yaku: 8, noYaku: Infinity }, patience: 6, riichis: 2, place: 1, last: 17 },
+};
 /** 見た目の危なさ。通っていない数牌は端から順。字牌は見えた枚数ごと。スジは現物の次に安全だと思い、カンチャンや単騎は考えない */
 const DANGER = { plain: [2, 3, 3.5, 4, 4, 4, 3.5, 3, 2], honor: [3, 2, 1, 0.3, 0.3], suji: 0.6, /** 片スジで、通っていない数牌の危なさに掛ける */ halfSuji: 0.8 };
 /** オリるときに、同じくらい安全だと思う幅 */
@@ -104,7 +133,7 @@ function chooseDiscard(table: Table, discards: Discard[]): Discard {
     return bestOf(plays.filter(({ danger }) => danger <= safest + ALIKE_DANGER), ({ value }) => value).discard;
   }
   const declared = discards.find(({ riichi, tile, tsumogiri }) => riichi && tile === best.discard.tile && tsumogiri === best.discard.tsumogiri);
-  return declared && best.wait && shouldRiichi(best.hand, best.wait, table) ? declared : best.discard;
+  return declared && best.wait && best.wait.width > 0 && !waitingReasonOf(best.hand, best.wait, table) ? declared : best.discard;
 
   function scoreOf({ value, danger, wait }: (typeof plays)[number]): number {
     const caution = danger * (table.riichis > 0 ? 1 : 0.5);
@@ -113,8 +142,8 @@ function chooseDiscard(table: Table, discards: Discard[]): Discard {
   }
 }
 
-/** widthは、まだ残っていると思う待ちの種類。鳴いていれば役の付く待ちだけを数え、門前ならどの待ちにもダマで役が付くときだけhasYakuになる */
-type Wait = { width: number; hasYaku: boolean };
+/** widthは、まだ残っていると思う待ちの種類。鳴いていれば役の付く待ちだけを数え、門前ならどの待ちにもダマで役が付くときだけhasYakuになる。hanとpointsは、ダマで安いほうをロンしたとき */
+type Wait = { width: number; hasYaku: boolean; han: number; points: number };
 
 function waitOf(hand: Hand, { view, isGone }: Table): Wait {
   const values = core.waitValues(hand, [], {
@@ -122,12 +151,16 @@ function waitOf(hand: Hand, { view, isGone }: Table): Wait {
     lastTile: false, firstTurn: false, doraIndicators: view.doraIndicators, uraIndicators: [],
   });
   const withYaku = values.filter(({ ron }) => ron.ok);
+  const wins = values.flatMap(({ ron }) => (ron.ok && "ron" in ron.points ? [{ han: ron.yakuman > 0 ? Infinity : ron.han, points: ron.points.ron }] : []));
   const isClosed = isMenzen(hand);
   const kinds = [...new Set((isClosed ? values : withYaku).map(({ tile }) => kindOf(tile)))];
   const river = new Set(view.players[view.me].river.map(({ tile }) => kindOf(tile)));
   const alive = kinds.filter((kind) => !isGone(kind)).length;
   const isFuriten = values.some(({ tile }) => river.has(kindOf(tile)));
-  return { width: isFuriten ? alive / 3 : alive, hasYaku: withYaku.length > 0 && (!isClosed || withYaku.length === values.length) };
+  return {
+    width: isFuriten ? alive / 3 : alive, hasYaku: withYaku.length > 0 && (!isClosed || withYaku.length === values.length),
+    han: Math.min(...wins.map(({ han }) => han)), points: Math.min(...wins.map(({ points }) => points)),
+  };
 }
 
 /** テンパイか、一枚前で高い手なら押す。遠ければオリる */
@@ -137,12 +170,46 @@ function isPushing({ shanten, wait, hand }: { shanten: number; wait: Wait | null
   return shanten === 1 && turn < LAST && han >= (turn >= LATE ? 4 : 3);
 }
 
-function shouldRiichi(hand: Hand, { width, hasYaku }: Wait, { view, goal, taste, turn, riichis }: Table): boolean {
-  if (width === 0) return false;
-  if (taste.riichi === 1) return true;
-  if (!hasYaku) return width >= 2 || turn < LATE;
-  if (taste.riichi === -1 || hanOf(hand, view, goal) > MANGAN_HAN) return false;
-  return width >= 2 ? riichis < 2 : turn < EARLY;
+type WaitingReason = "han" | "changes" | "riichis" | "place" | "last";
+
+/** ダマにする理由。なければリーチする */
+function waitingReasonOf(hand: Hand, wait: Wait, table: Table): WaitingReason | null {
+  const { view, turn, riichis, taste } = table;
+  const waiting = WAITING[taste.riichi];
+  const isBad = wait.width < GOOD_WIDTH;
+  if (turn >= waiting.last) return "last";
+  if (wait.hasYaku && wait.han >= waiting.han) return "han";
+  if (wait.hasYaku && isWinEnough(view, wait.points, waiting.place)) return "place";
+  if (wait.hasYaku && isBad && riichis >= waiting.riichis) return "riichis";
+  const needed = wait.hasYaku ? waiting.changes.yaku : waiting.changes.noYaku;
+  return isBad && turn <= waiting.patience && countChanges(hand, wait, table) >= needed ? "changes" : null;
+}
+
+/** オーラスで、だれかから安いほうをロンするだけで対局が終わり、着順も足りるか。もうトップなら着順は見ない */
+function isWinEnough({ scores, me, roundWind, roundNumber }: PlayerView, points: number, place: number): boolean {
+  if (roundWind === 0 && roundNumber < 4) return false;
+  const placeWith = (score: number) => scores.filter((other, player) => player !== me && other >= score).length + 1;
+  const [now, after] = [placeWith(scores[me]), placeWith(scores[me] + points)];
+  return Math.max(...scores, scores[me] + points) >= RETURN_SCORE && after <= place && (now === 1 || after < now);
+}
+
+/** 引けば両面などの広い待ちになるか、なかった役が付く牌の種類。一枚入れ替えた先だけを見る */
+function countChanges(hand: Hand, wait: Wait, table: Table): number {
+  const faces = [...new Set(hand.concealed)];
+  const wins = core.waits(hand);
+  return ALL_KINDS.filter((kind) => {
+    if (wins.includes(kind) || table.isGone(kind)) return false;
+    const drawn = faceOf(kind);
+    return faces.some((face) => {
+      if (kindOf(face) === kind) return false;
+      const next = { ...hand, concealed: [...removeTiles(hand.concealed, [face]), drawn] };
+      if (core.shanten(next).min !== 0) return false;
+      const { width, hasYaku } = waitOf(next, table);
+      const counts = countKinds(next.concealed);
+      const waitTiles = core.waits(next).reduce((sum, win) => sum + 4 - counts[win]!, 0);
+      return (width >= GOOD_WIDTH && waitTiles > SHANPON_TILES) || (hasYaku && !wait.hasYaku);
+    });
+  }).length;
 }
 
 /** 役が見えていて、手が近づくなら鳴く */
