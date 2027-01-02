@@ -1,5 +1,6 @@
 import type { PlayerIndex, TileFace } from "@contract";
 import { isSameForms, worstOf } from "../advisor/danger";
+import { sujiOf } from "../advisor/ryanmen";
 import { faceOf, isHonor, kindOf } from "../advisor/tiles";
 import type { Danger, FastReason, HighReason, Safety, Threat, WaitShape, WinReason, Narrowing, Remake } from "../advisor/types";
 import type { Clause, GuideBook, Names, Path, Subject } from "./guide";
@@ -68,9 +69,9 @@ function because(reason: WinReason | null, { playerOf }: Names): Inline[] {
 const clause = (before: Inline[], stem: string, end: string): Clause => ({ and: line`${before}${stem}고, `, but: line`${before}${stem}지만, `, end: line`${before}${end}.` });
 const isRun = ({ shape }: { shape: WaitShape }) => shape === "kanchan" || shape === "penchan";
 
-/** まだ当たりうる形: 「56통 또는 89통 양면」「13삭 간짱·샨퐁·단기」 */
+/** まだ当たりうる形: 「25통 또는 58통 양면 대기」「13삭 간짱·샨퐁·단기」 */
 const formsOf = ({ holds, shapes }: Threat): Inline[] => (holds.length > 0
-  ? line`${join(holds.map((hold) => [tiles(hold.map(faceOf))]), " 또는 ")} ${term("ryanmen")}`
+  ? line`${join(holds.map((hold) => [tiles(sujiOf(hold).map(faceOf))]), " 또는 ")} ${term("ryanmen")} 대기`
   : join(shapes.map((each) => (isRun(each) ? line`${tiles(each.holds.map(faceOf))} ${shapeName(each.shape)}` : [shapeName(each.shape)])), "·"));
 /** 当たりうる二人以上の呼び方 */
 const everyone = ({ hits }: Danger, { playerOf }: Names): Inline[] => (hits.length > 2 ? line`세 사람 모두`
@@ -92,6 +93,7 @@ function clearedBy({ cleared }: Threat): Inline[] | null {
   if (gone.length === 0) return line`${kindList(safe, "ko")}[이] 안전해서`;
   return line`${safe.length > 0 ? line`${kindList(safe, "ko")}[이] 안전하고 ` : []}${kindList(gone, "ko")}[이] 다 보여서`;
 }
+const SUITS = ["만수", "통수", "삭수"];
 const WINDS = ["동", "남", "서", "북"];
 /** 「1삭·8만」。同じ種類が続けば「4·8만」 */
 const namesOf = (faces: TileFace[]): Inline[] => (new Set(faces).size === 1 ? [tile(faces[0]!)] : join([...new Set(faces)].map((face) => [tile(face)]), "·"));
@@ -324,6 +326,15 @@ export const GUIDE_KO: GuideBook = {
       return line`${isSafeTo ? line`${isSafeTo}하고, ` : []}${everyone(risk, names)}에게 쏘일 수 있지만, 손패 중에서는 가장 덜 위험해요.`;
     }
     const who = names.playerOf(hit.player);
+    if (risk.crowd) {
+      const { suit, waits, gone, few, safe } = risk.crowd;
+      const namesOfSuits = (suits: number[]) => suits.map((each) => SUITS[each]).join("·");
+      const blocked = few.length === 0 ? line`${namesOfSuits(gone)}[은] 다 막혀서` : gone.length === 0 ? line`${namesOfSuits(few)}[은] 거의 막혀서` : line`${namesOfSuits(gone)}[은] 다, ${namesOfSuits(few)}[은] 거의 막혀서`;
+      const left = few.length === 0 ? line`${SUITS[suit]!}뿐이에요.` : line`대부분 ${SUITS[suit]!}예요.`;
+      const hits = line`${join(waits.map((each) => [tiles(each.map(faceOf))]), " · ")}에 걸`;
+      const contrast = best?.type === "discard" && safe ? line`리지만, ${tile(best.tile)}[은] ${safe === "OWN" ? line`${who}[이] 버린 패라` : "리치 뒤에 통과된 패라"} 안전해요.` : worse ? line`려서 ${worse}` : "려요.";
+      return line`${blocked}, ${who}에게 남은 ${term("ryanmen")} 대기는 ${left} ${tile(risk.tile)}[은] ${hits}${contrast}`;
+    }
     const cleared = clearedBy(hit);
     if (isSafeTo && cleared && !risk.isLeast && hit.isRiichi) return line`${isSafeTo}하고, ${who}에게는 ${cleared} ${term("ryanmen")}에는 안 쏘여도, ${formsOf(hit)}에는 쏘일 수 있어요.`;
     const lead = isSafeTo ? line`${isSafeTo}하${risk.isLeast ? "고" : "지만"}, ` : [];
@@ -332,6 +343,7 @@ export const GUIDE_KO: GuideBook = {
     if (cleared && !isSafeTo) return worse ? line`${cleared} ${term("ryanmen")}에는 안 쏘여도, ${spot}는 쏘일 수 있어서 ${worse}` : line`${spot}는 쏘일 수 있지만, ${cleared} ${term("ryanmen")}에는 안 쏘여요.`;
     return worse ? line`${spot}${isSafeTo ? "는 쏘일 수 있어서 " : " 쏘일 수 있고, "}${worse}` : line`${spot}${isSafeTo ? "는" : ""} 쏘일 수 있어요.`;
   },
+  risky: line`쏘일 위험이 커요.`,
   exposed: (danger, names) => exposedTo(danger, names),
   noDiscard: line`이번 차례에는 패를 안 버려서, 쏘일 일이 없어요.`,
   safeLeft: (count) => line`이 뒤에 버릴 안전한 패도 ${num(count, "枚")} 있어요.`,

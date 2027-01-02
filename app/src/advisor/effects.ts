@@ -7,7 +7,8 @@ import { createOutlook } from "./outlook";
 import type { Judgement } from "./ranking";
 import { discardOf } from "./reasons";
 import { brokenShape, isIsolated } from "./shapes";
-import type { Sight } from "./sight";
+import { type Crowd, crowdOf, riichiReadsOf } from "./ryanmen";
+import { type Sight, genbutsuOf } from "./sight";
 import { meanOf } from "./spread";
 import { countDora, countKinds, faceOf, isHonor, kindOf, shifted, tilesOf } from "./tiles";
 import { narrowingOf } from "./narrowing";
@@ -183,8 +184,17 @@ export function createEffects({ sight, drafts, candidates, picks, rival, canBeYa
     const { evidence: found, canBeKokushi, ...danger } = dangersOf(sight, inputOf.get(candidate.id)!.exposures, tile);
     evidence.push(...found);
     if (danger.hits.length === 0) return danger.safe.length > 0 ? { code: "SAFE", tile, safe: danger.safe, canBeKokushi } : null;
-    return { code: "THREAT", ...danger, isWorse: candidate !== best && tileOf(best) !== null && danger.hits.some(({ isRiichi }) => isRiichi) && candidate.forecast.dealInNow - best.forecast.dealInNow >= TOLD_DEAL_IN,
-      isLeast: isFold && candidate === best && candidates.every(({ forecast }) => forecast.dealInNow >= best.forecast.dealInNow) };
+    const isLeast = isFold && candidate === best && candidates.every(({ forecast }) => forecast.dealInNow >= best.forecast.dealInNow);
+    return { code: "THREAT", ...danger, isLeast, crowd: isLeast ? null : crowdFor(tile), isWorse: candidate !== best && tileOf(best) !== null && danger.hits.some(({ isRiichi }) => isRiichi) && candidate.forecast.dealInNow - best.forecast.dealInNow >= TOLD_DEAL_IN };
+  }
+
+  function crowdFor(tile: TileFace): Crowd | null {
+    const [read, ...others] = riichiReadsOf(sight);
+    const crowd = read && others.length === 0 ? crowdOf(read, kindOf(tile)) : null;
+    if (!crowd) return null;
+    const picked = tileOf(best);
+    const ref = picked && genbutsuOf(sight, read!.player).get(kindOf(picked));
+    return { ...crowd, safe: !ref ? null : ref.at === "river" && ref.player === read!.player ? "OWN" : "PASSED" };
   }
 
   function meritOf(candidate: Candidate): Merit | null {

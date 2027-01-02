@@ -429,7 +429,7 @@ test("両面で当たらない牌は、両面が消えた理由と、残って�
   const [, other] = advice.candidates;
   const player = ((advice.me + 2) % 4) as typeof advice.me;
   const riskWith = (hit: Partial<Threat>, more: { isWorse?: boolean; isLeast?: boolean } = {}): Effect["risk"] =>
-    ({ code: "THREAT", tile: "2s", hits: [{ ...base, ...hit }], worst: player, safe: [], isWorse: false, isLeast: false, ...more });
+    ({ code: "THREAT", tile: "2s", hits: [{ ...base, ...hit }], worst: player, safe: [], isWorse: false, isLeast: false, crowd: null, ...more });
   const base: Threat = {
     player, isRiichi: true, melds: 0, tile: "2s", holds: [],
     shapes: [{ shape: "kanchan", holds: [18, 20] }, { shape: "shanpon", holds: [19, 19] }, { shape: "tanki", holds: [19] }], cleared: { safe: [22], gone: [] },

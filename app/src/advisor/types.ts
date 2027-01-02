@@ -1,6 +1,7 @@
 import type {
   Action, Level, PlayerIndex, TileFace, TileKind, UkeireResult, WaitValue, YakuId,
 } from "@contract";
+import type { Crowd, RiichiRead } from "./ryanmen";
 
 /** プレイヤーの打ち方の設定。事実は変えず、評価の重みだけを変える */
 export type Style = { firstPlaceDrive: Level; bigLossAversion: Level };
@@ -516,7 +517,7 @@ export type Chance = { win: number; than: "own" | "fold" | "same" | "more" | "le
 export type Effect = {
   candidateId: Candidate["id"];
   /** リーチした人か、テンパイに見えるほど鳴いた人への危険。SAFE = リーチした人全員に安全。canBeKokushiは、四枚とも見えていても国士無双には当たりうるとき */
-  risk: (Danger & { isWorse: boolean; /** オリる手で、手牌の中ではいちばん当たりにくい */ isLeast: boolean }) | { code: "SAFE"; tile: TileFace; safe: Safety[]; canBeKokushi: boolean } | null;
+  risk: (Danger & { isWorse: boolean; /** オリる手で、手牌の中ではいちばん当たりにくい */ isLeast: boolean; /** リーチした人が一人で、残った両面が一つの色に集まっているとき */ crowd: Crowd | null }) | { code: "SAFE"; tile: TileFace; safe: Safety[]; canBeKokushi: boolean } | null;
   /** オリる手で、このあとも切れる安全な牌の枚数 */
   safeLeft: number;
   merit: Merit | null;
@@ -607,5 +608,7 @@ export type Advice = {
   /** 候補にも順位にも入れない合法な行動(カン、九種九牌) */
   unrated: Action[];
   kans: Kan[];
+  /** リーチした人ごとの、残っている両面待ち。いなければ空 */
+  riichiReads: RiichiRead[];
   wallCount: number;
 };

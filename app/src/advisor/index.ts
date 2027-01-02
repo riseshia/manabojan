@@ -10,6 +10,7 @@ import { opinionsOf } from "./opinion";
 import { flipsOf, judge, limitsOf, topUnder } from "./ranking";
 import { canRead, judgeByReading } from "./readJudgement";
 import { explainReasons } from "./reasons";
+import { riichiReadsOf } from "./ryanmen";
 import { sightOf } from "./sight";
 import { type Advice, NORMAL_STYLE, type Style } from "./types";
 
@@ -58,6 +59,7 @@ export function advise(view: PlayerView, style: Style = NORMAL_STYLE, { isSingle
     isProvisional: SOURCE === "provisional",
     unrated: view.legalActions.filter(({ type }) => ["ankan", "kakan", "minkan", "kyuushu"].includes(type)),
     kans: kansOf(sight, candidates),
+    riichiReads: riichiReadsOf(sight),
     wallCount: view.wallCount,
   };
 }

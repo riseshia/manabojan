@@ -60,6 +60,8 @@ export type GuideBook = {
   risk: (risk: Risk, best: Subject | null, names: Names) => Inline[];
   /** 比べる牌の危険を、形だけで短く */
   exposed: (danger: Danger, names: Names) => Inline[];
+  /** 当たる待ちを、その牌の文が詳しく言うとき */
+  risky: Inline[];
   /** オリる手での見送り */
   noDiscard: Inline[];
   safeLeft: (count: number) => Inline[];
@@ -172,7 +174,9 @@ export function explainGuide(advice: Advice, lang: Lang = DEFAULT_LANG, opponent
     const other = candidateOf.get(candidateId)!;
     const isTenpai = other.shanten === 0;
     const lead = wider && { tiles: isTenpai ? "waits" as const : "tiles" as const, tenpai: isTenpai ? "tenpai" as const : "nearer" as const }[wider];
-    const told = cause?.code === "THREAT" ? book.exposed(cause, names) : cause;
+    const risk = brief.effects[candidateId]?.risk;
+    const isToldBelow = cause?.code === "THREAT" && risk?.code === "THREAT" && risk.crowd !== null && risk.tile === cause.tile;
+    const told = cause?.code !== "THREAT" ? cause : isToldBelow ? book.risky : book.exposed(cause, names);
     return say(book.rival(subjectOf(other, best), lead, told, gap?.metric ?? null, names), evidence);
   }
 
@@ -184,7 +188,9 @@ export function explainGuide(advice: Advice, lang: Lang = DEFAULT_LANG, opponent
     const hope = hopes.length > 0 ? book.hopes(hopes.map(({ id, ...hope }) => ({ name: names.yakuOf(id), ...hope })), discardOf(own)?.tile ?? null) : null;
     const [percent, from] = [percentOf(own), percentOf(best)];
     const isMoved = chance?.than === "more" ? percent > from : percent < from;
-    const outlook = chance && book.chance(chance, percent, against, isMoved, names);
+    // 当たる理由を二文で言う牌では、手の変わり方までで止めて、文の数を増やさない
+    const isFull = risk?.code === "THREAT" && risk.crowd !== null && middle !== undefined && middle !== null;
+    const outlook = chance && !isFull && book.chance(chance, percent, against, isMoved, names);
     return [
       ...(risk ? [book.risk(risk, risk.code === "THREAT" && risk.isWorse ? against : null, names)] : []),
       ...(brief.isFold && own.plan === "fold" && !discardOf(own) ? [book.noDiscard] : []),

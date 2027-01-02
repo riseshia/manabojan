@@ -1,5 +1,6 @@
 import type { PlayerIndex, TileFace } from "@contract";
 import { isSameForms, worstOf } from "../advisor/danger";
+import { sujiOf } from "../advisor/ryanmen";
 import { faceOf, isHonor, kindOf } from "../advisor/tiles";
 import type { Danger, FastReason, HighReason, Remake, Safety, Threat, WaitShape, WinReason, Narrowing } from "../advisor/types";
 import type { Clause, GuideBook, Names, Path, Subject } from "./guide";
@@ -47,9 +48,9 @@ const verb = (before: Inline[], stem: string, and = stem): Clause => ({ and: lin
 const cannot = (before: Inline[], stem: string): Clause => ({ and: line`${before}${stem}ず、`, but: line`${before}${stem}ませんが、`, end: line`${before}${stem}ません。` });
 const isRun = ({ shape }: { shape: WaitShape }) => shape === "kanchan" || shape === "penchan";
 
-/** まだ当たりうる形。「56筒か89筒の両面」「13索のカンチャン・シャンポン・単騎」 */
+/** まだ当たりうる形。「25筒か58筒の両面待ち」「13索のカンチャン・シャンポン・単騎」 */
 const formsOf = ({ holds, shapes }: Threat): Inline[] => (holds.length > 0
-  ? line`${join(holds.map((hold) => [tiles(hold.map(faceOf))]), "か")}の${term("ryanmen")}`
+  ? line`${join(holds.map((hold) => [tiles(sujiOf(hold).map(faceOf))]), "か")}の${term("ryanmen")}待ち`
   : join(shapes.map((each) => (isRun(each) ? line`${tiles(each.holds.map(faceOf))}の${shapeName(each.shape)}` : [shapeName(each.shape)])), "・"));
 /** 当たりうる二人以上の呼び方 */
 const everyone = ({ hits }: Danger, { playerOf }: Names): Inline[] => (hits.length > 2 ? line`3人全員`
@@ -91,6 +92,7 @@ function because(reason: WinReason | null, { playerOf }: Names): Inline[] {
     }
   }
 }
+const SUITS = ["萬子", "筒子", "索子"];
 const WINDS = ["東", "南", "西", "北"];
 /** 「1索・8萬」 */
 const namesOf = (faces: TileFace[]): Inline[] => join([...new Set(faces)].map((face) => [tile(face)]), "・");
@@ -318,6 +320,15 @@ export const GUIDE_JA: GuideBook = {
       return line`${isSafeTo ? line`${isSafeTo}、` : []}${everyone(risk, names)}に当たることがありますが、手牌の中ではいちばん危険の小さい牌です。`;
     }
     const who = names.playerOf(hit.player);
+    if (risk.crowd) {
+      const { suit, waits, gone, few, safe } = risk.crowd;
+      const namesOfSuits = (suits: number[]) => suits.map((each) => SUITS[each]).join("・");
+      const blocked = few.length === 0 ? `${namesOfSuits(gone)}は全部消えていて` : gone.length === 0 ? `${namesOfSuits(few)}はほとんど消えていて` : `${namesOfSuits(gone)}は全部、${namesOfSuits(few)}はほとんど消えていて`;
+      const left = few.length === 0 ? `${SUITS[suit]}だけです。` : `大半が${SUITS[suit]}です。`;
+      const hits = line`${join(waits.map((each) => [tiles(each.map(faceOf))]), " ・ ")}に当た`;
+      const contrast = best?.type === "discard" && safe ? line`りますが、${tile(best.tile)}は${safe === "OWN" ? line`${who}が切った牌` : "リーチの後に通った牌"}なので安全です。` : worse ? line`り、${worse}` : "ります。";
+      return line`${blocked}、${who}に残る${term("ryanmen")}待ちは${left}${tile(risk.tile)}は${hits}${contrast}`;
+    }
     const cleared = clearedBy(hit);
     if (isSafeTo && cleared && !risk.isLeast && hit.isRiichi) return line`${isSafeTo}、${who}には、${cleared}${term("ryanmen")}には当たりませんが、${formsOf(hit)}には当たることがあります。`;
     const lead = isSafeTo ? line`${isSafeTo}${risk.isLeast ? "、" : "すが、"}` : [];
@@ -326,6 +337,7 @@ export const GUIDE_JA: GuideBook = {
     if (cleared && !isSafeTo) return worse ? line`${cleared}${term("ryanmen")}には当たりませんが、${spot}は当たることがあり、${worse}` : line`${spot}は当たることがありますが、${cleared}${term("ryanmen")}には当たりません。`;
     return worse ? line`${spot}当たることがあり、${worse}` : line`${spot}当たることがあります。`;
   },
+  risky: line`${term("houjuu")}の危険が大きくなります。`,
   exposed: (danger, names) => exposedTo(danger, names),
   noDiscard: line`この番は牌を切らないので、当たることはありません。`,
   safeLeft: (count) => line`この後に切れる安全な牌も、${num(count, "枚")}あります。`,

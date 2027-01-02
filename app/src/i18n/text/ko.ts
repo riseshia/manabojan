@@ -98,7 +98,7 @@ export const ko: Text = {
     /** 点の分布の題。roughは、完成形がまだ決まらない手 */
     scores: "날 때 점수", pointRange: (low, high) => (low === high ? `${withCommas(low)}점` : `${withCommas(low)}~${withCommas(high)}점`), rough: "어림",
     shape: { label: "손패의 모양", set: "몸통", head: "머리", left: "남는 패", waits: "대기", needs: (names) => `${names} 필요`, and: "·", honors: ["동", "남", "서", "북", "백", "발", "중"] },
-    danger: { label: "버릴 때의 위험", safe: "안전", some: "조금 위험", high: "위험", hits: "쏘이는 모양", noHit: "안 쏘여요" },
+    danger: { label: "버릴 때의 위험", safe: "안전", some: "조금 위험", high: "위험", hits: "쏘이는 모양", suji: "걸리는 스지", noHit: "안 쏘여요" },
     basis: {
       open: "근거 보기", close: "근거 닫기", title: "근거",
       counted: "보이는 패로 센 것", estimated: "추정한 것",
@@ -110,6 +110,11 @@ export const ko: Text = {
       footTiles: (wall) => `패 옆 숫자는 아직 안 보이는 장수예요. 상대 손패에 있는 것도 들어가요. 남은 패산은 ${wall}장이에요.`,
       footShapes: "쏘일 수 있는 모양의 수는 가짓수이고, 확률이 아니에요.",
       footEstimated: "추정한 값은 사람이 아니라 CPU와 둘 때의 값이에요. 추천은 1위 확률에 2~4위가 될 가능성까지 합쳐서 정해요.",
+    },
+    read: {
+      title: (name) => `${name}의 리치에 남은 스지(양면 대기)`, suits: ["만수", "통수", "삭수"],
+      by: { own: "버림", passed: "통과", gone: "4장" },
+      legend: (name, hasGone) => say`흐린 것은 막힌 스지와 그걸 막은 패예요. ‘버림’은 ${name}[이] 직접 버린 패, ‘통과’는 리치 뒤에 나왔는데 론하지 않은 패${hasGone ? ", ‘4장’은 다 보여서 모양을 만들 수 없는 패" : ""}예요.`,
     },
     unsupported: "이 행동은 아직 해설이 없어요.",
     absentSuffix: " 없음",

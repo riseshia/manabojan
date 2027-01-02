@@ -23,6 +23,7 @@ const SAMPLES: Record<string, unknown[][]> = {
   payers: [[[{ name: "하루", hand: 1000, honba: 100 }, { name: "나", hand: 0, honba: 300 }]]],
   paoReason: [["나", "다이산겐", true], ["하루", "다이산겐", false]],
   place: [[1]], deposits: [[1000]],
+  title: [["하루"], ["렌"]], legend: [["하루", true], ["렌", false]],
   threat: [["하루"]], from: [["하루"]], footTiles: [[42]], ron: [["하루", "나"]], tsumo: [["나"]],
 };
 

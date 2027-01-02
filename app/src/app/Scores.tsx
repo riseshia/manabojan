@@ -1,6 +1,7 @@
 import { Fragment } from "react";
 import type { TileFace } from "@contract";
 import { rangeOf, shownWin, type Candidate, type Spread, type Threat } from "../advisor/index";
+import { sujiOf } from "../advisor/ryanmen";
 import { useText } from "../i18n/LangProvider";
 import { opponentName, type Study } from "./study";
 import { faceOf, TileFaceImage } from "./Tile";
@@ -53,7 +54,9 @@ export function Scores({ study, candidate }: { study: Study; candidate: Candidat
   const { brief, candidates } = study.advice;
   const { risk } = brief.effects[candidate.id]!;
   const { spread, win } = candidate.forecast;
-  if (candidate.plan === "fold") return risk && <p className="scores"><span className="scoresName">{text.danger.hits}</span>{hits()}</p>;
+  // 両面に当たるなら、文と同じく、相手の二枚ではなく待ちのスジで見せる
+  const isSuji = risk?.code === "THREAT" && risk.hits.every(({ holds }) => holds.length > 0);
+  if (candidate.plan === "fold") return risk && <p className="scores"><span className="scoresName">{isSuji ? text.danger.suji : text.danger.hits}</span>{hits()}</p>;
   if (!spread || shownWin(win) === 0) return null;
   const best = candidates.find(({ id }) => id === brief.candidateId)!;
   const [low, high] = rangeOf(spread);
@@ -86,7 +89,7 @@ export function Scores({ study, candidate }: { study: Study; candidate: Candidat
   }
 
   function formsOf({ holds, shapes, tile }: Threat): TileFace[][] {
-    return holds.length > 0 ? holds.map((hold) => hold.map(faceOf))
+    return holds.length > 0 ? holds.map((hold) => (isSuji ? sujiOf(hold) : hold).map(faceOf))
       // 相手が持つのは、自分の赤い牌ではなく、同じ種類の牌
       : shapes.map(({ shape, holds }) => (shape === "shanpon" || shape === "tanki" ? Array.from({ length: shape === "shanpon" ? 2 : 1 }, () => plain(tile)) : holds.map(faceOf)));
   }

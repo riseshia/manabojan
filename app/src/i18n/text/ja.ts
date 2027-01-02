@@ -91,7 +91,7 @@ export const ja = {
     /** 点の分布の題。roughは、完成形がまだ決まらない手 */
     scores: "アガったときの点", pointRange: (low: number, high: number) => (low === high ? `${low}点` : `${low}〜${high}点`), rough: "目安",
     shape: { label: "手牌の形", set: "メンツ", head: "雀頭", left: "余る牌", waits: "待ち", needs: (names: string) => `${names}待ち`, and: "・", honors: ["東", "南", "西", "北", "白", "發", "中"] },
-    danger: { label: "切るときの危険", safe: "安全", some: "少し危険", high: "危険", hits: "当たる形", noHit: "当たりません" },
+    danger: { label: "切るときの危険", safe: "安全", some: "少し危険", high: "危険", hits: "当たる形", suji: "当たるスジ", noHit: "当たりません" },
     basis: {
       open: "根拠を見る", close: "根拠を閉じる", title: "根拠",
       counted: "見えている牌から数えたもの", estimated: "推定したもの",
@@ -103,6 +103,12 @@ export const ja = {
       footTiles: (wall: number) => `牌の横の数字は、まだ見えていない枚数です。相手の手にある牌も入っています。残りの牌山は${wall}枚です。`,
       footShapes: "当たる形の数は組み合わせの数で、確率ではありません。",
       footEstimated: "推定値は、人ではなくCPUと打つときの値です。推奨は、トップの確率に、2〜4着になる見込みまで合わせて決めます。",
+    },
+    /** リーチした人に残る両面の一覧。byは、両面を消した牌の種類 */
+    read: {
+      title: (name: string) => `${name}のリーチに残るスジ（両面待ち）`, suits: ["萬子", "筒子", "索子"],
+      by: { own: "本人", passed: "通過", gone: "4枚" },
+      legend: (name: string, hasGone: boolean) => `薄い字は消えたスジと、消した牌です。「本人」は${name}が自分で切った牌、「通過」はリーチの後に出て${name}がロンしなかった牌${hasGone ? "、「4枚」は全部見えていて形を作れない牌" : ""}です。`,
     },
     unsupported: "この行動の解説には、まだ対応していません。",
     absentSuffix: "なし",

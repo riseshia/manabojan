@@ -301,6 +301,29 @@ html:not(.is-compact) .card .basisStage { order: 1; flex: 0 1 auto; border-top: 
 html:not(.is-compact) .basis { padding-block: calc(3 * var(--u)); line-height: 1.22; }
 html:not(.is-compact) .basis table { margin: 0; }
 html:not(.is-compact) .basis :is(th, td) { padding-block: 0; }
+/* リーチした人に残る両面。消えたものは薄く、見ている牌が当たるものは囲む */
+html:not(.is-compact) .riichiRead { display: grid; grid-template: "head texts" auto "lines texts" 1fr / auto minmax(0, 1fr); column-gap: calc(20 * var(--u)); padding-bottom: calc(5 * var(--u)); border-bottom: 1px solid var(--ui-line-soft); }
+.readHead { grid-area: head; display: flex; flex-wrap: wrap; align-items: center; gap: calc(4 * var(--u)) calc(8 * var(--u)); }
+.readHead .option { margin: 0; }
+.readLines { grid-area: lines; }
+.readSuit { display: flex; align-items: center; gap: calc(8 * var(--u)); }
+.readSuit ul { flex: 1; display: grid; grid-template-columns: repeat(6, calc(94 * var(--u))); margin: 0; padding: 0; list-style: none; }
+.readSuit li { display: flex; align-items: center; gap: calc(3 * var(--u)); box-sizing: border-box; min-height: calc(30 * var(--u)); padding: 0 calc(4 * var(--u)); border: 1px solid transparent; white-space: nowrap; color: var(--ui-text-dim); }
+.readSuit li small { margin: 0; }
+.readSuit li .ui-tile { opacity: 0.6; }
+.readSuit .is-open { color: var(--ui-text); }
+.readSuit .is-hit { border-color: var(--ui-alert-text); border-radius: var(--ui-radius-small); color: var(--ui-alert-text); }
+.readLines .basisFoot { max-width: calc(610 * var(--u)); }
+.riichiRead p { margin: 0; }
+.readTexts { grid-area: texts; align-self: center; display: grid; gap: calc(5 * var(--u)); line-height: 1.45; }
+.is-compact .riichiRead { display: grid; gap: 8px; padding-bottom: 12px; border-bottom: 1px solid var(--ui-line-soft); }
+.is-compact :is(.readHead, .readLines, .readTexts) { grid-area: auto; }
+.is-compact .readSuit { align-items: start; gap: 8px; margin-bottom: 4px; }
+.is-compact .readSuit > span { line-height: 38px; }
+.is-compact .readSuit ul { grid-template-columns: repeat(auto-fill, minmax(104px, 1fr)); }
+.is-compact .readSuit li { min-height: 38px; gap: 3px; padding: 0 3px; }
+.is-compact .readLines .basisFoot { max-width: none; }
+
 /* 表の幅は中身に合わせて分け、余りは狙える役に回す */
 .basis table.is-wide { table-layout: auto; }
 .is-wide th { white-space: nowrap; }
@@ -318,7 +341,7 @@ html:not(.is-compact) .basis :is(th, td) { padding-block: 0; }
 .is-wide .basisCounted .basisTotal { margin: 0; }
 html:not(.is-compact) .basisTiles > span { margin-right: 0; }
 /* 読みは、語を指すと出る */
-.is-wide rt { display: none; }
+:is(.is-wide, html:not(.is-compact) .readTexts) rt { display: none; }
 html:not(.is-compact) .card .basis .ui-tile { width: calc(21 * var(--u)); height: calc(28 * var(--u)); margin-block: 0 calc(1 * var(--u)); }
 /* 山は点数の横、範囲はその下 */
 html:not(.is-compact) .basisSpread { display: contents; }

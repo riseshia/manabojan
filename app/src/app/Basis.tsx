@@ -9,6 +9,7 @@ import { Inlines } from "./Inlines";
 import { comparedWith } from "./ranking";
 import { Hill, topOf } from "./Scores";
 import { discardOf, Name } from "./StudyCard";
+import { RiichiRead } from "./RiichiRead";
 import { opponentName, type Study } from "./study";
 import { faceOf, TileFaceImage } from "./Tile";
 
@@ -162,7 +163,8 @@ export function Basis({ study, shown, isSizer }: BasisProps) {
   const counted = [
     ...progressRows(list).slice(0, advice.brief.isFold ? 1 : undefined), // 役も待ちも決まっていない手の点数は見積もりなので、数えた事実のほうには出さない
     ...(hasWin && list.some(({ shanten }) => shanten === 0) ? [row(text.ronPoints, ron)] : []),
-    ...threats.map((player) => row(text.threat(opponentName(study, player)), (each) => danger(each, player))),
+    // リーチした人に当たる形は、上のスジの一覧が言う
+    ...threats.filter((player) => advice.riichiReads.every((read) => read.player !== player)).map((player) => row(text.threat(opponentName(study, player)), (each) => danger(each, player))),
   ];
   const Sheet = useIsCompact() ? Table : WideTable;
   const columns = list.map((each) => ({ key: each.id, name: <Name study={study} candidate={each} /> }));
@@ -178,6 +180,7 @@ export function Basis({ study, shown, isSizer }: BasisProps) {
   ];
   return (
     <section className={isSizer ? "basis is-sizer" : "basis"} aria-label={text.title}>
+      <RiichiRead study={study} shown={shown} />
       <Sheet
         columns={columns} counted={counted} estimated={estimated} isLong={list.some(({ ukeire }) => ukeire.tiles.length > MAX_KINDS_BESIDE)}
         notes={[text.footTiles(advice.wallCount), [...(threats.length > 0 ? [text.footShapes] : []), text.footEstimated].join({ ja: "", ko: " " }[lang])]}
