@@ -12,7 +12,7 @@ import { badgeRank, bestOf, comparedLines, comparedWith, rankOf } from "./rankin
 import { sceneOf } from "./scene";
 import { candidatesFor, studiesOf } from "./study";
 import { cardCandidates, cardEvidence } from "./StudyCard";
-import { stateOf } from "./useStudy";
+import { createQueue, stateOf } from "./useStudy";
 
 const examples = Object.entries(EXAMPLES).map(([name, view]) => ({ name, view, study: studiesOf(view)!.ja }));
 const keys = Array.from({ length: 136 }, (_, i) => "tile-" + i);
@@ -112,6 +112,24 @@ test("番が移ったら、前の番の答えは出さず、計算中にする",
   // 局が変わると番の数え直しで同じ番号になるので、番号ではなくviewそのもので見分ける
   expect(stateOf(answer, { ...before!.view }, "ko")).toEqual({ kind: "computing" });
   expect(stateOf(answer, null, "ko")).toEqual({ kind: "computing" });
+});
+
+test("計算中に番が進んだら、途中の番は計算せず、最後の番だけを続けて計算する", () => {
+  const posted: number[] = [];
+  const queue = createQueue(({ decision }) => posted.push(decision));
+  const send = (decision: number) => queue.send({ view: rounds[0]!.view, mode: "east", decision });
+  send(1);
+  send(2);
+  send(3);
+  expect(posted).toEqual([1]);
+  queue.next();
+  expect(posted).toEqual([1, 3]);
+  // 待つ間に過ぎた番は、渡さない
+  send(4);
+  queue.drop(4);
+  queue.next();
+  send(5);
+  expect(posted).toEqual([1, 3, 5]);
 });
 
 test("相手の名前は文にだけ出て、助詞も合い、推奨は変わらない", () => {

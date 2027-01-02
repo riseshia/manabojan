@@ -26,7 +26,7 @@ const KEYS = Array.from({ length: 136 }, (_, i) => `scene-${i}`);
 /** 自分に見える情報だけでは続きを打てないので、何をしても同じ場面のままにする */
 export function openCopied({ view, isReplay, looking, opponents }: Copied, { isAnswerOn, isBasisOpen }: Options): Opened {
   const scene = sceneOf(view, undefined, {}, { keys: KEYS });
-  const game: Opened["game"] = { view, scene, result: null, previous: undefined, handsNow: () => [], opponents, log: { wall: [], moves: [] }, asked: [], play: () => game, advance: () => game };
+  const game: Opened["game"] = { view, scene, result: null, previous: undefined, handsNow: () => [], opponents, log: { wall: [], moves: [], seed: 0 }, asked: [], play: () => game, advance: () => game };
   const [action = view.legalActions[0]!] = looking?.actions ?? [];
   const { roundWind, roundNumber, honba, deposits, scores } = view;
   const start = { roundWind, roundNumber, honba, deposits, scores };
@@ -99,6 +99,6 @@ export function openPlayed(name: "result" | "replay", { isAnswerOn }: Options): 
     const { outcome } = played!.result;
     if (outcome.type !== "win" || outcome.wins[0]!.winner !== 0) continue;
     const round = decisionsOf(0, played!);
-    return { game: openGame(played!.state, 0, seatedWith(0, 1)), round, replayed: name === "replay" ? { round, index: Math.floor(round.decisions.length / 2) } : null, isAnswerOn };
+    return { game: openGame(played!.state, 0, seatedWith(0, 1)), round, saved: played!.saved, replayed: name === "replay" ? { round, index: Math.floor(round.decisions.length / 2) } : null, isAnswerOn };
   }
 }

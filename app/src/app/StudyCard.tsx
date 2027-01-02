@@ -1,4 +1,4 @@
-import { memo, type Ref, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { memo, type Ref, type RefObject, useEffect, useImperativeHandle, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import type { Action, TileFace } from "@contract";
 import type { Candidate, TileRef } from "../advisor/index";
 import { isSameKan, type GuideLine } from "../explain/index";
@@ -56,6 +56,30 @@ function useFit() {
     };
   });
   return box;
+}
+
+/**
+ * 根拠が入りきらない番では、ほかの候補のために空けた解説の余白を根拠に回す。
+ * 見えない解説と根拠も一緒に測るので、番の中で牌を移っても、回すかどうかとカード全体の高さは変わらない
+ */
+function useFilled(box: RefObject<HTMLElement | null>, isOn: boolean) {
+  useLayoutEffect(() => {
+    if (!isOn) return;
+    const card = box.current!;
+    const fill = () => {
+      card.classList.remove("is-filled");
+      const isShort = [...card.querySelectorAll(".basis")].some(({ scrollHeight, clientHeight }) => scrollHeight > clientHeight);
+      card.classList.toggle("is-filled", isShort);
+    };
+    fill();
+    addEventListener("resize", fill);
+    document.fonts.addEventListener("loadingdone", fill);
+    return () => {
+      card.classList.remove("is-filled");
+      removeEventListener("resize", fill);
+      document.fonts.removeEventListener("loadingdone", fill);
+    };
+  });
 }
 
 /** 札と行動の名前。鳴いたあとに切る牌まで書く */
@@ -190,9 +214,10 @@ type Props = {
   onPick: (candidate: Candidate) => void;
 };
 
-/** 手牌のすぐ上に出る、ただ一つの解説。根拠は、牌を移っても開いたままにする */
+/** 手牌のすぐ上に出る、ただ一つの解説。根拠は、PCでは牌を移っても開いたまま下に付け、スマホでは画面いっぱいに出す */
 export function StudyCard({ ref, kept, state, shown, kind, action, onEnter, onLeave, onPick }: Props) {
   const text = useText();
+  const isCompact = useIsCompact();
   const [isBasisOpen, setBasisOpen] = useState(kept?.isBasisOpen ?? false);
   const box = useRef<HTMLElement>(null);
   useImperativeHandle(ref, () => ({
@@ -205,6 +230,7 @@ export function StudyCard({ ref, kept, state, shown, kind, action, onEnter, onLe
   useLayoutEffect(() => {
     kept?.scrolls.forEach((top, i) => box.current!.querySelector(SCROLLERS[i]!)?.scrollTo({ top }));
   }, []);
+  useFilled(box, isBasisOpen && !isCompact);
   useEffect(() => {
     if (!isBasisOpen) return;
     // 手牌は、根拠を開いたまま見比べるために押すので除く。解説を閉じるボタンは、開き直したときに根拠も戻すので除く
@@ -228,7 +254,12 @@ export function StudyCard({ ref, kept, state, shown, kind, action, onEnter, onLe
     >
       {study && isBasisOpen && (shown || kan >= 0) && (
         <div className="basisStage">
-          <BasisSizers study={study} />
+          {isCompact ? (
+            <div className="basisBar">
+              <span className="rival">{shown ? <Name study={study} candidate={candidateOf(study, shown)} /> : kind && <span>{rich(text.actions[kind])}</span>}</span>
+              {more}
+            </div>
+          ) : <BasisSizers study={study} />}
           {shown ? <Basis study={study} shown={candidateOf(study, shown)} /> : <KanBasis study={study} kan={study.advice.kans[kan]!} />}
         </div>
       )}

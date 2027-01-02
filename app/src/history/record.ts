@@ -8,14 +8,14 @@ import { FIRST_ROUND, MATCH_MODES, type MatchMode, type ModeStep, type RoundStar
 
 export type Move = { player: PlayerIndex; action: Action };
 /** 局を最初から再現するのに要るすべて */
-export type RoundLog = { wall: TileFace[]; moves: Move[] };
+export type RoundLog = { wall: TileFace[]; moves: Move[]; /** CPUの見落としの種。残していなかった古い記録にはない */ seed?: number };
 type State = ReturnType<typeof core.createRound>["state"];
 
 /** 保存する形を変えるときに上げる。違う版の記録は読まない */
 export const RECORD_VERSION = 1;
 
 /** 局の開始の条件は、前の局の結果から決まるので入れない。scoresは、再現した結果が元と同じかを確かめるためにある */
-type SavedRound = { wall: string; moves: string; scores: RoundResult["scores"] };
+export type SavedRound = { wall: string; moves: string; scores: RoundResult["scores"]; seed?: number };
 export type SavedMatch = {
   version: typeof RECORD_VERSION;
   /** 対局を始めた時刻。記録を見分ける番号も兼ねる */
@@ -30,9 +30,9 @@ export type SavedMatch = {
 
 export const newRecord = (mode: MatchMode, me: PlayerIndex, opponents?: Opponents): SavedMatch => ({ version: RECORD_VERSION, startedAt: Date.now(), mode, me, rounds: [], ...(opponents && { opponents }) });
 
-export const withRound = (match: SavedMatch, { wall, moves }: RoundLog, scores: RoundResult["scores"]): SavedMatch => ({
+export const withRound = (match: SavedMatch, { wall, moves, seed }: RoundLog, scores: RoundResult["scores"]): SavedMatch => ({
   ...match,
-  rounds: [...match.rounds, { wall: wall.join(""), moves: moves.map(encode).join(" "), scores }],
+  rounds: [...match.rounds, { wall: wall.join(""), moves: moves.map(encode).join(" "), scores, seed }],
 });
 
 /** 「0d5mr」のように、席、行動の一文字、牌の順に並べる */
@@ -74,9 +74,11 @@ function decode(code: string): Move {
   return { player: Number(code[0]) as PlayerIndex, action: actions[code[1]!]!() };
 }
 
-function playBack(start: RoundStart, { wall, moves }: SavedRound, onMove?: (state: State, move: Move) => void): State {
-  let { state } = core.createRound({ ...start, wall: wall.match(/../g)! });
-  for (const move of moves.split(" ").map(decode)) {
+const wallIn = ({ wall }: SavedRound): TileFace[] => wall.match(/../g)!;
+
+function playBack(start: RoundStart, saved: SavedRound, onMove?: (state: State, move: Move) => void): State {
+  let { state } = core.createRound({ ...start, wall: wallIn(saved) });
+  for (const move of saved.moves.split(" ").map(decode)) {
     onMove?.(state, move);
     state = core.applyAction(state, move.player, move.action).state;
   }
@@ -125,4 +127,15 @@ export function decisionsOf(me: PlayerIndex, { start, saved }: RestoredRound): R
     if (hasChoice(view.legalActions)) decisions.push({ view, action, hands: handsIn(state) });
   });
   return { start, decisions };
+}
+
+/** 自分のindex番目の決定の直前まで。番の数え方はdecisionsOfと同じ */
+export function logBefore(me: PlayerIndex, start: RoundStart, saved: SavedRound, index: number): RoundLog {
+  const moves: Move[] = [];
+  let reached = -1;
+  playBack(start, saved, (state, move) => {
+    if (move.player === me && hasChoice(core.viewFor(state, me).legalActions)) reached++;
+    if (reached < index) moves.push(move);
+  });
+  return { wall: wallIn(saved), moves, seed: saved.seed };
 }

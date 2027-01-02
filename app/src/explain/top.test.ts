@@ -47,7 +47,8 @@ test("危険な牌を1位に勧めるなら、要約で危険と、それでも�
 
 test("リーチがないときにシャンテンを戻す1位には、それでも良い理由がある", () => {
   for (const advice of advices) {
-    for (const { candidate } of topsOf(advice)) {
+    // 同率で並ぶ牌は勧める文を書かないので、勧める一枚だけを見る
+    for (const { candidate } of topsOf(advice).slice(0, 1)) {
       if (candidate.plan === "build" && has(candidate, "SHANTEN_BACK")) expect([candidate.id, has(candidate, "WORTH_COST")]).toEqual([candidate.id, true]);
     }
   }

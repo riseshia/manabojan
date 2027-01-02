@@ -19,6 +19,8 @@ const COVERING: [seed: number, index: number][] = [
   [50011, 60], [50004, 45], [27, 37],
 ];
 const covering = COVERING.map(([seed, index]) => advise(roundViews(seed)[index]!, (seed + index) % 4 === 0 ? CAUTIOUS : undefined)!);
+// 打ち方や点数が変わると1位が変わる、遠い手
+covering.push(...[roundViews(3)[0]!, roundViews(7)[5]!, roundViews(7)[12]!, { ...roundViews(8)[0]!, roundNumber: 3 as const }].map((view) => advise(view, CAUTIOUS)!));
 const random = [21, 22, 23, 24, 25, 26, 27, 28].flatMap((seed) =>
   roundViews(seed).filter((_, index) => index % 5 === seed % 5).map((view) => advise(view)!));
 const advices = [...covering, ...Object.values(EXAMPLES).map((view) => advise(view)!), ...random];
@@ -35,7 +37,8 @@ test.each(LANGS)("%s: すべての文の型が実際の局面で使われる", (
   const unused = spies.filter(({ spy }) => spy.mock.calls.length === 0).map(({ name }) => name);
   for (const { spy } of spies) spy.mockRestore();
   // 一度のアガリではどこにも届かない局面はまれなので、下で別に読む。
-  expect(unused).toEqual(["goal.unreachable"]);
+  // 待ちの数と相手の種類で1位が変わる条件は、先を読んで順位を付ける番では調べない。
+  expect(unused).toEqual(["conditions.moreWaits", "conditions.fewerWaits", "conditions.riichiByDealer", "conditions.riichiByNonDealer", "goal.unreachable"]);
 });
 
 test("言語を渡さなければ日本語になる", () => {
@@ -89,6 +92,6 @@ test("遠いシャンテンも、数字ではなく音で書く", () => {
 
 test("韓国語の候補の名前と要約", () => {
   const { explanation } = say(advise(EXAMPLES.five)!, "ko");
-  expect(plainText(explanation.ranking[0]!.headline.inlines, "ko")).toBe("서가의 현물이고, 이샹텐을 지킬 수 있다");
-  expect(plainText(explanation.planVerdict!, "ko")).toBe("공수판단: 돌리기");
+  expect(plainText(explanation.ranking[0]!.headline.inlines, "ko")).toBe("이샹텐 그대로");
+  expect(plainText(explanation.planVerdict!, "ko")).toBe("공수판단: 뚫기");
 });

@@ -83,10 +83,10 @@ test("④ 壁と端のスジは、シャンポンと単騎だけが残る", () =
   expect(texts(card("four", "1萬切り").safety)[0]).toContain("1萬は4萬のスジなので");
 });
 
-test("⑤ 現物で回す文と、無スジの根拠", () => {
+test("⑤ 同率で並ぶ牌の一行と、無スジの根拠", () => {
   const { ranking, planVerdict } = explain(examples.five);
-  expect(plainText(ranking[0]!.headline.inlines)).toBe("西家の現物で、イーシャンテンのまま回せる");
-  expect(plainText(planVerdict!)).toBe("押し引き：回し打ち");
+  expect(plainText(ranking[0]!.headline.inlines)).toBe("イーシャンテンのまま");
+  expect(plainText(planVerdict!)).toBe("押し引き：押し");
   expect(texts(card("five", "2索切り").safety)[0]).toBe(
     "5索が通っていないので、34索の両面待ちに当たる可能性があります。当たるパターンは24通りです（放銃率ではありません）。");
 });

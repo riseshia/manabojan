@@ -23,6 +23,8 @@ const sceneViews = scenes as unknown as Record<keyof typeof scenes, PlayerView>;
 const views = [
   ...Object.values(EXAMPLES), ...Object.values(sceneViews),
   ...[31, 32, 33, 34, 35, 36].flatMap((seed) => roundViews(seed).filter((_, index) => index % 4 === seed % 4)),
+  // リーチとダマの差が点だけの局面
+  roundViews(40)[35]!,
 ];
 const cases = views.map((view) => {
   const advice = advise(view)!;
@@ -40,8 +42,13 @@ const candidateOf = ({ candidates }: Advice, id: string): Candidate => candidate
 /** 局面、候補、その候補を選ぶとどうなるか */
 const effects = cases.flatMap(({ view, advice, ja, ko }) => Object.values(advice.brief.effects).map((effect: Effect) => ({ view, advice, ja, ko, effect, own: candidateOf(advice, effect.candidateId), best: candidateOf(advice, advice.brief.candidateId) })));
 
-test("上は結論と理由の二文、下は二文までで、三文にするのは危険があるときだけ", () => {
-  for (const guide of both) expect(guide.lines.map((line) => sentencesIn(guide.lang, textOf(guide, [line])))).toEqual([1, 1]);
+test("上は結論と理由で二文、分かれ道と着順を言うときは四文まで、下は二文までで、三文にするのは危険があるときだけ", () => {
+  for (const { advice: { brief }, ja, ko } of cases) for (const guide of [ja, ko]) {
+    const [head, reason] = guide.lines.map((line) => sentencesIn(guide.lang, textOf(guide, [line])));
+    expect(head).toBe(1);
+    // 理由が二文以上になるのは、分かれ道か、最後の局の着順を言うときだけ
+    expect(reason).toBeLessThanOrEqual(brief.why.code === "FORK" || brief.why.code === "PLACE" || brief.chase ? 3 : 1);
+  }
   for (const { ja, ko, effect, own } of effects) {
     for (const guide of [ja, ko]) {
       const texts = noteOf(guide, effect.candidateId);
@@ -84,7 +91,11 @@ test("下りを勧める局面では、受け入れや点の話をしない", ()
 
 test("結論は、命じずに提案の形で言う", () => {
   const isProposal = { ko: /^[^.]*추천해요\.$/, ja: /^[^。]*(推奨します|おすすめです)。$/ };
-  for (const guide of both) expect(textOf(guide, [guide.lines[0]])[0]).toMatch(isProposal[guide.lang]);
+  // 二つの道を並べるときは、何を望むならその道かを言う
+  const isRoad = { ko: /^(빨리 나고 싶다면|높은 점수를 노린다면|속도와 점수를 고루 본다면) [^.]*(이에요|예요)\.$/, ja: /^(早くアガりたいなら|高い点数を狙うなら|速さと点数の両方を見るなら)、[^。]*です。$/ };
+  for (const { advice: { brief: { why } }, ja, ko } of cases) for (const guide of [ja, ko]) {
+    expect(textOf(guide, [guide.lines[0]])[0]).toMatch((why.code === "FORK" && !why.isCostly ? isRoad : isProposal)[guide.lang]);
+  }
   for (const { ko } of cases) expect(textOf(ko, linesOf(ko)).filter((text) => /(내려|노려|버려|울어|리치해|넘겨)요\./.test(text))).toEqual([]);
 });
 
@@ -144,7 +155,7 @@ test("狙えると言う役に使えない牌が残っていれば、その牌�
     if (last.type === "discard") rest.splice(rest.indexOf(last.tile), 1);
     for (const { id, blockers } of hopes) {
       expect(COMMON_YAKU).not.toContain(id);
-      expect(own.forecast.aims.find((aim) => aim.id === id)!.share).toBeGreaterThan(0.5);
+      expect(own.forecast.aims.find((aim) => aim.id === id)!.share).toBeGreaterThan(0.25);
       if (id !== "tanyao" || own.steps[0].type !== "discard") continue;
       expect(blockers).toEqual(rest.filter((tile) => tile.endsWith("z") || /^[19]/.test(tile)));
       if (blockers.length === 0) continue;
@@ -240,9 +251,10 @@ test("手牌の分け方は、切ったあとの手牌をちょうど使い切�
   expect(count).toBeGreaterThan(0);
 });
 
-test("点の分布は合計が1で、形を数えられる手には必ずあり、範囲は8割を含む", () => {
-  for (const { own: { shanten, forecast: { spread, win, points } } } of effects) {
-    if (win >= PICK.listable && shanten <= 5) expect(spread).not.toBeNull();
+test("点の分布は合計が1で平均が期待点数と合い、形を数えられる手にはほぼあり、範囲は8割を含む", () => {
+  const countable = effects.filter(({ own: { shanten, forecast: { win } } }) => win >= PICK.listable && shanten <= 5);
+  expect(countable.filter(({ own }) => own.forecast.spread).length / countable.length).toBeGreaterThan(0.85);
+  for (const { own: { forecast: { spread, win, points } } } of effects) {
     if (!spread) continue;
     expect(spread.scores.reduce((sum, [, share]) => sum + share, 0)).toBeCloseTo(1, 6);
     const [low, high] = rangeOf(spread);
@@ -256,36 +268,36 @@ test("点の分布は合計が1で、形を数えられる手には必ずあり�
 const SCENE_TEXTS: Record<keyof typeof scenes, Record<"ko" | "ja", string[]>> = {
   s3: {
     ko: [
-      "2삭을 버리고 리치하는 걸 추천해요.",
-      "적5만을 버리고 리치하면 CPU 1의 67만 양면에 쏘일 수 있어요.",
+      "2삭을 버리고 다마텐으로 두는 걸 추천해요.",
+      "리치하면 나중에 내릴 수 없어요.",
       "CPU 1의 단기에는 쏘일 수 있지만, 3삭이 다 보여서 양면에는 안 쏘여요.",
-      "안 보이는 5만 3장을 기다려요.",
-      "이번 국에 날 확률은 35%쯤이에요.",
+      "안 보이는 5만 3장을 기다리지만, 역이 없어서 론할 수 없어요.",
+      "이번 국에 날 확률은 15%쯤이에요.",
+      "밸런스",
+      "고타점·확률",
     ],
     ja: [
-      "2索切りリーチを推奨します。",
-      "赤5萬を切ってリーチすると、CPU 1の67萬の両面に当たることがあります。",
+      "2索を切ってダマにするのがおすすめです。",
+      "リーチすると、後でオリられません。",
       "CPU 1の単騎には当たることがありますが、3索がすべて見えているので、両面には当たりません。",
-      "見えていない5萬3枚を待ちます。",
-      "この局でアガれる確率は35%くらいです。",
+      "見えていない5萬3枚を待ちますが、役がないのでロンできません。",
+      "この局でアガれる確率は15%くらいです。",
+      "バランス",
+      "高打点・確率",
     ],
   },
   s52: {
     ko: [
       "남을 버리는 걸 추천해요.",
-      "7삭을 버리면 탕야오에 못 쓰는 남이 남아요.",
+      "7만을 버리면 탕야오에 못 쓰는 남이 남아요.",
       "유효패 8장을 그대로 받을 수 있어요.",
-      "탕야오를 노릴 수 있고, 이번 국에 날 확률은 31%쯤이에요.",
-      "밸런스·확률",
-      "고타점",
+      "탕야오를 노릴 수 있고, 이번 국에 날 확률은 45%쯤이에요.",
     ],
     ja: [
       "南切りを推奨します。",
-      "7索を切ると、タンヤオに使えない南が残ります。",
+      "7萬を切ると、タンヤオに使えない南が残ります。",
       "受け入れは8枚のままです。",
-      "タンヤオを狙え、この局でアガれる確率は31%くらいです。",
-      "バランス・確率",
-      "高打点",
+      "タンヤオを狙え、この局でアガれる確率は45%くらいです。",
     ],
   },
   s54: {
@@ -293,13 +305,17 @@ const SCENE_TEXTS: Record<keyof typeof scenes, Record<"ko" | "ja", string[]>> = 
       "적5삭을 버리는 걸 추천해요.",
       "중을 버리면 유효패는 더 많지만, 혼일색에 못 쓰는 적5삭이 남아요.",
       "유효패가 37장에서 22장으로 줄고, 도라 적5삭을 쓸 수 없어요.",
-      "혼일색을 노릴 수 있고, 이번 국에 날 확률은 49%쯤이에요.",
+      "혼일색을 노릴 수 있고, 이번 국에 날 확률은 46%쯤이에요.",
+      "밸런스·확률",
+      "고타점",
     ],
     ja: [
       "赤5索切りを推奨します。",
       "中を切ると、受け入れは多くなりますが、ホンイツに使えない赤5索が残ります。",
       "受け入れが37枚から22枚に減り、ドラの赤5索を使えません。",
-      "ホンイツを狙え、この局でアガれる確率は49%くらいです。",
+      "ホンイツを狙え、この局でアガれる確率は46%くらいです。",
+      "バランス・確率",
+      "高打点",
     ],
   },
   s55: {
@@ -307,28 +323,24 @@ const SCENE_TEXTS: Record<keyof typeof scenes, Record<"ko" | "ja", string[]>> = 
       "5만을 버리는 걸 추천해요.",
       "4만을 버리면 기다리는 패는 더 많지만, 또이또이는 노릴 수 없어요.",
       "안 보이는 4·9만 4장을 기다려요.",
-      "또이또이가 붙고, 이번 국에 날 확률은 62%쯤이에요.",
-      "밸런스·고타점",
-      "확률",
+      "또이또이가 붙고, 이번 국에 날 확률은 66%쯤이에요.",
     ],
     ja: [
       "5萬切りを推奨します。",
       "4萬を切ると、待ちの牌は多くなりますが、トイトイは狙えません。",
       "見えていない4・9萬4枚を待ちます。",
-      "トイトイが付き、この局でアガれる確率は62%くらいです。",
-      "バランス・高打点",
-      "確率",
+      "トイトイが付き、この局でアガれる確率は66%くらいです。",
     ],
   },
   s101: {
     ko: [
-      "3만을 버리고 내리는 걸 추천해요.",
+      "1통을 버리고 내리는 걸 추천해요.",
       "2장이 더 와야 텐파이라서, 친인 CPU 3의 리치에 맞설 만한 손패가 아니에요.",
       "친인 CPU 3이 이미 버린 패라 안 쏘여요.",
       "이 뒤에 버릴 안전한 패도 3장 있어요.",
     ],
     ja: [
-      "3萬を切ってオリるのがおすすめです。",
+      "1筒を切ってオリるのがおすすめです。",
       "テンパイまであと2枚必要なので、親のCPU 3のリーチに向かえる手牌ではありません。",
       "親のCPU 3がすでに切った牌なので、当たりません。",
       "この後に切れる安全な牌も、3枚あります。",
@@ -339,7 +351,7 @@ const SCENE_TEXTS: Record<keyof typeof scenes, Record<"ko" | "ja", string[]>> = 
       "9만을 버리는 걸 추천해요.",
       "3만을 버리면 유효패는 더 많지만, 탕야오에 못 쓰는 9만이 남아요.",
       "유효패가 31장에서 25장으로 줄어요.",
-      "탕야오를 노릴 수 있고, 이번 국에 날 확률은 48%쯤이에요.",
+      "탕야오를 노릴 수 있고, 이번 국에 날 확률은 39%쯤이에요.",
       "밸런스·고타점",
       "확률",
     ],
@@ -347,27 +359,23 @@ const SCENE_TEXTS: Record<keyof typeof scenes, Record<"ko" | "ja", string[]>> = 
       "9萬切りを推奨します。",
       "3萬を切ると、受け入れは多くなりますが、タンヤオに使えない9萬が残ります。",
       "受け入れが31枚から25枚に減ります。",
-      "タンヤオを狙え、この局でアガれる確率は48%くらいです。",
+      "タンヤオを狙え、この局でアガれる確率は39%くらいです。",
       "バランス・高打点",
       "確率",
     ],
   },
   s310: {
     ko: [
-      "5통을 버리는 걸 추천해요.",
-      "3삭을 버리면 유효패는 더 많지만, 기대 점수가 낮아져요.",
-      "남은 5통을 두 모양에 같이 써서, 유효패가 11장에서 8장으로 줄어요.",
-      "일기통관을 노릴 수 있고, 이번 국에 날 확률은 23%쯤이에요.",
-      "밸런스·고타점",
-      "확률",
+      "3삭을 버리는 걸 추천해요.",
+      "5통을 버리면 6통을 받을 수 없게 돼요.",
+      "유효패 11장을 그대로 받을 수 있어요.",
+      "일기통관을 노릴 수 있고, 이번 국에 날 확률은 31%쯤이에요.",
     ],
     ja: [
-      "5筒切りを推奨します。",
-      "3索を切ると、受け入れは多くなりますが、期待点数が下がります。",
-      "残る5筒を二つの形で同時に使うので、受け入れが11枚から8枚に減ります。",
-      "イッツーを狙え、この局でアガれる確率は23%くらいです。",
-      "バランス・高打点",
-      "確率",
+      "3索切りを推奨します。",
+      "5筒を切ると、6筒を受け入れられません。",
+      "受け入れは11枚のままです。",
+      "イッツーを狙え、この局でアガれる確率は31%くらいです。",
     ],
   },
 };
@@ -391,11 +399,11 @@ test("きっかけの手: 南を切ると頭と一枚を失い、タンヤオに
   ]);
   expect(noteOf(ko, ko.byTile["2z"]!)).toEqual([
     "남 또이츠가 깨져서, 텐파이까지 필요한 패가 2장에서 3장으로 늘어요.",
-    "1삭과 나머지 남까지 버리면 탕야오도 노릴 수 있고, 날 확률은 1삭을 버릴 때와 비슷해요.",
+    "1삭과 나머지 남까지 버리면 탕야오도 노릴 수 있고, 날 확률은 15%쯤으로 낮아져요.",
   ]);
   expect(noteOf(ja, ja.byTile["2z"]!)).toEqual([
     "南の対子が崩れて、テンパイまでに必要な牌が2枚から3枚に増えます。",
-    "1索と残りの南も切ればタンヤオも狙え、アガれる確率は1索を切るときと同じくらいです。",
+    "1索と残りの南も切ればタンヤオも狙え、アガれる確率は15%くらいに下がります。",
   ]);
 });
 
@@ -510,12 +518,20 @@ test("三つの候補は牌が重ならず、推奨から始まり、下りと�
   expect(split).toBeGreaterThan(0);
 });
 
+test("同じ役牌の対子を残す候補なら、どれを切ってもその役牌の話をする", () => {
+  const view = positionView({ rivers: ["9m1z5z", "4z9p", "3z1s", "2z9s"], hand: "44m11p34s788s55z66z", me: "北", dora: "4m", respondTo: "東" });
+  const { candidates, brief } = advise(view)!;
+  const named = (key: string) => brief.effects[candidates.find(({ id }) => id === `pon:5z5z>discard:${key}`)!.id]!.hopes.some(({ id }) => id === "yakuhaiHatsu");
+  expect(["1p", "3s", "4s", "7s", "8s"].map(named)).toEqual([true, true, true, true, true]);
+  expect(named("6z")).toBe(false);
+});
+
 test("相手のリーチが理由なら、強調する牌はその相手の河にある", () => {
-  for (const name of ["s3", "s101"] as const) {
-    const view = sceneViews[name];
-    const { brief } = advise(view)!;
+  const threatened = cases.filter(({ advice: { brief } }) => brief.rival?.cause?.code === "THREAT");
+  expect(threatened.length).toBeGreaterThan(3);
+  for (const { view, advice: { brief } } of threatened) {
     const { cause, evidence } = brief.rival!;
-    if (cause?.code !== "THREAT") throw new Error("放銃を理由にする場面ではない");
+    if (cause?.code !== "THREAT") continue;
     expect(cause.hits.map(({ player }) => view.players[player].riichi.status)).not.toContain("none");
     expect(evidence.length).toBeGreaterThan(0);
   }

@@ -76,6 +76,8 @@ export const ja = {
     compare: "見比べる",
     confirm: "決定",
   },
+  /** 振り返りの途中の番から打ち直す */
+  retry: { start: "ここから打つ", playing: "打ち直し中", stop: "やめる", back: "振り返りに戻る" },
   /** 振り返りで、鳴きやアガりを決めた番に出す札 */
   replayTurn: { label: "この番にできたこと", from: (name: string) => `${name}の`, own: "あなたの番", can: "できる", mine: "あなたの選択：" },
   marks: { use: "使う", discard: "切る", discarded: "切った牌" },

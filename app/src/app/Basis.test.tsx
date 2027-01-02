@@ -17,15 +17,15 @@ afterEach(() => vi.unstubAllGlobals());
 const advices = [...Object.values(EXAMPLES), ...(Object.values(scenes) as unknown as PlayerView[]), ...roundViews(37).filter((_, index) => index % 4 === 3)].map((view) => advise(view)!);
 const studyOf = (advice: Advice): Study => ({ advice, explanation: explain(advice, "ko"), guide: explainGuide(advice, "ko"), opponents: UNNAMED });
 
-/** 期待点数の行の、列ごとのHTML */
+/** 候補ごとの、期待点数の欄のHTML */
 function cellsOf(study: Study, shown: Candidate): string[] {
   vi.stubGlobal("localStorage", { getItem: () => "ko" });
   const html = renderToStaticMarkup(<LangProvider><Basis study={study} shown={shown} /></LangProvider>);
-  const row = html.split("<tr>").find((each) => /^<th scope="row">.*?기대 점수/.test(each));
-  return row ? row.split("<td>").slice(1) : [];
+  const column = html.split('<th scope="col">').findIndex((each) => each.includes("기대 점수"));
+  return column < 0 ? [] : html.split("<tbody>").slice(1).map((each) => each.split("<td>")[column]!);
 }
 
-it("列ごとに、自分の候補の点数の範囲と山を出し、分布がない候補には出さない", () => {
+it("候補ごとに、自分の点数の範囲と山を出し、分布がない候補には出さない", () => {
   let [drawn, empty, rough] = [0, 0, 0];
   for (const advice of advices) {
     const study = studyOf(advice);
@@ -39,7 +39,7 @@ it("列ごとに、自分の候補の点数の範囲と山を出し、分布が�
         expect(cells[i]!.includes("<svg")).toBe(isDrawn);
         if (!isDrawn) { empty += 1; continue; }
         drawn += 1;
-        expect(cells[i]).toContain(`<small>${ko.answer.pointRange(...rangeOf(spread))}</small>`);
+        expect(cells[i]!.replace(/<[^>]+>/g, "")).toContain(ko.answer.pointRange(...rangeOf(spread)));
         expect(cells[i]!.includes("어림")).toBe(spread.isRough);
         rough += Number(spread.isRough);
       }
@@ -48,7 +48,7 @@ it("列ごとに、自分の候補の点数の範囲と山を出し、分布が�
   expect(Math.min(drawn, empty, rough)).toBeGreaterThan(0);
 });
 
-it("同じ行の山は縦の尺がそろい、同じ分布なら同じ形になる", () => {
+it("並んだ山は縦の尺がそろい、同じ分布なら同じ形になる", () => {
   const study = studyOf(advices.find(({ candidates }) => candidates.every(({ forecast }) => forecast.spread))!);
   const [shown] = study.advice.candidates;
   const ownOf = (cell: string) => /class="hillOwn" d="([^"]*)"/.exec(cell)![1];

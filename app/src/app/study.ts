@@ -3,18 +3,19 @@ import { advise, type Advice, type Candidate, NORMAL_STYLE } from "../advisor/in
 import { type Opponents, namesFrom } from "../cpu/characters";
 import { explain, explainGuide, type Explanation, type GuideText } from "../explain/index";
 import type { Lang } from "../i18n/lang";
+import type { MatchMode } from "../match/match";
 
 export type Study = { advice: Advice; explanation: Explanation; guide: GuideText; /** 下家、対面、上家の順 */ opponents: string[] };
 
 /** 言語を切り替えても計算し直さないよう、どの言語の文も作っておく */
 export type Studies = Record<Lang, Study>;
 
-export type StudyRequest = { view: PlayerView; seated?: Opponents; decision: number };
+export type StudyRequest = { view: PlayerView; seated?: Opponents; mode: MatchMode; decision: number };
 export type StudyResponse = { decision: number; studies: Studies | null };
 
 /** seatedは名前を呼ぶためだけに使う。推奨は、だれが相手でも変わらない */
-export function studiesOf(view: PlayerView, seated?: Opponents): Studies | null {
-  const advice = advise(view, NORMAL_STYLE);
+export function studiesOf(view: PlayerView, seated?: Opponents, mode: MatchMode = "east"): Studies | null {
+  const advice = advise(view, NORMAL_STYLE, { isSingle: mode === "single" });
   if (!advice) return null;
   const studyIn = (lang: Lang): Study => {
     const opponents = namesFrom(seated, view.me, lang);

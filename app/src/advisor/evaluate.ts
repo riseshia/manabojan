@@ -9,7 +9,7 @@ import type { Exposure } from "./dealIn";
 import { createFarAims } from "./farAims";
 import { type HandNode, type LeafValue, type LeafWait, type Widening, leavesOf } from "./handGraph";
 import {
-  type Standing, afterRiichi, currentTopChance, currentValue, pointsFor, settleWin, settledTopChance, settledValue, totalPoints,
+  type Settlement, type Standing, afterRiichi, currentTopChance, currentValue, pointsFor, settleWin, settledTopChance, settledValue, totalPoints,
 } from "./scoring";
 import { type Sight, discardedCount } from "./sight";
 import { createRoughSpread } from "./spread";
@@ -88,8 +88,8 @@ function widthsAhead({ shanten, ukeire }: HandNode): number[] {
  */
 type Curve = { gain: number[]; stats: Stats[] };
 /** 子の点数。親は1.5倍 */
-const MANGAN_POINTS = 8000;
-const HANEMAN_POINTS = 12000;
+export const MANGAN_POINTS = 8000;
+export const HANEMAN_POINTS = 12000;
 /** [アガリ、放銃、アガリの点数、役満でないアガリの翻数、トップ率の変化、役満、満貫以上、跳満以上、役ごとの確率…、役ごとの点数…、リーチやツモのほかに役がないアガリの確率と点数、点数ごとのアガリの確率…]。順位だけを求めるときは、アガリだけ */
 type Stats = number[];
 /** オリたときの値。手を生かす道がこれより悪くなればオリる。nullならオリない */
@@ -124,6 +124,8 @@ function wallAfterLastDraw({ wallCount, respondingTo, me }: PlayerView, isPass: 
 export function currentTurn({ players, me }: PlayerView): number {
   return players[me].river.length + 1;
 }
+
+export type Evaluator = ReturnType<typeof createEvaluator>;
 
 export function createEvaluator(sight: Sight) {
   const { view, unseenTotal, threats } = sight;
@@ -286,21 +288,13 @@ export function createEvaluator(sight: Sight) {
     const averageLoss = threatened.reduce<number>((sum, player) => sum + losses.get(player)!, 0) / threatened.length;
     const averageTopLoss = isDetailed ? threatened.reduce<number>((sum, player) => sum + topLossTo(player), 0) / threatened.length : 0;
     /** 残りのツモがt回の巡に、ほかの人が局を終わらせる割合 */
-    const othersEnd = (t: number) =>
-      threats.length > 0 ? RIICHI_ENDS[threats.length]!
-        : OTHERS_END_BY_TURN[Math.min(turn + draws - t, OTHERS_END_BY_TURN.length - 1)]!;
+    const othersEnd = (t: number) => othersEndAt(threats.length, turn + draws - t);
     const stickLoss = now - currentValue(afterRiichi(standing), style);
     const hasThreat = threats.length > 0;
     /** ほかの人どうしで局が終わったときの平均。自分はアガれていないのでたいてい損になり、最後の局なら今の着順で終わる */
     const othersWin = { gain: 0, top: 0 };
     for (const winner of threatened) {
-      const value = (method: "ron" | "tsumo") => pointsFor(TYPICAL_WIN.han, TYPICAL_WIN.fu, winner === standing.dealer, method, 0);
-      const outcomes = [
-        ...opponents.filter((player) => player !== winner).map((from) =>
-          ({ share: RON_CHANCE / (RON_CHANCE + 1) / 2, settled: settleWin(standing, winner, from, value("ron")) })),
-        { share: 1 / (RON_CHANCE + 1), settled: settleWin(standing, winner, null, value("tsumo")) },
-      ];
-      for (const { share, settled } of outcomes) {
+      for (const { share, settled } of winsOf(standing, winner)) {
         othersWin.gain += (share * (settledValue(settled, me, style) - now)) / threatened.length;
         if (isDetailed) othersWin.top += (share * (settledTopChance(settled, me) - topNow)) / threatened.length;
       }
@@ -647,6 +641,19 @@ export function createEvaluator(sight: Sight) {
   }
 
   return { evaluate };
+}
+
+/** この巡に、ほかの人どうしで局が終わる割合 */
+export const othersEndAt = (riichis: number, turn: number): number => (riichis > 0 ? RIICHI_ENDS[riichis]! : OTHERS_END_BY_TURN[Math.min(turn, OTHERS_END_BY_TURN.length - 1)]!);
+
+/** ほかの人がアガったときの、点の動きと割合。自分は放銃していない */
+export function winsOf(standing: Standing, winner: PlayerIndex): { share: number; settled: Settlement }[] {
+  const value = (method: "ron" | "tsumo") => pointsFor(TYPICAL_WIN.han, TYPICAL_WIN.fu, winner === standing.dealer, method, 0);
+  return [
+    ...PLAYERS.filter((player) => player !== winner && player !== standing.me).map((from) =>
+      ({ share: RON_CHANCE / (RON_CHANCE + 1) / 2, settled: settleWin(standing, winner, from, value("ron")) })),
+    { share: 1 / (RON_CHANCE + 1), settled: settleWin(standing, winner, null, value("tsumo")) },
+  ];
 }
 
 function withNoten({ scores, me }: Standing, change: number): Standing["scores"] {

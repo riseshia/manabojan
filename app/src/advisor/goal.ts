@@ -1,21 +1,24 @@
-import type { PlayerView } from "@contract";
+import type { PlayerIndex, PlayerView } from "@contract";
 import { isFinalRound, placeOf, pointSteps, settleWin, totalPoints, type Points } from "./scoring";
 import { PLAYERS } from "./tiles";
 import type { Draft } from "./candidates";
 import type { Goal, Place, PlaceRequirement, PlaceRoute } from "./types";
 
-/** その着順で対局を終える、最も安いアガリ */
-function cheapest(view: PlayerView, place: Place, method: PlaceRoute["method"], from: PlaceRoute["from"]): PlaceRoute {
+/** その着順で対局を終える、最も安いアガリ。mustEndがなければ、対局が続いても、その着順に上がればよい */
+function cheapest(view: PlayerView, place: Place, method: PlaceRoute["method"], from: PlaceRoute["from"], mustEnd = true): PlaceRoute {
   const isDealer = view.me === view.dealer;
   const isEnough = (points: Points) => {
     const { scores, endsGame } = settleWin(view, view.me, from, points);
     // 親の連荘や30000点に届かないことで対局が続くなら、その着順で終わったことにはならない。
-    return endsGame && placeOf(scores, view.me) <= place;
+    return (endsGame || !mustEnd) && placeOf(scores, view.me) <= place;
   };
   const points = pointSteps(isDealer, method).find(isEnough);
   if (!points) return { method, from, points: null, payment: null };
   return { method, from, points: totalPoints(points), payment: "ron" in points ? null : points };
 }
+
+/** この人からのロンで、その着順に上がるのに要る点数。対局が終わるかは問わない */
+export const pointsToPass = (view: PlayerView, place: Place, from: PlayerIndex): number | null => cheapest(view, place, "ron", from, false).points;
 
 export function requirementsFor(view: PlayerView, place: Place): PlaceRoute[] {
   const opponents = PLAYERS.filter((player) => player !== view.me);

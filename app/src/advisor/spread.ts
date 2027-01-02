@@ -3,7 +3,7 @@ import type { Hand, TileFace, TileKind, YakuId } from "@contract";
 import { type CompletedSet, completionsOf, tilesIn } from "./completions";
 import { FAR_AIMS, RIICHI_EXTRA_HAN, RON_CHANCE } from "./constants";
 import { HAN } from "./farAims";
-import { pointsFor, totalPoints } from "./scoring";
+import { pointSteps, pointsFor, totalPoints } from "./scoring";
 import type { Sight } from "./sight";
 import { countKinds, doraKindOf, isDragon, isHonor, isMenzen, isRed, isYaochu, kindOf } from "./tiles";
 import type { Spread } from "./types";
@@ -35,6 +35,75 @@ export function rangeOf({ scores }: Spread): [low: number, high: number] {
   }
   return best;
 }
+
+type Scores = Spread["scores"];
+const TILT_LIMIT = 100;
+const TILT_STEPS = 60;
+/** 平均より安い側と高い側に、どちらもこれだけあれば、重みを変えるだけで平均を合わせられる */
+const REACHABLE = 0.1;
+/** 平均がこの比までしか違わなければ、片側がわずかでも、重みはほとんど変わらない */
+const NEARLY = 0.1;
+/** 平均がこれより離れていれば、knownの広がりも当てはまらない */
+const SHIFT_LIMIT = 2;
+
+/**
+ * 平均がmeanになる分布。knownは役を数えた分布、foundは先を読んで出たアガリの点。
+ * 手が変わっていく分をknownが数えていなければfoundを使う。knownと何倍も違う手でアガっていて形が分からなければnull
+ */
+export function spreadAt(known: Spread | null, found: Scores, mean: number, isDealer: boolean): Spread | null {
+  const shareOn = (scores: Scores, side: 1 | -1) => scores.reduce((sum, [points, share]) => sum + ((points - mean) * side >= 0 ? share : 0), 0);
+  const isReachable = (scores: Scores) => {
+    const thin = Math.min(shareOn(scores, 1), shareOn(scores, -1));
+    return thin >= REACHABLE || (thin > 0 && Math.abs(meanOf({ scores }) / mean - 1) <= NEARLY);
+  };
+  if (known && isReachable(known.scores)) return { ...known, scores: tiltTo(known.scores, mean) };
+  const real = realScores(found, isDealer);
+  if (real.length > 0 && isReachable(real)) return { scores: tiltTo(real, mean), isRough: known?.isRough ?? true };
+  const mixed = merged([...(known?.scores ?? []), ...real]);
+  if (mixed.length > 0 && isReachable(mixed)) return { scores: tiltTo(mixed, mean), isRough: true };
+  // 打点の上がる手変わりなどで全体がずれているときは、広がりを残したまま点をずらす
+  const ratio = known ? mean / meanOf(known) : 0;
+  return known && Math.max(ratio, 1 / ratio) <= SHIFT_LIMIT
+    ? { scores: realScores(known.scores.map(([points, share]) => [points * ratio, share]), isDealer), isRough: true } : null;
+}
+
+/** foundは平均だけを混ぜてあるので、実際にはない点も入る。両隣の実際の点に、平均を保って分ける */
+function realScores(found: Scores, isDealer: boolean): Scores {
+  const steps = [...new Set((["ron", "tsumo"] as const).flatMap((method) => pointSteps(isDealer, method).map(totalPoints)))].sort((a, b) => a - b);
+  return merged(found.flatMap(([points, share]): Scores => {
+    const above = steps.find((step) => step >= points) ?? steps.at(-1)!;
+    const below = steps.findLast((step) => step < above && step <= points);
+    if (below === undefined || points >= above) return [[above, share]];
+    const part = (points - below) / (above - below);
+    return [[below, share * (1 - part)], [above, share * part]];
+  }));
+}
+
+/** 同じ点をまとめ、合計を1にする */
+function merged(scores: Scores): Scores {
+  const shares = new Map<number, number>();
+  for (const [points, share] of scores) if (share > 0) shares.set(points, (shares.get(points) ?? 0) + share);
+  const total = [...shares.values()].reduce((sum, share) => sum + share, 0);
+  return [...shares].sort(([a], [b]) => a - b).map(([points, share]) => [points, share / total]);
+}
+
+/** 出る点数の種類は変えず、高い点ほど(または安い点ほど)割合を同じ強さで重くして、平均をmeanに合わせる */
+function tiltTo(scores: Scores, mean: number): Scores {
+  const tilted = (strength: number): Scores => {
+    const weights = scores.map(([points, share]) => share * (points / mean) ** strength);
+    const total = weights.reduce((sum, weight) => sum + weight, 0);
+    return scores.map(([points], at) => [points, weights[at]! / total]);
+  };
+  let [low, high] = [-TILT_LIMIT, TILT_LIMIT];
+  for (let step = 0; step < TILT_STEPS; step++) {
+    const middle = (low + high) / 2;
+    if (meanOf({ scores: tilted(middle) }) < mean) low = middle;
+    else high = middle;
+  }
+  return tilted((low + high) / 2);
+}
+
+export const meanOf = ({ scores }: Pick<Spread, "scores">): number => scores.reduce((sum, [points, share]) => sum + points * share, 0);
 
 function yakuOf(sets: CompletedSet[], concealed: CompletedSet[], head: TileKind, { seat, round }: { seat: TileKind; round: TileKind }): YakuId[] {
   const tiles = [...sets.flatMap(tilesIn), head, head];

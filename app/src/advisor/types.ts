@@ -93,11 +93,12 @@ export type Plan = "win" | "build" | "push" | "detour" | "fold";
 export type Spread = { scores: [points: number, share: number][]; isRough: boolean };
 
 /**
- * この行動のあと推奨どおりに打ったときの予測。順位を付けた計算からそのまま出る。
+ * この行動のあと推奨どおりに打ったときの予測。win、dealIn、points、spreadは引く山を決めて先を読んだ値(readJudgement)で、
+ * 役とtopは手の形から数えた値(evaluate)。先を読まない番では、どれもevaluateの値になる。
  * ゲームのCPU3人を相手に合わせた値なので、人を相手にした確率ではない。牌1枚の危険だけは、AkaFoxの牌譜から得た。すべて推定。
  */
 export type Forecast = {
-  /** この局で自分がアガる確率0〜1。テンパイでダマを選んだ候補は、最後までリーチしないときの値 */
+  /** この局で自分がアガる確率0〜1 */
   win: number;
   /** この局で自分が放銃する確率0〜1。今切る1枚も含む */
   dealIn: number;
@@ -487,7 +488,18 @@ export type Why =
   /** 比べる候補なら何を失うか。widerは、その候補のほうが手が早いとき */
   | { code: "RIVAL"; rival: Rival; wider: "tiles" | "tenpai" | null }
   /** 言える差がない */
-  | { code: "ALIKE"; otherId: Candidate["id"] };
+  | { code: "ALIKE"; otherId: Candidate["id"] }
+  /** 比べる候補のほうが速いか高いのに、失う点まで入れたこの局の収支では劣るか、ほとんど同じ */
+  | { code: "BALANCE"; otherId: Candidate["id"]; isClose: boolean }
+  /** 速い候補と高い候補がはっきり分かれ、どちらを取るかが目標しだいの局面 */
+  | ({ code: "FORK" } & Fork)
+  /**
+   * 最後の局で、着順の見込みからこの候補を選んだ。otherは比べる候補。byは上回るもので、evenなら着順の見込みがほとんど同じ。
+   * gapは、トップにいるときの2着との点差。isEnoughは、どんなアガリでもトップで終わること
+   */
+  | { code: "PLACE"; otherId: Candidate["id"]; by: "points" | "win" | "dealIn" | "place" | "even"; /** 見込みの差がいちばん大きい着順 */ place: Place; otherIs: "fast" | "high" | null; reason: HighReason | null; lead: { gap: number; isEnough: boolean } | null }
+  /** 比べて言えることがない遠い手 */
+  | { code: "DISTANCE"; shanten: number };
 
 /** blockersは、その役を狙うのに、ほかに切らなければならない牌。isSureは、どの待ちでアガっても付くとき */
 export type Hope = { id: YakuId; blockers: TileFace[]; isSure: boolean };
@@ -515,6 +527,26 @@ export type Effect = {
   evidence: TileRef[];
 };
 
+/** その着順以上で対局を終えるのに要るアガリの点数。ツモは合計。どんなアガリでも届かなければnull */
+export type PlaceNeed = { place: Place; /** その着順を争う相手でない人からのロン。30000点の人がいなくなって対局が続くのは、そのうち一人から取ったときだけなら、問わない */ ron: number | null; /** どちらの人からでも、その着順で対局が終わるロン */ anyRon: number | null; /** 今その着順にいる人からのロン */ direct: number | null; tsumo: number | null };
+/** 必要な点数に、いつも届く、たいてい届く、ときどき届く、届かない */
+export type Reach = "sure" | "often" | "rare" | "never";
+/** 最後の局で、推奨の手が上の着順に届くか */
+export type Chase = PlaceNeed & { reach: Reach | null; /** アガったときの平均 */ usual: number | null; /** ロンでは足りなくても、ツモなら届く */ isTsumoEnough: boolean; /** ロンでは足りなくても、いまその着順の人からのロンなら届く */ isDirectEnough: boolean; /** どのアガリでも届く */ isAny: boolean };
+
+/** ほかの道より速い理由。枚数はfromが相手、toが自分 */
+export type FastReason = { code: "NEARER" | "WIDER" | "WAITS"; from: number; to: number } | { code: "MELD" };
+/** ほかの道より高い理由 */
+export type HighReason = { code: "YAKU"; id: YakuId } | { code: "DORA"; tile: TileFace } | { code: "RIICHI" } | { code: "MENZEN" };
+/** 速さを取る道と、点数を取る道。推奨がどちらかなら、idはその候補と同じ。riskierは、放銃の危険もはっきり大きいほう */
+export type Fork = {
+  fast: { candidateId: Candidate["id"]; reason: FastReason | null };
+  high: { candidateId: Candidate["id"]; reason: HighReason | null };
+  riskier: "fast" | "high" | null;
+  /** 推奨でないほうは、収支でははっきり損をする。並べて勧めず、代わりに失うものを言う */
+  isCostly: boolean;
+};
+
 /** 解説の骨組み。文はexplainが作る */
 export type Brief = {
   /** 推奨した候補 */
@@ -525,6 +557,8 @@ export type Brief = {
   /** 推奨を先頭に、性格の違う候補。分かれなければ推奨だけ、比べるほどアガれない手なら空 */
   picks: Choice[];
   why: Why;
+  /** 最後の局で上の着順を追うときだけ */
+  chase: Chase | null;
   /** 迷う相手がいなければnull */
   rival: Rival | null;
   effects: Record<Candidate["id"], Effect>;

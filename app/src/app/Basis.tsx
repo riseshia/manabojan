@@ -1,9 +1,10 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import type { PlayerIndex } from "@contract";
 import { aimsOf, isFar, rangeOf, shownWin, type Candidate, type Kan, type Metric } from "../advisor/index";
 import { aimName, figure, type Inline } from "../explain/index";
 import { shapeName, shantenName } from "../explain/names";
-import { useText } from "../i18n/LangProvider";
+import { useLang, useText } from "../i18n/LangProvider";
+import { useIsCompact } from "../ui/device";
 import { Inlines } from "./Inlines";
 import { comparedWith } from "./ranking";
 import { Hill, topOf } from "./Scores";
@@ -14,21 +15,59 @@ import { faceOf, TileFaceImage } from "./Tile";
 type Progress = Pick<Candidate, "shanten" | "ukeire">;
 type Column = { key: string; name: ReactNode };
 type Row = { label: ReactNode; cells: ReactNode[] };
-type Group = { title: string; rows: Row[] };
 
 const points = (value: number): Inline => ({ t: "num", value, unit: "点" });
 
-function Table({ columns, groups }: { columns: Column[]; groups: Group[] }) {
+/** notesは、数えたものの注と、推定したものの注 */
+type TableProps = { columns: Column[]; counted: Row[]; estimated: Row[]; notes: [counted: string, estimated: string]; /** 受け入れの牌が多い */ isLong: boolean };
+
+/** スマホの表。候補を列にして、上から順に読む */
+function Table({ columns, counted, estimated, notes }: TableProps) {
+  const text = useText().answer.basis;
+  const separator = { ja: "", ko: " " }[useLang()];
+  const groups = [{ title: text.estimated, rows: estimated }, { title: text.counted, rows: counted }].filter(({ rows }) => rows.length > 0);
   return (
-    <table>
-      <thead><tr><td />{columns.map(({ key, name }) => <th key={key} scope="col"><span className="rival">{name}</span></th>)}</tr></thead>
-      {groups.map(({ title, rows }) => (
-        <tbody key={title}>
-          <tr className="basisGroup"><th colSpan={columns.length + 1} scope="rowgroup">{title}</th></tr>
-          {rows.map(({ label, cells }, i) => <tr key={i}><th scope="row">{label}</th>{cells.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}
-        </tbody>
-      ))}
-    </table>
+    <>
+      <table>
+        <thead><tr><td />{columns.map(({ key, name }) => <th key={key} scope="col"><span className="rival">{name}</span></th>)}</tr></thead>
+        {groups.map(({ title, rows }) => (
+          <tbody key={title}>
+            <tr className="basisGroup"><th colSpan={columns.length + 1} scope="rowgroup">{title}</th></tr>
+            {rows.map(({ label, cells }, i) => <tr key={i}><th scope="row">{label}</th>{cells.map((cell, j) => <td key={j}>{cell}</td>)}</tr>)}
+          </tbody>
+        ))}
+      </table>
+      <p className="basisFoot">{notes.join(separator)}</p>
+    </>
+  );
+}
+
+/** 受け入れがこれより多い種類なら、候補の名前の右には一列で入らない */
+const MAX_KINDS_BESIDE = 14;
+
+/**
+ * PCの表。解説の下は低いが幅はあるので、候補を行にする。上の段が推定した数、下の段が数えたもの。
+ * 受け入れの牌が多いときは、下の段を名前の下から始めて、幅いっぱいに並べる
+ */
+function WideTable({ columns, counted, estimated, notes: [countedNote, estimatedNote], isLong }: TableProps) {
+  const text = useText().answer.basis;
+  const width = Math.max(1, estimated.length);
+  return (
+    <>
+      <table className="is-wide">
+        <thead>
+          {estimated.length > 0 && <tr><th>{text.estimated}</th>{estimated.map(({ label }, i) => <th key={i} scope="col">{label}</th>)}</tr>}
+          <tr><th colSpan={width + 1}>{text.counted}<span className="basisFoot">{countedNote}</span></th></tr>
+        </thead>
+        {columns.map(({ key, name }, i) => (
+          <tbody key={key}>
+            <tr><th rowSpan={isLong ? 1 : 2} scope="rowgroup"><span className="rival">{name}</span></th>{estimated.map(({ cells }, j) => <td key={j}>{cells[i]}</td>)}</tr>
+            <tr><td className="basisCounted" colSpan={isLong ? width + 1 : width}>{counted.map(({ label, cells }, j) => <span key={j}><small>{label}</small>{cells[i]}</span>)}</td></tr>
+          </tbody>
+        ))}
+      </table>
+      <p className="basisFoot">{estimatedNote}</p>
+    </>
   );
 }
 
@@ -42,8 +81,8 @@ function useProgressRows(study: Study) {
       label: list.every(({ shanten }) => shanten <= 0) ? text.waits : <Inlines inlines={[{ t: "term", id: "ukeire" }]} />,
       cells: list.map(({ shanten, ukeire: { tiles, total } }) => (shanten < 0 ? "–" : (
         <>
+          <span className="basisTotal"><Inlines inlines={[{ t: "num", value: total, unit: "枚" }]} /></span>{" "}
           <span className="basisTiles">{tiles.map(({ kind, count }) => <span key={kind}><TileFaceImage face={faceOf(kind)} />{count}</span>)}</span>
-          {" "}<small>{text.total} <Inlines inlines={[{ t: "num", value: total, unit: "枚" }]} /></small>
         </>
       ))),
     },
@@ -111,7 +150,8 @@ export function Basis({ study, shown, isSizer }: BasisProps) {
         {spread && (
           <span className="basisSpread">
             <Hill spread={spread} top={top} points={points ?? undefined} />
-            <small>{pointRange(...rangeOf(spread))}</small>
+            {/* 狭い列では、数の途中ではなく「〜」のあとで折り返す */}
+            <small className="basisRange">{pointRange(...rangeOf(spread)).split(/(?<=[〜~])/).map((part) => <Fragment key={part}><span>{part}</span><wbr /></Fragment>)}</small>
             {spread.isRough && <small className="isRough">{rough}</small>}
           </span>
         )}
@@ -124,19 +164,24 @@ export function Basis({ study, shown, isSizer }: BasisProps) {
     ...(hasWin && list.some(({ shanten }) => shanten === 0) ? [row(text.ronPoints, ron)] : []),
     ...threats.map((player) => row(text.threat(opponentName(study, player)), (each) => danger(each, player))),
   ];
+  const Sheet = useIsCompact() ? Table : WideTable;
+  const columns = list.map((each) => ({ key: each.id, name: <Name study={study} candidate={each} /> }));
   const estimated = [
+    // 高さが足りない番でも読めるよう、いちばん見たい三つを先に置く
     ...(hasWin ? [
-      row(text.aims, aims),
       row(<Inlines inlines={[{ t: "term", id: "winChance" }]} />, ({ forecast }) => say("win", forecast.win)),
       row(<Inlines inlines={[{ t: "term", id: "expectedPoints" }]} />, expected),
     ] : []),
     ...(list.some(discardOf) ? [row(text.dealIn, (each) => (discardOf(each) ? say("dealIn", each.forecast.dealInNow) : "–"))] : []),
+    ...(hasWin ? [row(text.aims, aims)] : []),
     row(text.top, ({ forecast }) => say("top", forecast.top)),
   ];
   return (
     <section className={isSizer ? "basis is-sizer" : "basis"} aria-label={text.title}>
-      <Table columns={list.map((each) => ({ key: each.id, name: <Name study={study} candidate={each} /> }))} groups={[{ title: text.counted, rows: counted }, { title: text.estimated, rows: estimated }]} />
-      <p className="basisFoot">{[text.footTiles(advice.wallCount), ...(threats.length > 0 ? [text.footShapes] : []), text.footEstimated].join({ ja: "", ko: " " }[lang])}</p>
+      <Sheet
+        columns={columns} counted={counted} estimated={estimated} isLong={list.some(({ ukeire }) => ukeire.tiles.length > MAX_KINDS_BESIDE)}
+        notes={[text.footTiles(advice.wallCount), [...(threats.length > 0 ? [text.footShapes] : []), text.footEstimated].join({ ja: "", ko: " " }[lang])]}
+      />
     </section>
   );
 }
@@ -145,10 +190,10 @@ export function Basis({ study, shown, isSizer }: BasisProps) {
 export function KanBasis({ study, kan, isSizer }: { study: Study; kan: Kan; isSizer?: boolean }) {
   const text = useText().answer.basis;
   const progressRows = useProgressRows(study);
+  const Sheet = useIsCompact() ? Table : WideTable;
   return (
     <section className={isSizer ? "basis is-sizer" : "basis"} aria-label={text.title}>
-      <Table columns={[{ key: "before", name: text.beforeKan }, { key: "after", name: text.afterKan }]} groups={[{ title: text.counted, rows: progressRows([kan.before, kan.after]) }]} />
-      <p className="basisFoot">{text.footTiles(study.advice.wallCount)}</p>
+      <Sheet columns={[{ key: "before", name: text.beforeKan }, { key: "after", name: text.afterKan }]} counted={progressRows([kan.before, kan.after])} estimated={[]} isLong={false} notes={[text.footTiles(study.advice.wallCount), ""]} />
     </section>
   );
 }

@@ -426,9 +426,11 @@ type Props = {
   onReplay: (() => void) | null;
   onNext: () => void;
   onExit: () => void;
+  /** 打ち直した局の結果で、振り返りに戻る。対局の結果ではnull */
+  onLeaveRetry: (() => void) | null;
 };
 
-export function Result({ me, names: namesFromMe, result, scene, indicators, step: matchStep, onReplay, onNext, onExit }: Props) {
+export function Result({ me, names: namesFromMe, result, scene, indicators, step: matchStep, onReplay, onNext, onExit, onLeaveRetry }: Props) {
   const text = useText();
   const { result: say, calc } = text;
   const { outcome, deltas, scores } = result;
@@ -506,9 +508,13 @@ export function Result({ me, names: namesFromMe, result, scene, indicators, step
         </div>
         <div className="result-foot">
           {win && <button className="ui-button result-open" onClick={() => setStep(0)}>{say.calculation}</button>}
-          {onReplay && <button className="ui-button" onClick={onReplay}>{say.replay}</button>}
-          {isSingle && <button className="ui-button" onClick={onExit}>{text.standings.toTitle}</button>}
-          <button className="ui-button is-main" onClick={onNext}>{nextNames[matchStep]}</button>
+          {onLeaveRetry ? <button className="ui-button is-main" onClick={onLeaveRetry}>{text.retry.back}</button> : (
+            <>
+              {onReplay && <button className="ui-button" onClick={onReplay}>{say.replay}</button>}
+              {isSingle && <button className="ui-button" onClick={onExit}>{text.standings.toTitle}</button>}
+              <button className="ui-button is-main" onClick={onNext}>{nextNames[matchStep]}</button>
+            </>
+          )}
         </div>
       </section>
     </div>

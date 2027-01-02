@@ -1,5 +1,5 @@
 import type { PlayerIndex, TileFace, TileKind, YakuId } from "@contract";
-import { BAD_GAP, CLOSE_GAP, COMMON_YAKU, DANGER_GAP, NOTABLE_DEAL_IN, NOTABLE_POINTS, NOTABLE_POINT_RATIO, NOTABLE_WIN, SAFER_GAP, SAME_HAND_GAP, SPLIT, TIE_GAP } from "./constants";
+import { BAD_GAP, CLOSE_GAP, COMMON_YAKU, DANGER_GAP, NOTABLE_DEAL_IN, NOTABLE_POINTS, NOTABLE_POINT_RATIO, NOTABLE_WIN, POINTS_PER_UNIT, SAFER_GAP, SAME_HAND_GAP, SPLIT, TIE_GAP } from "./constants";
 import type { Draft } from "./candidates";
 import { exposureTo } from "./dealIn";
 import { dangerOf } from "./danger";
@@ -19,8 +19,6 @@ type Input = { sight: Sight; drafts: Draft[]; candidates: Candidate[]; judgement
 /** 二つの候補を比べて、前のほうが劣る点と優る点。どの組でも比べられる */
 export type Compare = (id: Candidate["id"], againstId: Candidate["id"]) => Comparison;
 
-/** 順位の単位1つが、点数にしておよそ何点か。速さと打点のどちらが効いたかを比べるときだけ使う */
-const POINTS_PER_UNIT = 125;
 /** 役を失う話をするのは、付く見込みが高く、点数もはっきり下がるときだけ */
 const YAKU_LOSS = { chance: 0.5, drop: 0.3, pointRatio: 1.3 };
 /** 平均の点数の差は、これより小さければ理由にならない */

@@ -35,7 +35,10 @@ export function TermNote({ study, candidateId, keptTerm }: Props & { keptTerm: n
   function place() {
     if (!element) return;
     const note = box.current!;
-    const card = note.parentElement!.getBoundingClientRect();
+    // スマホの根拠はカードを離れて画面いっぱいに出るので、窓も画面を基準に置く
+    const isFull = element.closest(".is-compact .basisStage") !== null;
+    note.classList.toggle("is-full", isFull);
+    const card = isFull ? { left: 0, top: 0 } : note.parentElement!.getBoundingClientRect();
     const word = element.getBoundingClientRect();
     const height = note.offsetHeight;
     // カードが画面の上端近くまで伸びていると、上には出せない。そのときは単語のすぐ上、なければすぐ下に出す

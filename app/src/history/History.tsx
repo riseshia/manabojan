@@ -78,7 +78,7 @@ function Rounds({ match, onReplay }: { match: RestoredMatch; onReplay: Props["on
   const names = [0, 1, 2, 3].map((player) => seated[(player - me + 4) % 4]!);
   function open(restored: RestoredRound) {
     const round = decisionsOf(me, restored);
-    onReplay(mode, { game: openGame(restored.state, me, opponents), round, replayed: { round, index: 0 } });
+    onReplay(mode, { game: openGame(restored.state, me, opponents), round, saved: restored.saved, replayed: { round, index: 0 } });
   }
   return (
     <>

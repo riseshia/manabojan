@@ -19,7 +19,8 @@ test("予測は確率で、今の局面の値は1位の行動の値になる", (
       expect(dealIn).toBeGreaterThanOrEqual(dealInNow);
       expect(win + dealIn).toBeLessThanOrEqual(1 + 1e-9);
       expect(points === null).toBe(win === 0);
-      if (points !== null) expect(han).toBeGreaterThanOrEqual(1);
+      // 翻は役を数えた予測だけが持つ
+      if (han !== null) expect(han).toBeGreaterThanOrEqual(1);
     }
     expect(forecast).toEqual(candidates.find(({ id }) => id === ranking[0]!.candidateId)!.forecast);
   }

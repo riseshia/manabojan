@@ -1,12 +1,10 @@
 import type { Level, PlayerView } from "@contract";
 import { BASE_WOBBLE, CLOSE_GAP, DANGER_GAP, NOTABLE_POINTS, NOTABLE_POINT_RATIO, NOTABLE_WIN, SAFER_GAP, SAME_HAND_GAP, SAME_POINTS_GAP, SAME_WIN_GAP, TIE_GAP, WOBBLES } from "./constants";
 import type { Draft } from "./candidates";
-import { type Evaluation, type Scenario, createEvaluator } from "./evaluate";
+import type { Evaluation, Evaluator, Scenario } from "./evaluate";
 import type { Sight } from "./sight";
 import { PLAYERS } from "./tiles";
 import { type Confidence, type FlipCondition, type Forecast, type Lead, type Limit, type Style } from "./types";
-
-type Evaluator = ReturnType<typeof createEvaluator>;
 
 export type Judgement = {
   evaluations: Evaluation[]; // 良い順
@@ -19,6 +17,10 @@ export type Judgement = {
   discardConfidence: Confidence;
   lead: Lead | null;
   planConfidence: Confidence;
+  /** 順位が打ち方の設定と点数状況で変わるか。先を読んで付けた順位は、どちらも見ない */
+  isByStyle: boolean;
+  /** 先を読んだ順位が、何で決まったか。placeなら、最後の局の着順の見込み。roundTopIdは、この局の収支だけで見た1位 */
+  basis: { kind: "round" | "place"; roundTopId: string; /** 候補id → 局のあとの着順の確率。kindがplaceのときだけ */ places?: Map<string, number[]> };
 };
 
 const LEVELS: readonly Level[] = ["low", "mid", "high"];
@@ -118,6 +120,21 @@ export function judge(evaluator: Evaluator, drafts: Draft[], view: PlayerView, s
     if (id !== top.id && [...joint].some((other) => isNeedlessRisk(forecasts.get(id)!, forecasts.get(other)!))) joint.delete(id);
   }
   isSplit &&= joint.size > 1;
+  return conclude(evaluations, forecasts, { joint, isSplit, isPlanSplit: plans.size > 1, isByStyle: true });
+}
+
+/** 評価と予測がもう決まった候補の順位を、標準の条件だけで付ける */
+export function judgeAs(evaluations: Evaluation[], forecasts: Map<string, Forecast>): Judgement {
+  const top = evaluations[0]!;
+  const joint = new Set(evaluations.filter((each) => each === top || (isTied(top, each) && each.isBackward === top.isBackward
+    && !isNeedlessRisk(forecasts.get(each.id)!, forecasts.get(top.id)!))).map(({ id }) => id));
+  return conclude(evaluations, forecasts, { joint, isSplit: false, isPlanSplit: false, isByStyle: false });
+}
+
+function conclude(
+  evaluations: Evaluation[], forecasts: Map<string, Forecast>, { joint, isSplit, isPlanSplit, isByStyle }: { joint: Set<string>; isSplit: boolean; isPlanSplit: boolean; isByStyle: boolean },
+): Judgement {
+  const top = evaluations[0]!;
   const next = evaluations.find(({ id }) => !joint.has(id));
   const isClear = joint.size === 1 && (!next || top.total - next.total >= CLOSE_GAP);
   const rival = evaluations[1];
@@ -131,7 +148,9 @@ export function judge(evaluator: Evaluator, drafts: Draft[], view: PlayerView, s
     ranks: groupRanks(evaluations, joint),
     isSplit,
     discardConfidence: isSplit ? "split" : isClear ? "clear" : "close",
-    planConfidence: plans.size > 1 ? "split" : "clear",
+    planConfidence: isPlanSplit ? "split" : "clear",
+    isByStyle,
+    basis: { kind: "round", roundTopId: top.id },
   };
 }
 

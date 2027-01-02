@@ -1,13 +1,15 @@
 import type { PlayerIndex, TileFace } from "@contract";
 import { isSameForms, worstOf } from "../advisor/danger";
 import { faceOf, isHonor, kindOf } from "../advisor/tiles";
-import type { Danger, Remake, Safety, Threat, WaitShape, WinReason, Narrowing } from "../advisor/types";
-import type { Clause, GuideBook, Names, Subject } from "./guide";
+import type { Danger, FastReason, HighReason, Remake, Safety, Threat, WaitShape, WinReason, Narrowing } from "../advisor/types";
+import type { Clause, GuideBook, Names, Path, Subject } from "./guide";
 import { join, kindList, line, num, term, tile, tiles } from "./inline";
-import { shapeName } from "./names";
+import { placeName, shapeName } from "./names";
 import type { Inline } from "./types";
 
 const SHAPES = { pair: "toitsu", triplet: "kootsu", run: "mentsu", ryanmen: "ryanmen", kanchan: "kanchan", penchan: "penchan" } as const;
+/** 親と子の、いちばん安いロンのうち高いほう */
+const CHEAPEST = 1500;
 const CALLS = ["", "一度", "二度", "三度", "四度"];
 const NOUNS = { pass: "スルー", pon: "ポン", ron: "ロン", tsumo: "ツモ" } as const;
 const YAKU = term("yaku");
@@ -110,6 +112,45 @@ const narrowed = (why: Narrowing | null): Inline[] => {
   }
 };
 
+const sideOf = (subject: Subject): Inline[] => {
+  switch (subject.type) {
+    case "discard": return line`${tile(subject.tile)}を切る`;
+    case "riichi": return subject.isTurned ? line`リーチする` : line`${tile(subject.tile)}を切ってリーチする`;
+    case "dama": return subject.isTurned ? line`${term("dama")}にする` : line`${tile(subject.tile)}を切って${term("dama")}にする`;
+    case "pass": return line`見送る`;
+    case "chi": return line`${tiles(subject.use)}でチーする`;
+    default: return line`${NOUNS[subject.type]}する`;
+  }
+};
+const ROADS = { fast: "早くアガりたいなら", high: "高い点数を狙うなら", even: "速さと点数の両方を見るなら" } as const;
+function fastGain(reason: FastReason | null, { percent, from }: Path): Inline[] {
+  switch (reason?.code) {
+    case undefined: return line`アガれる確率が${from.percent}%から${percent}%くらいに上がります`;
+    case "MELD": return line`${term("mentsu")}が一つできます`;
+    case "NEARER": return line`${needs}が${num(reason.from - reason.to, "枚")}少なくなります`;
+    case "WIDER": case "WAITS": return line`${reason.code === "WAITS" ? line`待ちの牌` : [term("ukeire")]}が${num(reason.to - reason.from, "枚")}多くなります`;
+  }
+}
+function highBecause(reason: HighReason | null, { yakuOf }: Names): Inline[] {
+  switch (reason?.code) {
+    case undefined: return [];
+    case "YAKU": return line`${yakuOf(reason.id)}を狙えるので、`;
+    case "DORA": return line`ドラの${tile(reason.tile)}を使えるので、`;
+    case "RIICHI": return line`リーチも${YAKU}に付くので、`;
+    case "MENZEN": return line`リーチできるので、`;
+  }
+}
+/** 比べる道では、その点数の元がなくなること */
+function lowBecause(reason: HighReason | null, { yakuOf }: Names): Inline[] {
+  switch (reason?.code) {
+    case undefined: return [];
+    case "YAKU": return line`${yakuOf(reason.id)}が付きにくく、`;
+    case "DORA": return line`ドラの${tile(reason.tile)}を使えず、`;
+    case "RIICHI": return line`リーチが${YAKU}に付かず、`;
+    case "MENZEN": return line`リーチできず、`;
+  }
+}
+
 export const GUIDE_JA: GuideBook = {
   player: (name, isDealer) => (isDealer ? line`${term("oya")}の${name}` : line`${name}`),
   recommend(subject, { isFold, isCallChoice }) {
@@ -153,6 +194,7 @@ export const GUIDE_JA: GuideBook = {
       case "RIICHI_POINTS": return line`リーチすると、${POINTS}が${num(why.from, "点")}から${num(why.to, "点")}に上がります。`;
       case "WAITS": return line`見えていない${kindList(why.kinds, "ja")}${num(why.count, "枚")}を待ちます。`;
       case "LINKS": return line`余っている${namesOf([why.tile, ...why.others])}のうち、つながる牌が最も少ないのは${tile(why.tile)}です。`;
+      case "DISTANCE": return line`${term("tenpai")}まであと${num(why.shanten, "枚")}必要な手牌です。`;
       case "SPARE": return why.isPairs ? line`${tile(why.tile)}は対になっていないので、切っても集めた${term("toitsu")}はそのまま残ります。` : line`${tile(why.tile)}がなくても、${term("mentsu")}と${term("jantou")}になる形はそのまま残ります。`;
     }
   },
@@ -168,6 +210,42 @@ export const GUIDE_JA: GuideBook = {
     return cause.code === "NO_RIICHI" && turn ? line`${lead}${said.and}${turn}` : line`${lead}${said.end}`;
   },
   alike: (other) => line`${evenIf(other)}、アガれる確率と${POINTS}はほとんど同じです。`,
+  balance: (other, isClose) => (isClose ? line`${evenIf(other)}、この局で得る点と失う点を合わせた平均はほとんど同じです。`
+    : line`${whenOf(other)}、得る点から失う点を引いたこの局の平均が下がります。`),
+  road(road, subject, isRiskier) {
+    const way = subject.type === "pon" ? line`ポンして${tile(subject.discard)}` : subject.type === "chi" ? line`${tiles(subject.use)}でチーして${tile(subject.discard)}` : nounOf(subject);
+    return line`${ROADS[road]}、${way}です${isRiskier ? line`が、${term("houjuu")}もしやすくなります。` : "。"}`;
+  },
+  gain(path, names) {
+    const said = path.road === "fast" ? fastGain(path.reason, path) : line`${highBecause(path.reason, names)}${num(path.from.points, "点")}が${num(path.points, "点")}くらいに上がります`;
+    return line`${said}${path.isRiskier ? line`が、${term("houjuu")}もしやすくなります。` : "。"}`;
+  },
+  costlyRoad({ road, percent, points, from, isRiskier }, subject) {
+    const chance = line`アガれる確率は${from.percent}%から${percent}%`;
+    const score = line`点数は${num(from.points, "点")}から${num(points, "点")}`;
+    const [up, down] = road === "fast" ? [chance, score] : [score, chance];
+    return line`${ROADS[road]}、${sideOf(subject)}道もあります。${up}に上がりますが、${down}くらいに下が${isRiskier ? line`り、${term("houjuu")}もしやすくなります。` : "ります。"}`;
+  },
+  place({ by, place, otherIs, reason, lead }, other, names) {
+    const now = lead ? line`いま${num(2, "着")}と${num(lead.gap, "点")}差の${placeName(1)}です。${lead.isEnough ? line`安くアガっても${placeName(1)}で終わります。` : []}` : [];
+    const but = otherIs === "fast" && by !== "win" ? "アガれる確率は上がっても、" : otherIs === "high" && by !== "points" ? "点数は上がっても、" : null;
+    const goal = place === 1 ? line`${placeName(1)}は取りにくく` : place === 2 ? line`${num(2, "着")}以内に入りにくく` : line`${num(4, "着")}を避けにくく`;
+    const loss = { points: line`${but ? [] : lowBecause(reason, names)}必要な点数に届きにくくなります。`, win: line`アガれる確率が下がります。`, dealIn: line`${term("houjuu")}して着順を落としやすくなります。`, place: line`${goal}なります。`, even: line`何着で終わるかは、ほとんど変わりません。` }[by];
+    return line`${now}${whenOf(other)}、${but ?? []}${loss}`;
+  },
+  chase({ place, ron, direct, reach, usual, isTsumoEnough, isDirectEnough, isAny, tsumo }, isDealer) {
+    const rank = placeName(place);
+    if (ron === null) return direct === null ? line`一度アガるだけでは、${rank}まで上がれません。` : line`${rank}になるには、いま${rank}の人から${num(direct, "点")}以上のロンが必要です。`;
+    if (isAny && ron <= CHEAPEST) return line`安くアガっても${rank}で終わります。`;
+    const need = line`${rank}になるには、ロンで${num(ron, "点")}以上が必要です。`;
+    if (reach === null) return need;
+    if (reach === "sure" || reach === "often") return line`${need}この手がアガれば、たいてい${rank}です。`;
+    if (isTsumoEnough) return line`${need}ツモなら合計${num(tsumo!, "点")}から届きます。`;
+    if (isDirectEnough) return line`${need}いま${rank}の人からのロンなら、${num(direct!, "点")}から届きます。`;
+    const hand = line`${need}この手は${usual !== null && usual < ron ? line`ふつう${num(usual, "点")}くらいなので、` : []}`;
+    if (isDealer) return line`${hand}足りなくても、アガれば${term("oya")}を続けられます。`;
+    return line`${hand}${reach === "rare" ? line`ドラや${YAKU}がもっと必要です。` : "足りません。"}`;
+  },
   merit(merit, { yakuOf }) {
     switch (merit.code) {
       case "HONOR": {

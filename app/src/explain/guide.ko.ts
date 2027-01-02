@@ -1,13 +1,15 @@
 import type { PlayerIndex, TileFace } from "@contract";
 import { isSameForms, worstOf } from "../advisor/danger";
 import { faceOf, isHonor, kindOf } from "../advisor/tiles";
-import type { Danger, Safety, Threat, WaitShape, WinReason, Narrowing, Remake } from "../advisor/types";
-import type { Clause, GuideBook, Names, Subject } from "./guide";
+import type { Danger, FastReason, HighReason, Safety, Threat, WaitShape, WinReason, Narrowing, Remake } from "../advisor/types";
+import type { Clause, GuideBook, Names, Path, Subject } from "./guide";
 import { join, kindList, koLine as line, num, term, tile, tiles } from "./inline";
-import { shapeName } from "./names";
+import { placeName, shapeName } from "./names";
 import type { Inline } from "./types";
 
 const SHAPES = { pair: "toitsu", triplet: "kootsu", run: "mentsu", ryanmen: "ryanmen", kanchan: "kanchan", penchan: "penchan" } as const;
+/** 親と子の、いちばん安いロンのうち高いほう */
+const CHEAPEST = 1500;
 const CALLS = ["", "한 번", "두 번", "세 번", "네 번"];
 const NOUNS = { pass: "스루", pon: "퐁", ron: "론", tsumo: "쯔모" } as const;
 const YAKU = term("yaku");
@@ -111,6 +113,49 @@ const narrowed = (why: Narrowing | null): Inline[] => {
   }
 };
 
+/** 「~하는」。二つの道を並べるときの呼び方 */
+const sideOf = (subject: Subject): Inline[] => {
+  switch (subject.type) {
+    case "discard": return line`${tile(subject.tile)}[을] 버리는`;
+    case "riichi": return subject.isTurned ? line`리치하는` : line`${tile(subject.tile)}[을] 버리고 리치하는`;
+    case "dama": return subject.isTurned ? line`${term("dama")}[으로] 두는` : line`${tile(subject.tile)}[을] 버리고 ${term("dama")}[으로] 두는`;
+    case "pass": return line`넘기는`;
+    case "chi": return line`${tiles(subject.use)}[으로] 치하는`;
+    default: return line`${NOUNS[subject.type]}하는`;
+  }
+};
+const ROADS = { fast: "빨리 나고 싶다면", high: "높은 점수를 노린다면", even: "속도와 점수를 고루 본다면" } as const;
+function fastGain(reason: FastReason | null, { percent, from }: Path): { end: Inline[]; but: Inline[] } {
+  const [said, end, but] = ((): [Inline[], string, string] => {
+    switch (reason?.code) {
+      case undefined: return [line`날 확률이 ${from.percent}%에서 ${percent}%쯤으로 `, "올라요.", "오르지만"];
+      case "MELD": return [line`몸통이 하나 `, "완성돼요.", "완성되지만"];
+      case "NEARER": return [line`${needs}가 ${num(reason.from - reason.to, "枚")} `, "적어요.", "적지만"];
+      case "WIDER": case "WAITS": return [line`${reason.code === "WAITS" ? line`기다리는 패` : [term("ukeire")]}가 ${num(reason.to - reason.from, "枚")} 더 `, "많아요.", "많지만"];
+    }
+  })();
+  return { end: line`${said}${end}`, but: line`${said}${but}` };
+}
+function highBecause(reason: HighReason | null, { yakuOf }: Names): Inline[] {
+  switch (reason?.code) {
+    case undefined: return [];
+    case "YAKU": return line`${yakuOf(reason.id)}[을] 노릴 수 있어서 `;
+    case "DORA": return line`도라 ${tile(reason.tile)}[을] 쓸 수 있어서 `;
+    case "RIICHI": return line`리치도 ${YAKU}[으로] 붙어서 `;
+    case "MENZEN": return line`리치할 수 있어서 `;
+  }
+}
+/** 比べる道では、その点数の元がなくなること */
+function lowBecause(reason: HighReason | null, { yakuOf }: Names): Inline[] {
+  switch (reason?.code) {
+    case undefined: return [];
+    case "YAKU": return line`${yakuOf(reason.id)}[이] 붙기 어려워서 `;
+    case "DORA": return line`도라 ${tile(reason.tile)}[을] 쓸 수 없어서 `;
+    case "RIICHI": return line`리치가 ${YAKU}[으로] 안 붙어서 `;
+    case "MENZEN": return line`리치할 수 없어서 `;
+  }
+}
+
 export const GUIDE_KO: GuideBook = {
   player: (name, isDealer) => (isDealer ? line`${term("oya")}인 ${name}` : line`${name}`),
   recommend(subject, { isFold, isCallChoice }) {
@@ -156,6 +201,7 @@ export const GUIDE_KO: GuideBook = {
       case "RIICHI_POINTS": return line`리치하면 ${POINTS}가 ${num(why.from, "点")}에서 ${num(why.to, "点")}으로 높아져요.`;
       case "WAITS": return line`안 보이는 ${kindList(why.kinds, "ko")} ${num(why.count, "枚")}[을] 기다려요.`;
       case "LINKS": return line`남는 패 ${namesOf([why.tile, ...why.others])} 중에서 ${tile(why.tile)}[이] 이어질 패가 가장 적어요.`;
+      case "DISTANCE": return line`${term("tenpai")}까지 ${num(why.shanten, "枚")}[이] 더 필요한 손패예요.`;
       case "SPARE": return why.isPairs ? line`${tile(why.tile)}[은] 짝이 없는 패라, 버려도 모은 또이츠는 그대로 남아요.` : line`${tile(why.tile)}[이] 빠져도 몸통과 머리가 될 모양은 그대로 남아요.`;
     }
   },
@@ -170,6 +216,46 @@ export const GUIDE_KO: GuideBook = {
     return cause.code === "NO_RIICHI" && turn ? line`${whenOf(other)} ${but ?? []}${said.and}${turn}` : line`${whenOf(other)} ${but ?? []}${said.end}`;
   },
   alike: (other) => line`${evenIf(other)} 날 확률과 ${POINTS}는 거의 비슷해요.`,
+  balance: (other, isClose) => (isClose ? line`${evenIf(other)} 이번 국에서 따는 점수와 잃는 점수를 합친 평균은 거의 같아요.`
+    : line`${whenOf(other)} 따는 점수에서 잃는 점수를 뺀 이번 국 평균이 낮아져요.`),
+  road(road, subject, isRiskier) {
+    const way = subject.type === "pon" ? line`퐁하고 ${tile(subject.discard)}` : subject.type === "chi" ? line`${tiles(subject.use)}[으로] 치하고 ${tile(subject.discard)}` : line`${sideOf(subject)} 쪽`;
+    return line`${ROADS[road]} ${way}${isRiskier ? "인데, 쏘일 위험도 커져요." : "[이에요]."}`;
+  },
+  gain(path, names) {
+    const risk = "쏘일 위험도 커져요.";
+    if (path.road === "fast") {
+      const { end, but } = fastGain(path.reason, path);
+      return path.isRiskier ? line`${but}, ${risk}` : end;
+    }
+    return line`${highBecause(path.reason, names)}${num(path.from.points, "点")}이 ${num(path.points, "点")}쯤으로 ${path.isRiskier ? line`오르지만, ${risk}` : "올라요."}`;
+  },
+  costlyRoad({ road, percent, points, from, isRiskier }, subject) {
+    const chance = line`날 확률은 ${from.percent}%에서 ${percent}%`;
+    const score = line`점수는 ${num(from.points, "点")}에서 ${num(points, "点")}`;
+    const [up, down] = road === "fast" ? [chance, score] : [score, chance];
+    return line`${ROADS[road]} ${sideOf(subject)} 길도 있어요. ${up}${road === "fast" ? "로" : "으로"} 오르지만, ${down}쯤으로 ${isRiskier ? "줄고 쏘일 위험도 커져요." : "줄어요."}`;
+  },
+  place({ by, place, otherIs, reason, lead }, other, names) {
+    const now = lead ? line`지금 ${placeName(2)}와 ${num(lead.gap, "点")} 차로 ${placeName(1)}예요. ${lead.isEnough ? line`싸게 나도 ${placeName(1)}로 끝나요. ` : []}` : [];
+    const but = otherIs === "fast" && by !== "win" ? "날 확률은 올라도, " : otherIs === "high" && by !== "points" ? "점수는 올라도, " : null;
+    const goal = place === 1 ? line`${placeName(1)} 하기는` : place === 2 ? line`${placeName(2)} 안에 들기는` : line`${placeName(4)}를 피하기는`;
+    const loss = { points: line`${but ? [] : lowBecause(reason, names)}필요한 점수에는 닿기 어려워져요.`, win: line`날 확률이 낮아져요.`, dealIn: line`쏘여서 순위가 내려가기 쉬워져요.`, place: line`${goal} 더 어려워져요.`, even: line`몇 위로 끝날지는 거의 비슷해요.` }[by];
+    return line`${now}${whenOf(other)} ${but ?? []}${loss}`;
+  },
+  chase({ place, ron, direct, reach, usual, isTsumoEnough, isDirectEnough, isAny, tsumo }, isDealer) {
+    const rank = placeName(place);
+    if (ron === null) return direct === null ? line`한 번 나는 것만으로는 ${rank}까지 못 올라가요.` : line`${rank}를 하려면 지금 ${rank}에게 ${num(direct, "点")} 이상으로 론해야 해요.`;
+    if (isAny && ron <= CHEAPEST) return line`싸게 나도 ${rank}로 끝나요.`;
+    const need = line`${rank}를 하려면 론으로 ${num(ron, "点")} 이상이 필요해요.`;
+    if (reach === null) return need;
+    if (reach === "sure" || reach === "often") return line`${need} 이 손이 나면 대개 ${rank}예요.`;
+    if (isTsumoEnough) return line`${need} 쯔모면 합계 ${num(tsumo!, "点")}부터 돼요.`;
+    if (isDirectEnough) return line`${need} 지금 ${rank}에게 론하면 ${num(direct!, "点")}부터 돼요.`;
+    const hand = line`${need} 이 손은 ${usual !== null && usual < ron ? line`보통 ${num(usual, "点")}쯤이라 ` : []}`;
+    if (isDealer) return line`${hand}부족해도, 나면 ${term("oya")}[을] 이어 가요.`;
+    return line`${hand}${reach === "rare" ? "도라나 역이 더 붙어야 해요." : "부족해요."}`;
+  },
   merit(merit, { yakuOf }) {
     switch (merit.code) {
       case "HONOR": {

@@ -91,7 +91,8 @@ export function sceneOf(
           ? { key: removed?.key ?? previous?.seats[side].drawn?.key ?? keys[52]!, face: drawn ?? null }
           : null,
       river: p.river.map((r) => ({
-        key: "river-" + r.seq,
+        // 鳴かれた後に残る印。途中から打ち直した局では実物のkeyがriver-なので、同じにすると副露の牌と重なる
+        key: (r.calledBy === null ? "river-" : "called-") + r.seq,
         face: r.tile,
         sideways: r.riichi,
         isCalled: r.calledBy !== null,
@@ -116,7 +117,7 @@ export function sceneOf(
 
 /** 相手の手牌を開いて見せる。番や河はそのまま */
 /** 振り返りの卓は、記録したviewだけから組み直す。相手の手は、見る設定のときだけ後から載せる */
-const REPLAY_KEYS = Array.from({ length: 136 }, (_, i) => `replay-${i}`);
+export const REPLAY_KEYS = Array.from({ length: 136 }, (_, i) => `replay-${i}`);
 export function replaySceneOf({ view, hands }: { view: PlayerView; hands: Hands }, areHandsOpen: boolean): TableScene {
   const scene = sceneOf(view, undefined, {}, { keys: REPLAY_KEYS });
   return areHandsOpen ? openHands(scene, view.me, hands) : scene;

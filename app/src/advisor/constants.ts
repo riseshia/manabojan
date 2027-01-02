@@ -8,6 +8,11 @@ export const SOURCE: "provisional" | "selfplay" = "provisional";
 
 /** トップから4着までの価値。天鳳の東風戦の得点と失点から取った */
 export const PLACE_VALUES = [50, 20, 0, -60] as const;
+/**
+ * 最後の局で使う、トップから4着までの価値。トップだけを大きく離し、その下は一つずつ同じだけ離す。
+ * トップになれる確率があればそれで決まり、なければ一つでも上の着順を取る打牌が上に来る
+ */
+export const FINAL_PLACE_VALUES = [50, 20, 10, 0] as const;
 export const FIRST_PLACE_DRIVE: Record<Level, number> = { low: 0.5, mid: 1, high: 1.5 };
 export const BIG_LOSS_AVERSION: Record<Level, number> = { low: 0.7, mid: 1, high: 1.5 };
 export const BIG_LOSS_POINTS = 8000;
@@ -195,6 +200,8 @@ export const STEP_BACK_COST = 0.5;
 /** 鳴いてシャンテンが戻る場合は、さらに厳しく見る。鳴きの順位はシミュレーションで確かめられていない */
 export const CALL_BACK_COST = 2;
 
+/** 順位の単位1つが、点数にしておよそ何点か */
+export const POINTS_PER_UNIT = 125;
 /** 評価の差がこれ以下なら同じ順位にする。検証の局面では、0.08までは実際の得点の差が10点前後だった */
 export const TIE_GAP = 0.08;
 export const CLOSE_GAP = 0.5;
@@ -242,6 +249,22 @@ export const WOBBLES = [
 ] as const;
 export type Wobble = { win: number; dealIn: number; loss: number };
 export const BASE_WOBBLE: Wobble = WOBBLES[0];
+
+/**
+ * 一局戦で、アガリやすいほうを先に置いてよい収支の差。およそ125点で、先読みの見積もりの誤差と同じくらい。
+ * 収支には放銃の損も入っているので、この差の中なら、速さのために大きく損をすることも、危ない牌を切ることもない
+ */
+export const SPEED_GAP = 1;
+/**
+ * 速さと点数のどちらを取るかが分かれる、と言う境目。和了率と点数の差はSPLITと同じ。300の山で読んだ和了率は2〜3ポイント揺れるので、0.05より小さい差は分かれ道と呼ばない。
+ * gapは、推奨との収支の差。点数の差を言葉にし始めるNOTABLE_POINTSと同じ500点で、これより損の大きい道は、推奨と並べずに、失うものと一緒に言う。
+ * dealInは、危険の差も言い添える、この局の放銃率の差
+ */
+export const FORK = { ...SPLIT, gap: NOTABLE_POINTS / POINTS_PER_UNIT, winRatio: 1 / 3, dealIn: 0.05 };
+/** 必要な点数に届くかどうかを言う、点数の分布の中の割合。sure以上なら「アガれば」、often以上なら「たいてい」、rareに届かなければ「足りない」と言う */
+export const REACH = { sure: 0.97, often: 0.5, rare: 0.05 };
+/** 必要な点数への届きやすさが、推奨の理由になる差 */
+export const NOTABLE_REACH = 0.15;
 
 /** ここから先は、受け入れの枚数より「遅くなる」と言うほうが伝わる */
 export const FAR_SHANTEN = 3;

@@ -1,5 +1,5 @@
 import type { PlayerIndex, PlayerView, WinValue } from "@contract";
-import { CURRENT_ROUND_WEIGHT, FIRST_PLACE_DRIVE, PLACE_VALUES, SCORE_SPREAD } from "./constants";
+import { CURRENT_ROUND_WEIGHT, FINAL_PLACE_VALUES, FIRST_PLACE_DRIVE, PLACE_VALUES, SCORE_SPREAD } from "./constants";
 import { PLAYERS } from "./tiles";
 import type { Place, Style } from "./types";
 
@@ -12,7 +12,7 @@ const RETURN_SCORE = 30000;
 /** 局の点数状況。PlayerViewから必要なものだけを取り出し、条件を変えて評価し直しやすくする */
 export type Standing = Pick<PlayerView, "scores" | "dealer" | "honba" | "deposits" | "roundWind" | "roundNumber" | "me">;
 
-export type Settlement = { scores: Scores; endsGame: boolean; roundsLeft: number };
+export type Settlement = { scores: Scores; endsGame: boolean; roundsLeft: number; isFinal: boolean };
 
 export function tupleOf<T>(create: (player: PlayerIndex) => T): [T, T, T, T] {
   return [create(0), create(1), create(2), create(3)];
@@ -42,20 +42,24 @@ function roundsAfter({ roundWind, roundNumber }: Standing): number {
   return roundWind === 1 ? 0 : 4 - roundNumber;
 }
 
-function settle(standing: Standing, scores: Scores, winner: PlayerIndex): Settlement {
+function settle(standing: Standing, scores: Scores, dealerContinues: boolean): Settlement {
   const { dealer, roundWind, roundNumber } = standing;
-  const dealerContinues = winner === dealer;
   const isOver = scores.some((score) => score < 0);
   if (!isFinalRound(standing)) {
     const roundsLeft = roundsAfter(standing) + (dealerContinues ? CURRENT_ROUND_WEIGHT : 0);
-    return { scores, endsGame: isOver, roundsLeft };
+    return { scores, endsGame: isOver, roundsLeft, isFinal: false };
   }
   const isLast = roundWind === 1 && roundNumber === 4;
   const hasReturn = scores.some((score) => score >= RETURN_SCORE);
   const endsGame = dealerContinues
     ? scores[dealer] >= RETURN_SCORE && placeOf(scores, dealer) === 1
     : hasReturn || isLast;
-  return { scores, endsGame: isOver || endsGame, roundsLeft: 1 };
+  return { scores, endsGame: isOver || endsGame, roundsLeft: 1, isFinal: true };
+}
+
+/** 流局。相手三人のうち何人がテンパイかは分からないので、ノーテン罰符は平均で動かす */
+export function settleDraw(standing: Standing, { change, isDealerTenpai }: { change: number; isDealerTenpai: boolean }): Settlement {
+  return settle(standing, tupleOf((p) => standing.scores[p] + (p === standing.me ? change : -change / 3)), isDealerTenpai);
 }
 
 export function settleWin(
@@ -68,7 +72,7 @@ export function settleWin(
     return (p === dealer && points.fromDealer !== null ? points.fromDealer : points.fromNonDealer) + honba * 100;
   });
   const income = paid.reduce((sum, amount) => sum + amount, deposits * RIICHI_STICK);
-  return settle(standing, tupleOf((p) => scores[p] + (p === winner ? income : -paid[p])), winner);
+  return settle(standing, tupleOf((p) => scores[p] + (p === winner ? income : -paid[p])), winner === dealer);
 }
 
 export function totalPoints(points: Points): number {
@@ -107,8 +111,8 @@ export function pointSteps(isDealer: boolean, method: "ron" | "tsumo"): Points[]
   return [...steps.values()].sort((a, b) => totalPoints(a) - totalPoints(b));
 }
 
-function placeValues(style: Style): number[] {
-  const [first, second, third, fourth] = PLACE_VALUES;
+function placeValues(style: Style, isFinal: boolean): readonly number[] {
+  const [first, second, third, fourth] = isFinal ? FINAL_PLACE_VALUES : PLACE_VALUES;
   return [second + (first - second) * FIRST_PLACE_DRIVE[style.firstPlaceDrive], second, third, fourth];
 }
 
@@ -130,22 +134,21 @@ export function placeChances(scores: Scores, me: PlayerIndex, roundsLeft: number
   return chances;
 }
 
-export function standingValue(scores: Scores, me: PlayerIndex, roundsLeft: number, style: Style): number {
-  const values = placeValues(style);
+export function standingValue(scores: Scores, me: PlayerIndex, roundsLeft: number, style: Style, isFinal: boolean): number {
+  const values = placeValues(style, isFinal);
   return placeChances(scores, me, roundsLeft).reduce((sum, p, i) => sum + p * values[i]!, 0);
 }
 
-export function settledValue({ scores, endsGame, roundsLeft }: Settlement, me: PlayerIndex, style: Style): number {
-  return standingValue(scores, me, endsGame ? 0 : roundsLeft, style);
+export function settledValue({ scores, endsGame, roundsLeft, isFinal }: Settlement, me: PlayerIndex, style: Style): number {
+  return standingValue(scores, me, endsGame ? 0 : roundsLeft, style, isFinal);
 }
 
-export function settledTopChance({ scores, endsGame, roundsLeft }: Settlement, me: PlayerIndex): number {
-  return placeChances(scores, me, endsGame ? 0 : roundsLeft)[0]!;
-}
+export const settledPlaces = ({ scores, endsGame, roundsLeft }: Settlement, me: PlayerIndex): number[] => placeChances(scores, me, endsGame ? 0 : roundsLeft);
+export const settledTopChance = (settlement: Settlement, me: PlayerIndex): number => settledPlaces(settlement, me)[0]!;
 
 /** この局がまだ終わっていない、今の状況の価値 */
 export function currentValue(standing: Standing, style: Style): number {
-  return standingValue(standing.scores, standing.me, roundsAfter(standing) + CURRENT_ROUND_WEIGHT, style);
+  return standingValue(standing.scores, standing.me, roundsAfter(standing) + CURRENT_ROUND_WEIGHT, style, isFinalRound(standing));
 }
 
 export function currentTopChance(standing: Standing): number {

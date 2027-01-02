@@ -9,6 +9,7 @@ import type { Sentence } from "./types";
 vi.setConfig({ testTimeout: 120_000 });
 
 const views = [1, 2, 3, 4, 5, 6, 7, 8].flatMap((seed) => roundViews(seed).filter((_, index) => index % 6 === seed % 6));
+const far = [roundViews(7)[5]!, roundViews(11)[13]!];
 const advices = views.map((view) => advise(view)!);
 const COMPARED: ReasonCode[] =
   ["UKEIRE_LESS", "UKEIRE_MORE", "WAIT_LESS", "VALUE_LESS", "VALUE_MORE", "ALMOST_EQUAL", "WORTH_COST"];
@@ -55,10 +56,12 @@ test("順位、方針、比較の理由を入れ替えても、ヒントは同�
 
 test("打ち方の設定で1位が変わっても、ヒントは同じ", () => {
   let changed = 0;
-  for (const [index, view] of views.entries()) {
+  // 打ち方で順位が変わるのは遠い手だけなので、そこで変わる局面も足す
+  for (const [index, view] of [...views, ...far].entries()) {
     const other = advise(view, { firstPlaceDrive: "low", bigLossAversion: "high" })!;
-    if (other.ranking[0]!.candidateId !== advices[index]!.ranking[0]!.candidateId) changed++;
-    expect(explainHints(other)).toEqual(explainHints(advices[index]!));
+    const usual = advices[index] ?? advise(view)!;
+    if (other.ranking[0]!.candidateId !== usual.ranking[0]!.candidateId) changed++;
+    expect(explainHints(other)).toEqual(explainHints(usual));
   }
   expect(changed).toBeGreaterThan(0);
 });

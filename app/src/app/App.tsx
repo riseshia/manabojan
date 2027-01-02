@@ -16,11 +16,11 @@ import { isClickOfTouch, usePress } from "../ui/press";
 import { Actions, isRiichi, KINDS, targetsOf, type Target } from "./Actions";
 import { namesFrom } from "../cpu/characters";
 import { useCpu } from "../cpu/useCpu";
-import { newRecord, withRound } from "../history/record";
+import { logBefore, newRecord, type SavedRound, withRound } from "../history/record";
 import { saveMatch } from "../history/store";
 import { waitToDiscard } from "./autoDiscard";
 import { hasChoice, isDiscardForced } from "./choice";
-import { newGame } from "./game";
+import { newGame, resumeGame } from "./game";
 import { type Kept, recall } from "./kept";
 import { evidenceKeys, respondingKey, sideOf, stepMarks } from "./marks";
 import { Overlay } from "./Overlay";
@@ -57,6 +57,8 @@ type Hover = { kind: "tile"; key: string } | { kind: "actions"; view: PlayerView
 export type Opened = {
   game: ReturnType<typeof newGame>;
   round: Round;
+  /** roundの記録。ないと、途中から打ち直せない */
+  saved?: SavedRound;
   replayed: { round: Round; index: number } | null;
   isAnswerOn?: boolean;
   /** 解説で見ていたもの。turnはreplayedかgame.view */
@@ -82,7 +84,10 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
   const lang = useLang();
   const text = useText();
   const { controls: say } = text;
-  const [game, setGame] = useState(() => opened?.game ?? newGame());
+  const [match, setMatch] = useState(() => opened?.game ?? newGame());
+  /** 振り返りの途中から打ち直している局と、終わったら戻る番。対局(match)と記録には触らない */
+  const [retry, setRetry] = useState<{ game: typeof match; from: NonNullable<Opened["replayed"]> } | null>(null);
+  const game = retry?.game ?? match;
   const [picked, select] = useState<string | null>(null);
   const [isPickingRiichi, setPickingRiichi] = useState(false);
   const [settledGame, setSettledGame] = useState<typeof game | null>(null);
@@ -102,7 +107,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
   const card = useRef<CardHandle>(null);
   const kept = useRef<Kept<Focus, CardState> | null>(opened?.kept ?? null);
   /** この対局の記録。終わった局だけを足していく */
-  const record = useRef(newRecord(mode, game.view.me, game.opponents));
+  const record = useRef(newRecord(mode, match.view.me, match.opponents));
   const viewedAt = useRef(0);
   const pointer = useRef({ x: 0, y: 0 });
   const restingAt = useRef({ x: 0, y: 0 });
@@ -115,7 +120,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
   const shownAt = useRef(0);
   const names = [text.me, ...namesFrom(game.opponents, game.view.me, lang)];
   const isSettled = settledGame === game;
-  const round = rounds.at(-1)!;
+  const round = retry?.from.round ?? rounds.at(-1)!;
   const nextRound = result && stepAfter(mode, round.start, result);
   const past = replayed?.round.decisions[replayed.index];
   const view = past?.view ?? game.view;
@@ -124,7 +129,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
   const canStudy = past !== undefined || (!result && view.decisionId !== null && hasChoice(view.legalActions));
   const isForced = isDiscardForced(view.legalActions);
   const isOpen = canStudy && (past ? isReplayAnswerOn : isAnswerOn);
-  const studyState = useStudy(canStudy ? view : null, game.opponents);
+  const studyState = useStudy(canStudy ? view : null, game.opponents, mode);
   const study = studyState.kind === "ready" ? studyState.study : null;
 
   const { hand, drawn } = scene.seats.me;
@@ -212,8 +217,12 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
     show(chosen);
     select(null);
   }
+  function setGame(next: typeof match) {
+    if (retry) setRetry({ ...retry, game: next });
+    else setMatch(next);
+  }
   function submit(action: Action, key: string | null = null) {
-    if (hasChoice(view.legalActions)) setRounds([...rounds.slice(0, -1), { ...round, decisions: [...round.decisions, { view, action, hands: game.handsNow() }] }]);
+    if (!retry && hasChoice(view.legalActions)) setRounds([...rounds.slice(0, -1), { ...round, decisions: [...round.decisions, { view, action, hands: game.handsNow() }] }]);
     chooseRiichi(false);
     restingAt.current = pointer.current;
     setGame(game.play(action, key ?? undefined));
@@ -241,6 +250,21 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
   function replayStep(offset: number) {
     const { round, index } = replayed!;
     if (round.decisions[index + offset]) replay({ round, index: index + offset });
+  }
+  const savedRoundOf = (round: Round) => (opened ? opened.saved : record.current.rounds[rounds.indexOf(round)]);
+  function startRetry() {
+    const { round, index } = replayed!;
+    const { me } = match.view;
+    const log = logBefore(me, round.start, savedRoundOf(round)!, index);
+    chooseRiichi(false);
+    setReplayed(null);
+    setRetry({ game: resumeGame(round.start, log, me, match.opponents!), from: replayed! });
+  }
+  function leaveRetry() {
+    setPickingRiichi(false);
+    setSettledGame(match);
+    replay(retry!.from);
+    setRetry(null);
   }
   function goNext() {
     if (nextRound!.kind === "singleEnd") return restart();
@@ -272,12 +296,13 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
     if (!result && !isPaused) return waitToDiscard(game.view, discardDrawn);
   }, [game, result, isPaused]);
   useEffect(() => {
-    if (!result || opened) return;
-    record.current = withRound(record.current, game.log, result.scores);
+    if (!match.result || opened) return;
+    record.current = withRound(record.current, match.log, match.result.scores);
     saveMatch(record.current);
-  }, [game, result]);
+  }, [match]);
   useEffect(() => {
-    if (!game.previous) return;
+    // 打ち直しから振り返りへ戻っても、対局の最後の音をもう一度鳴らさない
+    if (!game.previous || past) return;
     const landing = matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : LANDING_MS;
     const { effects, voices } = cuesBetween(game.previous, game.scene, winsOf(), landing);
     for (const { name, at } of effects) playEffect(name, at / 1000);
@@ -377,10 +402,12 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
         shown: explained?.kind === "note" ? explained.candidate.id : study?.advice.brief.candidateId,
         title: note && plainText(note.title, lang),
         text: note?.lines.map(({ inlines }) => plainText(inlines, lang)),
-        opponents: game.opponents, previous: past ? undefined : round.decisions.at(-1),
+        opponents: game.opponents, previous: past || retry ? undefined : round.decisions.at(-1),
       });
     },
   }));
+  /** 名前のない相手と打った古い記録では、だれの打ち方で続けるかが分からない */
+  const canRetry = game.opponents !== undefined && (!opened || opened.saved !== undefined);
   const shownSelected = isOpen ? focus?.key ?? null : selected;
 
   return (
@@ -475,6 +502,7 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
       )}
       {past && (
         <nav className="actions is-replay" aria-label={say.replay}>
+          {canRetry && <button className="retryStart ui-button" onClick={startRetry}>{text.retry.start}</button>}
           <span className="actionsLead ui-panel">{replayed!.index + 1} / {replayed!.round.decisions.length}</span>
           <button className="ui-button" disabled={replayed!.index === 0} onClick={() => replayStep(-1)}>{say.previous}</button>
           <button className="ui-button" disabled={replayed!.index === replayed!.round.decisions.length - 1} onClick={() => replayStep(1)}>{say.next}</button>
@@ -495,7 +523,13 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
           </button>
         </p>
       )}
-      {isSettled && !past && !isFinalShown && (
+      {retry && !result && (
+        <p className="retry ui-panel">
+          <span>{text.retry.playing}</span>
+          <button className="ui-button" onClick={leaveRetry}>{text.retry.stop}</button>
+        </p>
+      )}
+      {isSettled && !past && (retry || !isFinalShown) && (
         <Result
           result={result!}
           scene={scene}
@@ -506,9 +540,10 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
           onReplay={round.decisions.length > 0 ? () => replay({ round, index: 0 }) : null}
           onNext={goNext}
           onExit={onExit}
+          onLeaveRetry={retry ? leaveRetry : null}
         />
       )}
-      {isFinalShown && !past && nextRound?.kind === "end" && (
+      {isFinalShown && !past && !retry && nextRound?.kind === "end" && (
         <FinalStandings
           standings={nextRound.standings}
           deposits={nextRound.deposits}

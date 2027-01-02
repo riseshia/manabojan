@@ -2,10 +2,34 @@ import { useEffect, useRef, useState } from "react";
 import type { PlayerView } from "@contract";
 import type { Opponents } from "../cpu/characters";
 import type { Lang } from "../i18n/lang";
+import type { MatchMode } from "../match/match";
 import { useLang } from "../i18n/LangProvider";
 import type { Studies, Study, StudyRequest, StudyResponse } from "./study";
 
 export type StudyState = { kind: "computing" } | { kind: "failed" } | { kind: "ready"; study: Study };
+
+/** 計算は途中で止められないので、終わるまで次を渡さず、待つ間に過ぎた番は捨てる */
+export function createQueue(post: (request: StudyRequest) => void) {
+  let isBusy = false;
+  let waiting: StudyRequest | null = null;
+  return {
+    send(request: StudyRequest) {
+      if (isBusy) waiting = request;
+      else post(request);
+      isBusy = true;
+    },
+    /** 番が過ぎた、まだ渡していない依頼を捨てる */
+    drop(decision: number) {
+      if (waiting?.decision === decision) waiting = null;
+    },
+    /** 一つの計算が終わった */
+    next() {
+      isBusy = waiting !== null;
+      if (waiting) post(waiting);
+      waiting = null;
+    },
+  };
+}
 
 type Answered = { view: PlayerView; studies: Studies | null };
 
@@ -16,15 +40,20 @@ export function stateOf(answer: Answered | null, view: PlayerView | null, lang: 
 }
 
 /** viewは自分が決める番だけ渡す。渡した時点で計算を始める */
-export function useStudy(view: PlayerView | null, seated: Opponents | undefined): StudyState {
+export function useStudy(view: PlayerView | null, seated: Opponents | undefined, mode: MatchMode): StudyState {
   const lang = useLang();
   const worker = useRef<Worker>(null);
+  const queue = useRef<ReturnType<typeof createQueue>>(null);
   const lastDecision = useRef(0);
   const [answer, setAnswer] = useState<Answered | null>(null);
 
   useEffect(() => {
     const created = new Worker(new URL("./study.worker.ts", import.meta.url), { type: "module" });
     worker.current = created;
+    const requests = createQueue((request) => created.postMessage(request));
+    queue.current = requests;
+    created.addEventListener("message", requests.next);
+    created.addEventListener("error", requests.next);
     return () => created.terminate();
   }, []);
 
@@ -41,12 +70,14 @@ export function useStudy(view: PlayerView | null, seated: Opponents | undefined)
     }
     target.addEventListener("message", receive);
     target.addEventListener("error", fail);
-    target.postMessage({ view, seated, decision } satisfies StudyRequest);
+    const requests = queue.current!;
+    requests.send({ view, seated, mode, decision });
     return () => {
+      requests.drop(decision);
       target.removeEventListener("message", receive);
       target.removeEventListener("error", fail);
     };
-  }, [view, seated]);
+  }, [view, seated, mode]);
 
   return stateOf(answer, view, lang);
 }

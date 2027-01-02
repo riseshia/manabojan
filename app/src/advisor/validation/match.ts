@@ -5,7 +5,8 @@ import { BASE_WOBBLE, MIN_WALL_FOR_RIICHI, type Wobble } from "../constants";
 import { createEvaluator } from "../evaluate";
 import { createHandGraph } from "../handGraph";
 import { sightOf } from "../sight";
-import { evaluateAll } from "../ranking";
+import { evaluateAll, judge } from "../ranking";
+import { canRead, judgeByReading } from "../readJudgement";
 import { NORMAL_STYLE, type Plan } from "../types";
 import { randomFrom } from "./rollout";
 import { shuffledWall } from "./walls";
@@ -28,7 +29,11 @@ export function recommend(view: PlayerView, wobble: Wobble = BASE_WOBBLE): Decis
   const canRiichi = view.scores[view.me] >= 1000 && view.wallCount >= MIN_WALL_FOR_RIICHI;
   const drafts = createDrafts(sight, createHandGraph(sight, canRiichi));
   const scenario = { style: NORMAL_STYLE, standing: view, wobble, extraWaits: 0 };
-  const evaluation = evaluateAll(createEvaluator(sight), drafts, scenario)[0]!;
+  const evaluator = createEvaluator(sight);
+  // 放銃の恐れ方を変える比べは、先を読まない予測のうえでしかできない
+  const isRead = wobble === BASE_WOBBLE && canRead(view, drafts);
+  const judged = () => judge(evaluator, drafts, view, NORMAL_STYLE);
+  const evaluation = (isRead ? judgeByReading({ sight, isSingle: false, drafts, evaluator, judged }).evaluations : evaluateAll(evaluator, drafts, scenario))[0]!;
   const { candidate } = drafts.find(({ input }) => input.id === evaluation.id)!;
   const riichi = sight.threats.length;
   const melds = Math.max(...view.players.map((player, index) =>

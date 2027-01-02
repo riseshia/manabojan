@@ -8,6 +8,7 @@ import { createHandGraph } from "./handGraph";
 import { kansOf } from "./kan";
 import { opinionsOf } from "./opinion";
 import { flipsOf, judge, limitsOf, topUnder } from "./ranking";
+import { canRead, judgeByReading } from "./readJudgement";
 import { explainReasons } from "./reasons";
 import { sightOf } from "./sight";
 import { type Advice, NORMAL_STYLE, type Style } from "./types";
@@ -19,17 +20,18 @@ function alignRanks(ranks: Map<string, number>, opinions: Advice["opinions"]): M
   return new Map([...ranks].map(([id, rank]) => [id, isFirst(id) ? 1 : levels.indexOf(rank) + 2]));
 }
 
-/** 自分が決める番でなければnull */
-export function advise(view: PlayerView, style: Style = NORMAL_STYLE): Advice | null {
+/** 自分が決める番でなければnull。isSingleは、一局だけで終わって着順を付けない対局 */
+export function advise(view: PlayerView, style: Style = NORMAL_STYLE, { isSingle = false } = {}): Advice | null {
   if (view.decisionId === null) return null;
   const sight = sightOf(view);
   const canRiichi = view.scores[view.me] >= 1000 && view.wallCount >= MIN_WALL_FOR_RIICHI;
   const graph = createHandGraph(sight, canRiichi);
   const drafts = createDrafts(sight, graph);
   const evaluator = createEvaluator(sight);
-  const judgement = judge(evaluator, drafts, view, style);
+  const judged = () => judge(evaluator, drafts, view, style);
+  const judgement = canRead(view, drafts) ? judgeByReading({ sight, drafts, evaluator, judged, isSingle }) : judged();
   const topId = judgement.evaluations[0]!.id;
-  const standardTop = topUnder(evaluator, drafts, view, NORMAL_STYLE);
+  const standardTop = judgement.isByStyle ? topUnder(evaluator, drafts, view, NORMAL_STYLE) : topId;
   const goal = goalOf(view, drafts);
   const { candidates, rankBy } = explainReasons({ sight, graph, drafts, judgement });
   const { opinions, compare } = opinionsOf({ sight, drafts, candidates, judgement });
@@ -45,12 +47,12 @@ export function advise(view: PlayerView, style: Style = NORMAL_STYLE): Advice | 
     candidates,
     ranking,
     forecast: candidates.find(({ id }) => id === ranking[0]!.candidateId)!.forecast,
-    flips: flipsOf(evaluator, drafts, sight, style, topId),
+    flips: judgement.isByStyle ? flipsOf(evaluator, drafts, sight, style, topId) : [],
     standardTop: standardTop === topId ? null : standardTop,
     discardConfidence: judgement.discardConfidence,
     lead: judgement.lead,
     planConfidence: judgement.planConfidence,
-    brief: briefOf({ sight, drafts, candidates: ordered, compare }),
+    brief: briefOf({ sight, drafts, candidates: ordered, compare, judgement, isSingle }),
     opinions,
     limits: limitsOf(sight, drafts),
     isProvisional: SOURCE === "provisional",

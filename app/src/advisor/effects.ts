@@ -1,12 +1,14 @@
 import type { TileFace, TileKind, YakuId } from "@contract";
 import type { Draft } from "./candidates";
-import { ALIKE_WIN, LINKS_WIN, NOTABLE_POINTS, NOTABLE_POINT_RATIO, NOTABLE_UKEIRE, TOLD_DEAL_IN } from "./constants";
+import { ALIKE_WIN, CLOSE_GAP, LINKS_WIN, NOTABLE_POINTS, NOTABLE_POINT_RATIO, NOTABLE_UKEIRE, TOLD_DEAL_IN } from "./constants";
 import { dangersOf } from "./danger";
 import { canWin, shownPoints, valueOf } from "./metrics";
 import { createOutlook } from "./outlook";
+import type { Judgement } from "./ranking";
 import { discardOf } from "./reasons";
 import { brokenShape, isIsolated } from "./shapes";
 import type { Sight } from "./sight";
+import { meanOf } from "./spread";
 import { countDora, countKinds, faceOf, isHonor, kindOf, shifted, tilesOf } from "./tiles";
 import { narrowingOf } from "./narrowing";
 import type { Candidate, Cause, Chance, Choice, Division, Effect, Hope, Why, LoneHonor, Merit, Metric, Rival, Spread, TileRef, WinReason } from "./types";
@@ -24,6 +26,12 @@ type Input = {
   /** 画面に出す、推奨のあとの手牌の分け方。文は、これと食い違うことを言わない */
   division: Division | null;
   winOf: () => Why;
+  isSameHand: (a: Candidate, b: Candidate) => boolean;
+  judgement: Judgement;
+  /** 分かれ道や着順の理由があれば、ほかの理由より先に言う */
+  mainWhy: Why | null;
+  /** 着順の見込みで選んだときだけ */
+  placeWhy: ((otherId: Candidate["id"]) => Why) | null;
 };
 
 /** 失うものを挙げるのは、危険も入れて二つまで */
@@ -38,7 +46,6 @@ const DRAGON_YAKU: readonly YakuId[] = ["yakuhaiHaku", "yakuhaiHatsu", "yakuhaiC
 
 /** 二つの見込みを「同じくらい」と言ってよいか。低い確率どうしは、差が小さくても比で見る */
 const isAlikeWin = (a: number, b: number): boolean => Math.abs(a - b) < ALIKE_WIN.gap && Math.min(a, b) >= Math.max(a, b) * ALIKE_WIN.ratio;
-export const meanOf = ({ scores }: Spread): number => scores.reduce((sum, [points, share]) => sum + points * share, 0);
 
 /** 見えていない牌のうち、この牌とつながるものの枚数 */
 export function linksOf(kind: TileKind, unseen: readonly number[]): number {
@@ -48,7 +55,7 @@ export function linksOf(kind: TileKind, unseen: readonly number[]): number {
   }, 0);
 }
 
-export function createEffects({ sight, drafts, candidates, picks, rival, canBeYaku, causeOf, costOf, fartherOf, hopesOf, loneHonorOf, division, winOf }: Input): { why: Why; effects: Record<Candidate["id"], Effect> } {
+export function createEffects({ sight, drafts, candidates, picks, rival, canBeYaku, causeOf, costOf, fartherOf, hopesOf, loneHonorOf, division, winOf, isSameHand, judgement, mainWhy, placeWhy }: Input): { why: Why; effects: Record<Candidate["id"], Effect> } {
   const { view, threats, unseen } = sight;
   const best = candidates[0]!;
   const isFold = best.plan === "fold";
@@ -64,8 +71,24 @@ export function createEffects({ sight, drafts, candidates, picks, rival, canBeYa
   const waitsOf = ({ ukeire }: Candidate) => ukeire.tiles.filter(({ count }) => count > 0).map(({ kind }) => kind);
   /** この手で、役がなくロンできない */
   const hasNoYaku = ({ shanten, value, ukeire }: Candidate) => shanten === 0 && ukeire.total > 0 && value.noYaku === "all";
-  const why = whyOf();
+  const why = mainWhy ?? checked(whyOf());
   return { why, effects: Object.fromEntries(candidates.map((candidate) => [candidate.id, effectOf(candidate)])) };
+
+  /** 「同じくらい」と言う文は、画面の数でもそう見えるときだけ残す */
+  function checked(found: Why): Why {
+    const otherId = found.code === "ALIKE" ? found.otherId : found.code === "RIVAL" && found.rival.by !== "win" && !found.rival.cause && !found.rival.gap ? found.rival.candidateId : null;
+    // アガれない手で受け入れの広さを理由にしても、勧める牌が上になったわけにはならない
+    if (found.code === "RIVAL" && found.rival.by !== "win" && !judgement.isByStyle && !canWin(best)) return balanceWith(found.rival.candidateId);
+    if (!otherId || isSameHand(best, candidates.find(({ id }) => id === otherId)!)) return found;
+    if (judgement.isByStyle) return { code: "DISTANCE", shanten: best.shanten };
+    return balanceWith(otherId);
+  }
+
+  function balanceWith(otherId: Candidate["id"]): Why {
+    if (placeWhy) return placeWhy(otherId);
+    const [own, other] = [best.id, otherId].map((id) => judgement.evaluations.find((each) => each.id === id)!.total);
+    return { code: "BALANCE", otherId, isClose: own! - other! < CLOSE_GAP };
+  }
 
   function whyOf(): Why {
     if (best.plan === "win") return winOf();
@@ -85,8 +108,8 @@ export function createEffects({ sight, drafts, candidates, picks, rival, canBeYa
   }
 
   function foldWhy(): Why {
-    if (best.shanten >= FAR_SHANTEN) return { code: "FAR", shanten: best.shanten, player: threats.length === 1 ? threats[0]! : null };
     const near = Math.min(...candidates.map(({ shanten }) => shanten));
+    if (near >= FAR_SHANTEN) return { code: "FAR", shanten: near, player: threats.length === 1 ? threats[0]! : null };
     const pushes = candidates.filter((each) => each.shanten === near && tileOf(each) !== null);
     const [safest] = [...pushes].sort((a, b) => a.forecast.dealInNow - b.forecast.dealInNow);
     const isCostly = safest && safest.forecast.dealInNow - best.forecast.dealInNow >= TOLD_DEAL_IN;
@@ -265,8 +288,9 @@ export function createEffects({ sight, drafts, candidates, picks, rival, canBeYa
     if (candidate === best || isFold || !canWin(candidate) || !canWin(best)) return { win, than: "own", points: null, reason: canWin(candidate) && !isFull ? winReasonOf(candidate, (code) => isTold(code, candidate, merit, causes)) : null };
     const labels = picks.find(({ candidateId }) => candidateId === candidate.id)?.labels ?? [];
     const gap = win - best.forecast.win;
-    // 「確率」の札を付けた牌を、同じくらいとは言わない
-    const than = isAlikeWin(win, best.forecast.win) && !labels.includes("highChance") ? "same" : gap > 0 ? "more" : "less";
+    // 「確率」の札を付けた牌や、確率で劣るから勧めないと書いた牌を、同じくらいとは言わない
+    const isNamed = labels.includes("highChance") || (rival?.candidateId === candidate.id && rival.gap?.metric === "win");
+    const than = isAlikeWin(win, best.forecast.win) && !isNamed ? "same" : gap > 0 ? "more" : "less";
     return { win, than, points: pointsGap(candidate), reason: null };
   }
 

@@ -87,6 +87,7 @@ export const ko: Text = {
     compare: "다른 후보",
     confirm: "실행",
   },
+  retry: { start: "여기부터 두기", playing: "다시 두는 중", stop: "그만두기", back: "복기로 돌아가기" },
   replayTurn: { label: "이번 차례에 할 수 있던 것", from: (name) => `${name}의`, own: "내 차례", can: "가능", mine: "내 선택:" },
   marks: { use: "사용", discard: "버리기", discarded: "버린 패" },
 

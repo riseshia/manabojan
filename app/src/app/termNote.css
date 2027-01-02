@@ -22,3 +22,4 @@
 .is-compact .termName strong { font-size: 16px; }
 /* 横の画面では、カードの上に空きがない */
 .is-compact:not(.is-portrait) .termNote { --noteWidth: 260px; top: auto; bottom: 0; left: auto; right: calc(100% + 6px); }
+.is-compact .termNote.is-full { position: fixed; inset: var(--y) auto auto clamp(var(--ui-safe-left) + 6px, var(--x) - var(--noteWidth) / 2, 100vw - var(--ui-safe-right) - var(--noteWidth) - 6px); }
