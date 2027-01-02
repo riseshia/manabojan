@@ -107,7 +107,7 @@ export const ko: Text = {
       threat: (name) => `${name}에게 쏘일 수 있는 모양`, safe: "현물이라 쏘이지 않아요", noShape: "남은 모양이 없어요",
       aims: "노릴 수 있는 역", undecided: "아직 필요한 패가 많아서 정해지지 않았어요", dealIn: "이 패로 쏘일 확률", top: "1위 확률",
       beforeKan: "깡하기 전", afterKan: "깡한 뒤",
-      footTiles: (wall) => `패 옆 숫자는 아직 안 보이는 장수예요. 상대 손에 있는 것도 들어가요. 남은 패산은 ${wall}장이에요.`,
+      footTiles: (wall) => `패 옆 숫자는 아직 안 보이는 장수예요. 상대 손패에 있는 것도 들어가요. 남은 패산은 ${wall}장이에요.`,
       footShapes: "쏘일 수 있는 모양의 수는 가짓수이고, 확률이 아니에요.",
       footEstimated: "추정한 값은 사람이 아니라 CPU와 둘 때의 값이에요. 추천은 1위 확률에 2~4위가 될 가능성까지 합쳐서 정해요.",
     },
@@ -179,7 +179,7 @@ export const ko: Text = {
 
   calc: {
     order: "계산 순서",
-    failed: "이 손의 점수 계산은 보여 줄 수 없어요.",
+    failed: "이 손패의 점수 계산은 보여 줄 수 없어요.",
     tabs: { han: "판", fu: "부", points: "점수", income: "받는 점수" },
     hanAnswer: (han) => `${han}판`,
     fuAnswer: (fu) => `${fu}부`,

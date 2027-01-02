@@ -36,6 +36,8 @@ export type HandGraph = {
   wideningsOf: (hand: Hand) => Widening[];
   shantenOf: (hand: Hand) => number;
   availableOf: (hand: Hand) => number[];
+  /** 七対子か国士のほうが近い手の、四面子一雀頭で数えた遠さと受け入れ。面子のほうが近ければnull */
+  standardOf: (hand: Hand) => { shanten: number; ukeire: number } | null;
 };
 
 function leafValue(value: WinValue | NoWin): LeafValue | null {
@@ -209,7 +211,15 @@ export function createHandGraph(sight: Sight, canRiichi: boolean): HandGraph {
     });
   }
 
-  return { nodeOf: (hand) => create(hand, "full"), wideningsOf, ukeireOf, shantenOf, availableOf };
+  function standardOf(hand: Hand) {
+    const { min, standard } = core.shanten(hand);
+    if (standard === min) return null;
+    const ukeire = availableOf(hand).reduce((sum, count, kind) =>
+      sum + (count > 0 && core.shanten({ ...hand, concealed: [...hand.concealed, faceOf(kind)] }).standard < standard ? count : 0), 0);
+    return { shanten: standard, ukeire };
+  }
+
+  return { nodeOf: (hand) => create(hand, "full"), wideningsOf, ukeireOf, shantenOf, availableOf, standardOf };
 }
 
 /** グラフから届くテンパイのすべて */

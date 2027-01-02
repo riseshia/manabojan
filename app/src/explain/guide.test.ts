@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import type { PlayerView } from "@contract";
 import { expect, test, vi } from "vitest";
 import { advise } from "../advisor";
@@ -455,7 +456,7 @@ test("字牌を切る理由の文", () => {
   });
   expect(told({}, 0)).toEqual(["발은 이미 1장 나와서, 남은 2장을 모아 역을 만들기 어려워요.", "發はすでに1枚出ていて、残りの2枚を集めて役にするのは難しいです。"]);
   expect(told({ seen: 2 }, 0)).toEqual(["발은 이미 2장 나와서 이제 머리로만 쓸 수 있어요.", "發はすでに2枚出ていて、もう雀頭にしか使えません。"]);
-  expect(told({ seen: 3 }, 0)).toEqual(["발은 이미 3장 나와서 머리로도 쓸 수 없어요.", "發はすでに3枚出ていて、雀頭にも使えません。"]);
+  expect(told({ seen: 3 }, 0)).toEqual(["발은 4장이 다 보여서 더는 쓸 수 없어요.", "發は4枚とも見えていて、もう使えません。"]);
   expect(told({ tile: "4z", seen: 0, isWind: true }, 1)).toEqual(["동장의 남가라서, 북을 3장 모아도 역이 안 돼요.", "東場の南家なので、北は3枚集めても役になりません。"]);
   expect(told({ tile: "2z", isWind: true, isSeat: true }, 1)).toEqual(["남가라서 남을 모으면 역이 되지만, 이미 1장 나와서 나머지 2장을 모으기 어려워요.", "南家なので南は集めれば役になりますが、すでに1枚出ていて、残りの2枚を集めるのは難しいです。"]);
   expect(told({ tile: "1z", seen: 2, isWind: true, isSeat: true, isRound: true }, 0)).toEqual(["동장의 동가라서 동을 모으면 역이 되지만, 이미 2장 나와서 이제 머리로만 쓸 수 있어요.", "東場の東家なので東は集めれば役になりますが、すでに2枚出ていて、もう雀頭にしか使えません。"]);
@@ -475,6 +476,12 @@ test("二つの言語は、同じ牌と数を挙げる", () => {
   for (const { ja, ko } of cases) {
     expect(linesOf(ko).map(({ inlines }) => factsOf(inlines))).toEqual(linesOf(ja).map(({ inlines }) => factsOf(inlines)));
   }
+});
+
+test("韓国語の文は、手牌を「손」と略さない", () => {
+  const files = ["./guide.ko.ts", "./ko.ts", "./glossary.ts", "../i18n/text/ko.ts"];
+  const lines = files.flatMap((file) => readFileSync(new URL(file, import.meta.url), "utf8").split("\n"));
+  expect(lines.filter((line) => /(?<![가-힣])손(?!패|해)/.test(line))).toEqual([]);
 });
 
 test("使わないと決めた言い方がない", () => {

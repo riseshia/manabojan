@@ -8,6 +8,7 @@ import { isSoundOn, setSoundOn, type SoundGroup, wakeSound } from "../audio/play
 import { LangPicker, LangProvider, useText } from "../i18n/LangProvider";
 import { rich } from "../ui/ruby";
 import { readSaved, writeSaved } from "../ui/storage";
+import { QuitButton } from "./QuitButton";
 import "../ui/theme.css";
 import titleUrl from "./title.svg";
 import "./lobby.css";
@@ -35,6 +36,7 @@ export function Match({ mode, opened }: { mode: MatchMode; opened?: Opened }) {
   const [isRubyOn, setRubyOn] = useState(isSavedRubyOn);
   const [areHandsOpen, setHandsOpen] = useState(areHandsSavedOpen);
   const [sounds, setSounds] = useState({ effects: isSoundOn("effects"), voice: isSoundOn("voice") });
+  const [isUnfinished, setUnfinished] = useState(!opened);
   const snapshot = useRef<Snapshot>(null);
   const [copied, setCopied] = useState<{ isDone: boolean } | null>(null);
   const text = useText();
@@ -117,7 +119,7 @@ export function Match({ mode, opened }: { mode: MatchMode; opened?: Opened }) {
 
   return (
     <div ref={container}>
-      <Game mode={mode} opened={opened} isPaused={isMenuOpen} isRubyOn={isRubyOn} areHandsOpen={areHandsOpen} onToggleHands={toggleHands} onExit={() => history.back()} snapshot={snapshot} />
+      <Game mode={mode} opened={opened} isPaused={isMenuOpen} isRubyOn={isRubyOn} areHandsOpen={areHandsOpen} onToggleHands={toggleHands} onExit={() => history.back()} onProgress={setUnfinished} snapshot={snapshot} />
       {copied && !isMenuOpen && <p className="copied ui ui-panel" role="status">{copied.isDone ? say.copied : say.copyFailed}</p>}
       <button ref={menuButton} className="matchMenu ui-button is-icon" aria-label={say.title} aria-haspopup="dialog" onClick={openMenu}>
         <svg viewBox="0 0 22 22" aria-hidden="true">
@@ -125,7 +127,7 @@ export function Match({ mode, opened }: { mode: MatchMode; opened?: Opened }) {
         </svg>
       </button>
       <dialog ref={menu} className="matchDialog ui ui-panel" aria-label={say.title} onClose={onMenuClose}>
-        <button className="ui-button is-main" onClick={() => menu.current!.close()}>{opened ? text.close : say.resume}</button>
+        <button className="ui-button is-main" onClick={() => menu.current!.close()}>{isUnfinished ? say.resume : text.close}</button>
         <button className="ui-button" role="switch" aria-checked={isRubyOn} onClick={toggleRuby}>
           {say.ruby(isRubyOn)}
         </button>
@@ -142,8 +144,7 @@ export function Match({ mode, opened }: { mode: MatchMode; opened?: Opened }) {
         <p className="ui-sub" lang="ja">VOICEVOX:ずんだもん</p>
         <LangPicker />
         <button className="ui-button" onClick={copySnapshot}>{copied ? (copied.isDone ? say.copied : say.copyFailed) : say.copy}</button>
-        <button className="ui-button" onClick={() => history.back()}>{opened ? text.history.toRounds : say.quit}</button>
-        {!opened && <p className="ui-sub">{say.quitNote}</p>}
+        <QuitButton isOpened={opened !== undefined} isUnfinished={isUnfinished} onQuit={() => history.back()} />
         <a className="sourceLink ui-sub" href={SOURCE_URL} target="_blank" rel="noreferrer">{say.source}</a>
       </dialog>
     </div>

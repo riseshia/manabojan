@@ -165,7 +165,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
       reasons: [],
       hintReasons: [],
     };
-    return { candidate, reach, input: { id, node: isRiichi && isDoubleRiichi(true) ? asDoubleRiichi(node) : node, widenings: node.shanten > 0 ? graph.wideningsOf(hand) : [], isOutlined: false, stepsBack: 0, discard: discard?.tile ?? null, isRiichi, danger, exposures: discard ? exposuresOf(kindOf(discard.tile)) : [], safeTurns, win: null } };
+    return { candidate, reach, input: { id, node: isRiichi && isDoubleRiichi(true) ? asDoubleRiichi(node) : node, widenings: node.shanten > 0 ? graph.wideningsOf(hand) : [], isOutlined: false, standard: null, stepsBack: 0, discard: discard?.tile ?? null, isRiichi, danger, exposures: discard ? exposuresOf(kindOf(discard.tile)) : [], safeTurns, win: null } };
   }
 
   function isDoubleRiichi(isDeclaring: boolean): boolean {
@@ -211,7 +211,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
       lastTile: view.wallCount === 0,
       firstTurn: isTsumo && river.length === 0 && view.players.every(({ melds }) => melds.length === 0),
     }));
-    if (!evaluated.ok) throw new Error(`화료할 수 없는 손이다: ${evaluated.reason}`);
+    if (!evaluated.ok) throw new Error(`화료할 수 없는 손패다: ${evaluated.reason}`);
     const from = isTsumo ? null : respondingTo!.from;
     const points = totalPoints(evaluated.points);
     const { scores, endsGame } = settleWin(view, me, from, evaluated.points);
@@ -243,7 +243,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
     return {
       candidate,
       reach: { ron: isTsumo ? 0 : points, tsumo: isTsumo ? points : 0 },
-      input: { id, node, widenings: [], isOutlined: false, stepsBack: 0, discard: null, isRiichi: false, danger: [], exposures: [], safeTurns: null, win: { value: evaluated, from } },
+      input: { id, node, widenings: [], isOutlined: false, standard: null, stepsBack: 0, discard: null, isRiichi: false, danger: [], exposures: [], safeTurns: null, win: { value: evaluated, from } },
     };
   }
 
@@ -285,7 +285,7 @@ export function createDrafts(sight: Sight, graph: HandGraph): Draft[] {
   });
   const nearest = Math.min(...drafts.map(({ candidate }) => candidate.shanten));
   return drafts.map(({ candidate, input, reach }) => ({
-    candidate, reach, input: { ...input, isOutlined: nearest >= 2, stepsBack: candidate.shanten - nearest },
+    candidate, reach, input: { ...input, isOutlined: nearest >= 2, standard: nearest >= 2 ? graph.standardOf(input.node.hand) : null, stepsBack: candidate.shanten - nearest },
   }));
 }
 

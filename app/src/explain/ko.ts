@@ -99,8 +99,8 @@ export const ko: Phrasebook = {
       body: line`${shantenName(shanten)}[을] 지키려면 어느 모양이든 하나는 깨야 해요.`,
     }),
     worthValue: ({ other, max, otherMax }) => ({
-      line: line`${other}보다 비싼 손을 노릴 수 있다`,
-      body: line`론하면 최대 ${num(max, "点")}[이라], ${other}의 최대 ${num(otherMax, "点")}보다 비싼 손을 노릴 수 있어요.`,
+      line: line`${other}보다 비싼 손패를 노릴 수 있다`,
+      body: line`론하면 최대 ${num(max, "点")}[이라], ${other}의 최대 ${num(otherMax, "点")}보다 비싼 손패를 노릴 수 있어요.`,
     }),
     worthGrowth: ({ other, count, otherCount }) => ({
       line: line`유효패를 더 늘려 줄 패가 많다`,
@@ -120,7 +120,7 @@ export const ko: Phrasebook = {
       line: line`${shantenName(to)}[이] 된다`, body: line`${shantenName(from)}에서 ${shantenName(to)}[이] 돼요.`,
     }),
     farFromWin: ({ shanten }) => ({
-      line: line`아직 ${shantenName(shanten)}[이라] 필요한 패가 많다`, body: line`내 손은 아직 ${shantenName(shanten)}[이에요].`,
+      line: line`아직 ${shantenName(shanten)}[이라] 필요한 패가 많다`, body: line`내 손패는 아직 ${shantenName(shanten)}[이에요].`,
     }),
 
     wait: ({ shape, kinds, kindCount, count }) => {
@@ -401,7 +401,7 @@ export const ko: Phrasebook = {
     anyWin: (target) => line`목표: ${placeName(target)}로 끝내기 — 어떤 화료든 조건을 채워요`,
     unreachable: ({ target, cheap }) => line`목표: ${placeName(target)}로 끝내기 — ${cheapWin(cheap)}한 번의 화료로는 닿지 않아요.`,
     routes: ({ target, cheap, routes, isFar }) => {
-      const far = isFar ? line`. 지금 손의 ${term("daten")}으로는 닿기 어려워요` : [];
+      const far = isFar ? line`. 지금 손패의 ${term("daten")}으로는 닿기 어려워요` : [];
       const needed = line`${join(routes.map(routePhrase), ", ")}${routes.length > 1 ? " 중 하나" : ""}`;
       return line`목표: ${placeName(target)}로 끝내기 — ${cheapWin(cheap)}${needed}[이] 필요해요${far}`;
     },

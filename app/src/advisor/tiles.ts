@@ -42,7 +42,7 @@ export function removeTiles(tiles: readonly TileFace[], removed: readonly TileFa
   const rest = [...tiles];
   for (const tile of removed) {
     const index = rest.indexOf(tile);
-    if (index < 0) throw new Error(`손에 없는 패: ${tile}`);
+    if (index < 0) throw new Error(`손패에 없는 패: ${tile}`);
     rest.splice(index, 1);
   }
   return rest;

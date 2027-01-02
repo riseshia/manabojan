@@ -197,6 +197,8 @@ export const KEEP_VALUE = { yakuhai: 0.06, safeHonor: 0.02, dora: 0.06 };
  * 最善と差がなく、シャンテンが違う候補どうしの比較は、同じシャンテンどうしより誤差が大きいため。
  */
 export const STEP_BACK_COST = 0.5;
+/** どの候補も見積もりで測る遠い手で戻すとき。見積もりは、戻した広い手を実際に打った結果より良く見る */
+export const ROUGH_STEP_BACK_COST = 1;
 /** 鳴いてシャンテンが戻る場合は、さらに厳しく見る。鳴きの順位はシミュレーションで確かめられていない */
 export const CALL_BACK_COST = 2;
 

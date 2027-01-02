@@ -5,7 +5,7 @@ import type { Candidate } from "../advisor/index";
 import { playEffect, playVoice } from "../audio/player";
 import { cuesBetween } from "../audio/tableSounds";
 import { tileText } from "../explain/inline";
-import { FIRST_ROUND, type MatchMode, stepAfter } from "../match/match";
+import { FIRST_ROUND, isUnfinished, type MatchMode, stepAfter } from "../match/match";
 import { useLang, useText } from "../i18n/LangProvider";
 import type { ActionKind, TableHandle, TableMark, TableWin } from "../table/types";
 import { calloutsBetween, RIICHI_HOLD_MS } from "../table3d/callouts";
@@ -75,12 +75,14 @@ type Props = {
   areHandsOpen: boolean;
   onToggleHands: () => void;
   onExit: () => void;
+  /** 対局に続きがあるかが変わるたびに呼ぶ。振り返りや打ち直しの間も、後ろにある対局を見る */
+  onProgress: (isUnfinished: boolean) => void;
   /** 今の局面と、出ている解説を写したJSON。プレイヤーが見られる情報だけを入れる */
   snapshot: Ref<Snapshot>;
 };
 export type Snapshot = { read: () => string };
 
-export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHands, onExit, snapshot }: Props) {
+export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHands, onExit, onProgress, snapshot }: Props) {
   const lang = useLang();
   const text = useText();
   const { controls: say } = text;
@@ -280,6 +282,8 @@ export function App({ mode, opened, isPaused, isRubyOn, areHandsOpen, onToggleHa
     setGame(next);
   }
 
+  const isLeftUnfinished = !opened && isUnfinished(mode, rounds.at(-1)!.start, match.result);
+  useEffect(() => onProgress(isLeftUnfinished), [isLeftUnfinished]);
   useEffect(() => {
     shownAt.current = performance.now();
   }, [game]);

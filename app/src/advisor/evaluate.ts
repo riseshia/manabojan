@@ -2,7 +2,7 @@ import { core } from "@core";
 import type { Hand, PlayerIndex, PlayerView, TileFace, TileKind, WinValue, YakuId } from "@contract";
 import {
   BIG_LOSS_AVERSION, BIG_LOSS_POINTS, CALL_BACK_COST, CALL_CHANCE, COMMON_YAKU, DETOUR_HIT, DRAW_TENPAI_WALL, FOLD_CALL_COST, FOLD_RIICHI_COUNT, FOLD_SHANTEN_COST,
-  FUTURE_DEAL_IN, HAN_TO_COME, KEEP_VALUE, LOSS_POINTS, MIN_WALL_FOR_RIICHI, OTHERS_END_BY_TURN, QUIET_DEAL_IN, RIICHI_ENDS, RIICHI_EXTRA_HAN, RON_CHANCE, STEP_BACK_COST, TENPAI_HOLD, TYPICAL_UKEIRE, TYPICAL_WIN, WAIT_AVAILABILITY,
+  FUTURE_DEAL_IN, HAN_TO_COME, KEEP_VALUE, LOSS_POINTS, MIN_WALL_FOR_RIICHI, OTHERS_END_BY_TURN, QUIET_DEAL_IN, RIICHI_ENDS, RIICHI_EXTRA_HAN, RON_CHANCE, ROUGH_STEP_BACK_COST, STEP_BACK_COST, TENPAI_HOLD, TYPICAL_UKEIRE, TYPICAL_WIN, WAIT_AVAILABILITY,
   WIDENING, WIDTH_CARRY, type Wobble,
 } from "./constants";
 import type { Exposure } from "./dealIn";
@@ -29,6 +29,8 @@ export type EvaluationInput = {
    * 全部を見積もりで、イーシャンテン以下があれば、届くところまで展開して測る。
    */
   isOutlined: boolean;
+  /** 七対子や国士で数えたほうが近い手の、四面子一雀頭で数えたときの遠さと受け入れ。見積もりで測るときだけ */
+  standard: { shanten: number; ukeire: number } | null;
   /** シャンテンが最も低い候補から、何シャンテン戻るか */
   stepsBack: number;
   discard: TileFace | null;
@@ -80,6 +82,14 @@ function widthsAhead({ shanten, ukeire }: HandNode): number[] {
     widths[at] = typical(at) * relative ** WIDTH_CARRY[Math.min(at, WIDTH_CARRY.length - 1)]!;
   }
   return widths;
+}
+
+/** 国士無双は、そろうほど欲しい牌の種類が減る。雀頭を先に作るものとして、欠けている種類の残りを数える */
+function kokushiWidths({ hand, shanten, ukeire }: HandNode, { unseen }: Sight): number[] {
+  const counts = countKinds(hand.concealed);
+  const missing = counts.flatMap((count, kind) => (isYaochu(kind) && count === 0 ? [unseen[kind]!] : []));
+  const mean = missing.includes(0) ? 0 : missing.reduce((sum, count) => sum + count, 0) / missing.length;
+  return Array.from({ length: shanten + 1 }, (_, at) => (at === shanten ? ukeire : (at + 1) * mean));
 }
 
 /**
@@ -136,12 +146,12 @@ export function createEvaluator(sight: Sight) {
   const farAimsOf = createFarAims(sight);
   const roughSpreadOf = createRoughSpread(sight);
 
-  const outlines = new Map<HandNode, LeafValue | null>();
+  const outlines = new Map<Hand, LeafValue | null>();
   function outlineOf(node: HandNode): LeafValue | null {
-    const known = outlines.get(node);
+    const known = outlines.get(node.hand);
     if (known !== undefined) return known;
     const value = outlineValue(node.hand, view);
-    outlines.set(node, value);
+    outlines.set(node.hand, value);
     return value;
   }
 
@@ -377,10 +387,9 @@ export function createEvaluator(sight: Sight) {
       return curve;
     }
 
-    function outlineCurve(node: HandNode, dealIn: DealIn, hit: number, floor: Floor): Curve {
-      const value = outlineOf(node);
+    function outlineCurve(node: HandNode, dealIn: DealIn, hit: number, floor: Floor, value = outlineOf(node)): Curve {
       const canRiichi = node.isMenzen;
-      const widths = widthsAhead(node);
+      const widths = value?.yaku.includes("kokushi") ? kokushiWidths(node, sight) : widthsAhead(node);
       const generic = (kind: TileKind, count: number): LeafWait => ({
         kind, count, ron: value, tsumo: value, damaRon: value, damaTsumo: value,
       });
@@ -410,8 +419,10 @@ export function createEvaluator(sight: Sight) {
         const stats = noStats();
         for (const { rate, curves } of steps) {
           const best = curves.reduce((a, b) => (b.gain[t]! > a.gain[t]! ? b : a));
-          gain += (rate / total) * best.gain[t]!;
-          addScaled(stats, best.stats[t]!, rate / total);
+          // 受け入れが残っていなければ進まないので、着いた先は数えない
+          const share = total > 0 ? rate / total : 0;
+          gain += share * best.gain[t]!;
+          addScaled(stats, best.stats[t]!, share);
         }
         reached.gain.push(gain);
         reached.stats.push(stats);
@@ -492,6 +503,17 @@ export function createEvaluator(sight: Sight) {
       return visit(root)[0]!;
     }
 
+    /**
+     * 近いほうの道だけで測ると、七対子に近いだけの狭い手が、同じ面子も作れる手なのに、対子を崩した手より悪く見える。
+     * 道が増えて悪くなることはないので、面子で進む道でも測り、良いほうを取る。
+     */
+    function bestRouteOf(policy: Policy): Curve {
+      const near = curveOf(input.node, policy);
+      if (!input.standard) return near;
+      const wide = outlineCurve({ ...input.node, ...input.standard }, policy.dealIn, policy.hit, policy.floor, formValue(input.node.hand, view));
+      return wide.gain[draws]! > near.gain[draws]! ? wide : near;
+    }
+
     const exposures = input.exposures.filter(({ rate }) => rate > 0);
     const dealInNow = 1 - exposures.reduce((safe, { rate }) => safe * (1 - Math.min(0.5, rate * wobble.dealIn)), 1);
     /** この打牌の放銃で失う分。二人に同時にロンされれば両方に払うので、相手ごとに足す */
@@ -515,7 +537,7 @@ export function createEvaluator(sight: Sight) {
       stats = curve.stats[draws]!;
       plan = hasThreat ? "push" : "build";
     } else if (!hasThreat) {
-      const curve = curveOf(input.node, quiet);
+      const curve = bestRouteOf(quiet);
       attack = curve.gain[draws]!;
       stats = curve.stats[draws]!;
       plan = "build";
@@ -523,8 +545,8 @@ export function createEvaluator(sight: Sight) {
       const folded = foldOutcome(input.safeTurns ?? { genbutsu: 0, lowRisk: 0 }, input.discard === null);
       const fold = folded.value - FOLD_SHANTEN_COST * input.node.shanten - (hasCalled ? FOLD_CALL_COST : 0);
       const floor = { value: fold, stats: folded.stats };
-      const pushed = curveOf(input.node, { dealIn: pushRate, riichiDealIn: pushRate, hit: 1, floor });
-      const detoured = curveOf(input.node, {
+      const pushed = bestRouteOf({ dealIn: pushRate, riichiDealIn: pushRate, hit: 1, floor });
+      const detoured = bestRouteOf({
         dealIn: steady(FUTURE_DEAL_IN.detour), riichiDealIn: pushRate, hit: DETOUR_HIT, floor,
       });
       const [pushValue, detourValue] = [pushed.gain[draws]!, detoured.gain[draws]!];
@@ -537,7 +559,7 @@ export function createEvaluator(sight: Sight) {
     }
     attack *= 1 - dealInNow;
     const isBack = input.stepsBack > 0;
-    const backCost = !isBack ? 0 : hasCalled ? CALL_BACK_COST : hasThreat ? 0 : STEP_BACK_COST;
+    const backCost = !isBack ? 0 : hasCalled ? CALL_BACK_COST : hasThreat ? 0 : input.isOutlined ? ROUGH_STEP_BACK_COST : STEP_BACK_COST;
     const keep = input.discard ? -keepValue(input, hasThreat) - backCost : 0;
     return { id: input.id, total: attack + risk + keep, attack, risk, keep, plan, isBackward: isBack && !hasThreat, dealInNow, forecast: isDetailed ? forecastOf(stats) : null, policies };
 
@@ -682,6 +704,11 @@ const HONOR_YAKU_PAIR = 0.5;
 /** 展開しない手の打点の見積もり。リーチ、ドラ、確定した役と近い役で見る */
 export function outlineValue(hand: Hand, view: PlayerView): LeafValue | null {
   if (isKokushiHand(hand)) return { han: 0, fu: 0, yakuman: 1, points: 0, yaku: ["kokushi"] };
+  return formValue(hand, view);
+}
+
+/** 国士無双を狙わないときの打点の見積もり */
+function formValue(hand: Hand, view: PlayerView): LeafValue | null {
   const tiles = tilesOf(hand);
   const counts = countKinds(tiles);
   const isClosed = hand.melds.every((meld) => meld.type === "ankan");

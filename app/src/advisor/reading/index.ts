@@ -25,27 +25,28 @@ export type Reading = Outcome & {
   option: Option;
   /** 候補どうしを比べるための収支。1位が最も大きい */
   value: number;
-  walls: number;
 };
 /** 時間でなく数で止めるので、同じ局面にはいつも同じ答えを出す */
 const SEED = 202;
-/** 解いた値の良いfinalists個をchooseの山で比べて1位を決め、ほかの候補の予測はvalueの山で出す */
-const WALLS = { choose: 2000, finalists: 3, value: 300 };
+/** どの候補も同じ山で読む。山の数が違うと、画面に並べた確率が揺れのせいで逆転して見える */
+const WALLS = 2000;
+/** 1位は、解いた値の良いこの数の候補から決める */
+const FINALISTS = 3;
 const outcomeOf = ({ gain, win, meanPoints, points, dealIn, tenpai, fold, unlearned }: PlayoutResult): Outcome => ({ gain, win, points: meanPoints, scores: points, dealIn, tenpai, fold, hasPoints: unlearned <= 0.5 });
 
 /**
- * 良い順。山の少ない候補の収支は揺れが大きいので、そのまま並べず、解いた値の差で比べる。
- * isEvenなら、どの候補も同じ数の山で読む。収支のほかの物差しで選ぶときは、解いた値で候補を絞れない
+ * 良い順。1位を争わない候補は、解いた値の差で並べる。
+ * isEvenなら、どの候補も読んだ収支で並べる。収支のほかの物差しで選ぶときは、解いた値で候補を絞れない
  */
 export function readOptions(view: PlayerView, isEven = false): Reading[] {
   const solved = optionsOf(view).map((option) => ({ option, value: solvedGain(option) })).sort((a, b) => b.value - a.value);
-  const read = ({ option }: { option: Option }, walls: number) => ({ option, walls, ...outcomeOf(play(option, walls, SEED)) });
-  const finalCount = isEven ? solved.length : WALLS.finalists;
-  const finalists = solved.slice(0, finalCount).map((each) => read(each, WALLS.choose)).map((each) => ({ ...each, value: each.gain }))
+  const read = ({ option }: { option: Option }) => ({ option, ...outcomeOf(play(option, WALLS, SEED)) });
+  const finalCount = isEven ? solved.length : FINALISTS;
+  const finalists = solved.slice(0, finalCount).map((each) => read(each)).map((each) => ({ ...each, value: each.gain }))
     .sort((a, b) => b.gain - a.gain);
   const [top, last] = [finalists[0]!, finalists.at(-1)!];
   return [...finalists, ...solved.slice(finalCount).map((each) =>
-    ({ ...read(each, WALLS.value), value: Math.min(last.value, top.value - (solved[0]!.value - each.value)) }))];
+    ({ ...read(each), value: Math.min(last.value, top.value - (solved[0]!.value - each.value)) }))];
 }
 
 /** テンパイする打牌で、今リーチするほうを選ぶか */
@@ -55,4 +56,4 @@ export function isRiichiBest({ option: { group: { graph, policy, model }, root }
 
 /** 同じ牌を切って、リーチするかどうかだけを逆にしたとき */
 export const readOtherwise = (reading: Reading): Outcome =>
-  outcomeOf(play(reading.option, reading.walls, SEED, isRiichiBest(reading) ? "never" : "now"));
+  outcomeOf(play(reading.option, WALLS, SEED, isRiichiBest(reading) ? "never" : "now"));

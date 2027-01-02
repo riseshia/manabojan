@@ -169,10 +169,11 @@ export const GUIDE_JA: GuideBook = {
   loneHonor({ tile: face, seen, isWind, isSeat, isRound }, { seat, round }) {
     const isYaku = !isWind || isSeat || isRound;
     if (!isYaku) return line`${WINDS[round]!}場の${WINDS[seat]!}家なので、${tile(face)}は${num(3, "枚")}集めても${YAKU}になりません。`;
+    if (seen >= 3) return line`${tile(face)}は${num(seen + 1, "枚")}とも見えていて、もう使えません。`;
     const why = [...(isRound ? [`${WINDS[round]!}場`] : []), ...(isSeat ? [`${WINDS[seat]!}家`] : [])].join("の");
     const out = line`${isWind ? line`${why}なので${tile(face)}は集めれば${YAKU}になりますが、` : line`${tile(face)}は`}すでに${num(seen, "枚")}出ていて、`;
     if (seen === 1) return line`${out}残りの${num(2, "枚")}を集め${isWind ? "" : line`て${YAKU}にす`}るのは難しいです。`;
-    return line`${out}${seen === 2 ? "もう雀頭にしか使えません。" : "雀頭にも使えません。"}`;
+    return line`${out}もう雀頭にしか使えません。`;
   },
   why(why, { playerOf, yakuOf }) {
     switch (why.code) {
@@ -251,9 +252,10 @@ export const GUIDE_JA: GuideBook = {
       case "HONOR": {
         const { tile: face, seen, isWind, isSeat, isRound } = merit.honor;
         if (isWind && !isSeat && !isRound) return cannot(line`${tile(face)}は集めても${YAKU}に`, "なり");
+        if (seen >= 3) return cannot(line`${tile(face)}は${num(seen + 1, "枚")}とも見えていて、もう`, "使え");
         const out = line`${tile(face)}はもう${num(seen, "枚")}出ていて、`;
         if (seen === 1) return { and: line`${out}集めにくく、`, but: line`${out}集めにくい牌ですが、`, end: line`${out}集めにくい牌です。` };
-        return seen === 2 ? cannot(line`${out}${term("jantou")}にしか`, "使え") : cannot(line`${out}${term("jantou")}にも`, "使え");
+        return cannot(line`${out}${term("jantou")}にしか`, "使え");
       }
       case "VALUE_KEPT": return merit.isMade ? verb(line`${tile(merit.yaku)}で${YAKU}がもうあるので、鳴いても`, "アガれ") : verb(line`残る${tile(merit.yaku)}はポンすれば${YAKU}に`, "なり");
       case "ISOLATED": return cannot(line`ほかの牌とつながっていないので、切っても形は`, "崩れ");

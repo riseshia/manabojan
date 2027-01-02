@@ -1,6 +1,7 @@
 import type { PlayerView } from "@contract";
 import type { Draft } from "./candidates";
 import { BAD_GAP, BASE_WOBBLE, CLOSE_GAP, DANGER_GAP, NOTABLE_WIN, PICK, POINTS_PER_UNIT, SPEED_GAP } from "./constants";
+import { isDeadTile, isNearKokushi } from "./deadTile";
 import { type Evaluation, type Evaluator, HANEMAN_POINTS, MANGAN_POINTS } from "./evaluate";
 import { createPlaces, worthOf } from "./places";
 import { type Judgement, judgeAs } from "./ranking";
@@ -8,11 +9,15 @@ import { type Outcome, type Reading, isRiichiBest, readOptions, readOtherwise } 
 import { isFinalRound } from "./scoring";
 import type { Sight } from "./sight";
 import { spreadAt } from "./spread";
-import { faceOf, isRed, kindOf } from "./tiles";
+import { faceOf, isRed, isYaochu, kindOf } from "./tiles";
 import { type Candidate, type Forecast, NORMAL_STYLE, type Plan, type Spread } from "./types";
 
 /** どれを切ってもこれ以上遠い手の順位は、先まで読んでも差が揺れに埋もれるので、evaluateで付ける */
 const FAR_SHANTEN = 3;
+/** これより近い手は、アガリまでの大半を読む。この遠さからは、ほとんどを見積もりに任せる */
+const GUESSED_SHANTEN = 2;
+/** 見積もりの和了率は一手ごとに5ポイントほどずれる。点にすると300点ほどで、シャンテンを戻すにはこれを超える差を求める */
+const GUESSED_GAP = 2.5;
 /** 途中でオリることのほうが多ければ、オリるための打牌と見る */
 const FOLD_SHARE = 0.5;
 /** 読んだ点数が元の予測よりこれだけ高ければ、役の付く別の手でアガっているので、「リーチのみ」とは言わない */
@@ -51,11 +56,14 @@ export function judgeByReading({ sight, drafts, evaluator, judged, isSingle }: I
   const reads = readOptions(view, isFinal && !far).flatMap((reading) => readAll(reading, drafts.filter(({ candidate }) => keyOf(candidate) === reading.option.id)));
   // 値が同じなら読んだ順のまま、赤を残すほうを前に置く
   const byRound = far ? far.evaluations.map(({ id }) => reads.find(({ draft }) => draft.input.id === id)!) : passFirst([...reads].sort((a, b) => b.value - a.value));
-  const sorted = isSingle && !far ? fastFirst(byRound) : byRound;
+  const sorted = far ? byRound : deadFirst(forwardFirst(isSingle ? fastFirst(byRound) : byRound, view), sight);
   // 勧める手の点が当てにならなければ、ほかの候補とも元の予測の点どうしで比べる
   const isPointless = !sorted[0]!.hasPoints;
+  // 学んだより遠い手は、和了率を実際の倍以上に読む。順位を付けた予測のほうが実際に近いので、点も確率もそのまま出す
+  const isBeyond = ({ draft: { candidate }, hasPoints }: Read) => candidate.shanten > FAR_SHANTEN || !hasPoints;
   const forecasts = new Map(sorted.map((read) => {
     const known = evaluated.get(read.draft.input.id)!.forecast!;
+    if (far && (isBeyond(sorted[0]!) || isBeyond(read))) return [read.draft.input.id, withKnownPoints({ win: known.win, dealIn: known.dealIn }, known, view)];
     return [read.draft.input.id, isPointless || !read.hasPoints ? withKnownPoints(read, known, view) : forecastOf(read, known, view)];
   }));
   if (far) return { ...far, forecasts };
@@ -123,12 +131,48 @@ function passFirst(sorted: Read[]): Read[] {
 /** 一局戦では、収支がほとんど変わらない候補の中から、いちばんアガりやすいものを先に置く。着順がないので、点を積むより先にアガることに値打ちがある */
 function fastFirst(sorted: Read[]): Read[] {
   const top = sorted[0]!;
-  const walls = Math.max(...sorted.map(({ reading }) => reading.walls));
-  // 少ない山で読んだ候補の和了率は揺れるので、上回ったようには見ない
-  const close = sorted.filter(({ value, win, dealIn, reading }) => (top.value - value) / POINTS_PER_UNIT < SPEED_GAP && reading.walls === walls
+  const close = sorted.filter(({ value, win, dealIn }) => (top.value - value) / POINTS_PER_UNIT < SPEED_GAP
     && win - top.win >= NOTABLE_WIN && dealIn - top.dealIn < DANGER_GAP);
   const [fastest] = close.sort((a, b) => b.win - a.win);
   return fastest ? [fastest, ...sorted.filter((each) => each !== fastest)] : sorted;
+}
+
+/**
+ * 最も近い手でもリャンシャンテンなら、どの候補の先もほとんど見積もりで、シャンテンの違う手どうしの差は誤差が大きい。
+ * 実際に打つと、ここで戻した手は進めた手に勝っていないので、はっきりした差がなければ進むほうを先に置く
+ */
+function forwardFirst(sorted: Read[], view: PlayerView): Read[] {
+  const shantenOf = ({ draft }: Read) => draft.candidate.shanten;
+  const nearest = Math.min(...sorted.map(shantenOf));
+  const top = sorted[0]!;
+  if (nearest < GUESSED_SHANTEN || shantenOf(top) === nearest || view.respondingTo || isThreatened(view)) return sorted;
+  const forward = sorted.find((read) => shantenOf(read) === nearest)!;
+  return (top.value - forward.value) / POINTS_PER_UNIT < GUESSED_GAP ? [forward, ...sorted.filter((each) => each !== forward)] : sorted;
+}
+
+/**
+ * もう面子にも雀頭にもならない牌を切れば、ほかの牌を切ったときにできるアガリは全部できるので、和了率も点数も下がらない。
+ * 先の見積もりがその逆を言うのは誤差なので、1位の見込みを引き継いで先に置く。
+ * ただし、安全な牌として残すほうが誤差を超えて得なら、そのままにする。
+ */
+function deadFirst(sorted: Read[], sight: Sight): Read[] {
+  const top = sorted[0]!;
+  const dead = sorted.find((read) => isDead(read, sight));
+  if (!dead || isDead(top, sight) || top.draft.candidate.steps[0].type !== "discard" || isThreatened(sight.view)) return sorted;
+  const cut = top.reading.option;
+  const kept = Math.max(0, dead.dealIn - top.dealIn) * cut.group.model.riskNow.loss[cut.discard!]!;
+  if (kept / POINTS_PER_UNIT >= CLOSE_GAP) return sorted;
+  const { win, points, scores, tenpai, fold, hasPoints } = top;
+  const raised = dead.value >= top.value ? dead : { ...dead, win, points, scores, tenpai, fold, hasPoints, gain: top.gain - kept, value: top.value };
+  return [raised, ...sorted.filter((each) => each !== dead)];
+}
+
+/** 同じ牌が残っておらず、順子にもできない牌を切る候補か。国士無双に近い手では、一枚だけでも使える */
+function isDead({ draft: { candidate, input } }: Read, sight: Sight): boolean {
+  const [action] = candidate.steps;
+  if (candidate.steps.length !== 1 || action.type !== "discard" || action.riichi || candidate.shanten < 1) return false;
+  const kind = kindOf(action.tile);
+  return isDeadTile(kind, sight) && !(isYaochu(kind) && isNearKokushi(input.node.hand));
 }
 
 function evaluationOf({ reading, value, fold, draft }: Read, evaluation: Evaluation, view: PlayerView): Evaluation {
@@ -147,7 +191,7 @@ function evaluationOf({ reading, value, fold, draft }: Read, evaluation: Evaluat
 }
 
 /** 点とその分布だけは、役を数えた元の予測のまま使う。元の予測でアガれない手なら、アガるとも言わない */
-function withKnownPoints({ win, dealIn }: Read, known: Forecast, { me, dealer }: PlayerView): Forecast {
+function withKnownPoints({ win, dealIn }: Pick<Read, "win" | "dealIn">, known: Forecast, { me, dealer }: PlayerView): Forecast {
   if (win === 0 || known.points === null) return { ...known, win: 0, dealIn, points: null, spread: null, mangan: 0, haneman: 0 };
   return { ...known, win, dealIn, spread: known.spread && spreadAt(known.spread, [], known.points, me === dealer) };
 }

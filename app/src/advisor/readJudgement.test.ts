@@ -23,7 +23,7 @@ const turns = views.flatMap((view) => {
   if (!canRead(view, drafts)) return [];
   const evaluator = createEvaluator(sight);
   const usual = judge(evaluator, drafts, view, NORMAL_STYLE);
-  return [{ view, usual, judged: judgeByReading({ sight, isSingle: false, drafts, evaluator, judged: () => usual }) }];
+  return [{ view, usual, shantens: new Map(drafts.map(({ input, candidate }) => [input.id, candidate.shanten])), judged: judgeByReading({ sight, isSingle: false, drafts, evaluator, judged: () => usual }) }];
 });
 const idsOf = ({ evaluations }: (typeof turns)[number]["judged"]) => evaluations.map(({ id }) => id);
 
@@ -42,11 +42,13 @@ test("点の分布は、合計が1で、平均が期待点数と同じになる"
 
 test("遠い手は順位をそのまま残し、ほかは先読みの1位を1位にする", () => {
   const seen = { far: 0, near: 0 };
-  for (const { view, usual, judged } of turns) {
+  for (const { view, usual, judged, shantens } of turns) {
     if (judged.isByStyle) {
       seen.far++;
       expect(idsOf(judged)).toEqual(idsOf(usual));
-      expect(judged.forecasts).not.toEqual(usual.forecasts);
+      // 学んだ遠さの手だけ、和了率を読みから取る
+      const isRead = judged.evaluations.every(({ id }) => judged.forecasts.get(id)!.win === usual.forecasts.get(id)!.win);
+      expect(isRead).toBe(Math.min(...judged.evaluations.map(({ id }) => shantens.get(id)!)) > 3);
     } else {
       seen.near++;
       const [top] = readOptions(view);

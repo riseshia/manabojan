@@ -14,8 +14,8 @@ const last = (scores: NonNullable<Position["scores"]>, me: Position["me"] = "西
   rivers: ["9m1z8p5z2z9s1s", "4z1z9p7z6m1s6z", "3z4z9p7z1s2s", "2z9s3z6z1p5z"],
   hand: "578m234456p33678s", dora: "9p", drawn: "7m", roundNumber: 4, me, scores,
 });
-/** 東を切れば速く、索子を切れば対子が残って高い */
-const forked = positionView({ rivers: ["9p1z", "9s4z", "1m9p2z", "9s1m"], hand: "445577m345s13z55z7p", me: "南", dora: "9s", drawn: "7p" });
+/** 南を切れば速く、索子を切れば対子が残って高い */
+const forked = positionView({ rivers: ["9p1z", "9s4z", "1m9p2z", "9s1m"], hand: "445577m345s23z55z7p", me: "南", dora: "9s", drawn: "7p" });
 /** 6索と7索でチーすれば速くて安く、見送れば遠いが高い。収支では見送りがはっきり上 */
 const costly = positionView({
   rivers: ["2z5z9m2m5z1m9p9p9s1z1p8p3p2z", "4z6z9m2s1z6z5p1p2p4z9m7m6z8s", "9s7z9p2m5z6m2m1m2m8p2p7p3z", "5z1m7z4z1p9m8m8m7z2z1p1m2s"],

@@ -53,6 +53,11 @@ export function afterRound(start: RoundStart, result: RoundResult): MatchStep {
   return { kind: "end", standings: [{ ...first!, score: first!.score + deposits }, ...others], deposits };
 }
 
+/** 対局に続きがあるか。今やめると、続きは打てなくなる。resultは、今の局が終わっていなければnull */
+export function isUnfinished(mode: MatchMode, start: RoundStart, result: RoundResult | null): boolean {
+  return !result || stepAfter(mode, start, result).kind === "next";
+}
+
 /** 一局戦は結果によらず1局で終わる。順位を付けないので、残った供託もだれの点数にも加えない */
 export function stepAfter(mode: MatchMode, start: RoundStart, result: RoundResult): ModeStep {
   return mode === "single" ? { kind: "singleEnd" } : afterRound(start, result);

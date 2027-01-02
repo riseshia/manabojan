@@ -55,7 +55,7 @@ function reportHazard(records: HazardRecord[]): void {
   for (const threats of [0, 1, 2]) {
     const group = all.filter((each) => each.threats === threats);
     console.log(`상대 리치 ${threats}명 (n=${group.length}): 내 방총 ${rate(group, "dealtIn")}` +
-      ` (리치한 내 손 ${rate(group.filter(({ isRiichi }) => isRiichi), "dealtIn")}), 남의 화료 ${rate(group, "othersWon")},` +
+      ` (리치한 내 손패 ${rate(group.filter(({ isRiichi }) => isRiichi), "dealtIn")}), 남의 화료 ${rate(group, "othersWon")},` +
       ` 평균 실점 ${mean(group.filter(({ dealtIn }) => dealtIn).map(({ lost }) => lost)).toFixed(0)}`);
     for (let turn = 1; turn <= 18; turn++) {
       const at = group.filter((each) => each.turn === turn);

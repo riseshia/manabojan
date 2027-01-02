@@ -1,6 +1,6 @@
 import type { RoundResult } from "@contract";
 import { describe, expect, it } from "vitest";
-import { afterRound, FIRST_ROUND, standingsOf, stepAfter, type RoundStart } from "./match";
+import { afterRound, FIRST_ROUND, isUnfinished, standingsOf, stepAfter, type RoundStart } from "./match";
 
 type Scores = RoundResult["scores"];
 const EVEN: Scores = [25000, 25000, 25000, 25000];
@@ -119,5 +119,19 @@ describe("final standings", () => {
       deposits: 2000,
       standings: [{ player: 0, score: 33000 }, { player: 1, score: 25000 }, { player: 2, score: 22000 }, { player: 3, score: 20000 }],
     });
+  });
+});
+
+describe("続きのある対局か", () => {
+  it("打っている途中は、どの長さでも続きがある", () => {
+    expect(isUnfinished("single", at(0, 1), null)).toBe(true);
+    expect(isUnfinished("east", at(0, 4), null)).toBe(true);
+  });
+  it("一局戦は、局が終われば続きがない", () => {
+    expect(isUnfinished("single", at(0, 1), resultWith(EVEN))).toBe(false);
+  });
+  it("東風戦は、次の局が残っている間だけ続きがある", () => {
+    expect(isUnfinished("east", at(0, 2), resultWith(EVEN))).toBe(true);
+    expect(isUnfinished("east", at(0, 4), resultWith([40000, 20000, 20000, 20000]))).toBe(false);
   });
 });

@@ -174,12 +174,13 @@ export const GUIDE_KO: GuideBook = {
   loneHonor({ tile: face, seen, isWind, isSeat, isRound }, { seat, round }) {
     const isYaku = !isWind || isSeat || isRound;
     if (!isYaku) return line`${WINDS[round]!}장의 ${WINDS[seat]!}가라서, ${tile(face)}[을] ${num(3, "枚")} 모아도 ${YAKU}[이] 안 돼요.`;
+    if (seen >= 3) return line`${tile(face)}[은] ${num(seen + 1, "枚")}이 다 보여서 더는 쓸 수 없어요.`;
     const why = [...(isRound ? [`${WINDS[round]!}장`] : []), ...(isSeat ? [`${WINDS[seat]!}가`] : [])].join("의 ");
     const own = isWind ? line`${why}[이라]서 ${tile(face)}[을] 모으면 ${YAKU}[이] 되지만, ` : line`${tile(face)}[은] `;
     const out = line`${own}이미 ${num(seen, "枚")} 나와서`;
     // 「南」と「남은(残りの)」が同じ音なので、風牌では「나머지」と言う
     if (seen === 1) return isWind ? line`${out} 나머지 ${num(2, "枚")}[을] 모으기 어려워요.` : line`${out}, 남은 ${num(2, "枚")}[을] 모아 ${YAKU}[을] 만들기 어려워요.`;
-    return line`${out} ${seen === 2 ? "이제 머리로만 쓸 수 있어요." : "머리로도 쓸 수 없어요."}`;
+    return line`${out} 이제 머리로만 쓸 수 있어요.`;
   },
   why(why, { playerOf, yakuOf }) {
     switch (why.code) {
@@ -249,10 +250,10 @@ export const GUIDE_KO: GuideBook = {
     if (isAny && ron <= CHEAPEST) return line`싸게 나도 ${rank}로 끝나요.`;
     const need = line`${rank}를 하려면 론으로 ${num(ron, "点")} 이상이 필요해요.`;
     if (reach === null) return need;
-    if (reach === "sure" || reach === "often") return line`${need} 이 손이 나면 대개 ${rank}예요.`;
+    if (reach === "sure" || reach === "often") return line`${need} 이 손패로 나면 대개 ${rank}예요.`;
     if (isTsumoEnough) return line`${need} 쯔모면 합계 ${num(tsumo!, "点")}부터 돼요.`;
     if (isDirectEnough) return line`${need} 지금 ${rank}에게 론하면 ${num(direct!, "点")}부터 돼요.`;
-    const hand = line`${need} 이 손은 ${usual !== null && usual < ron ? line`보통 ${num(usual, "点")}쯤이라 ` : []}`;
+    const hand = line`${need} 이 손패는 ${usual !== null && usual < ron ? line`보통 ${num(usual, "点")}쯤이라 ` : []}`;
     if (isDealer) return line`${hand}부족해도, 나면 ${term("oya")}[을] 이어 가요.`;
     return line`${hand}${reach === "rare" ? "도라나 역이 더 붙어야 해요." : "부족해요."}`;
   },
@@ -261,8 +262,9 @@ export const GUIDE_KO: GuideBook = {
       case "HONOR": {
         const { tile: face, seen, isWind, isSeat, isRound } = merit.honor;
         if (isWind && !isSeat && !isRound) return clause(line`${tile(face)}[은] 모아도 ${YAKU}[이] 안 `, "되", "돼요");
+        if (seen >= 3) return clause(line`${tile(face)}[은] ${num(seen + 1, "枚")}이 다 보여서 더는 쓸 수 `, "없", "없어요");
         if (seen === 1) return { and: line`${tile(face)}[은] 이미 ${num(1, "枚")} 나와서 모으기 어렵고, `, but: line`${tile(face)}[은] 이미 ${num(1, "枚")} 나와서 모으기 어렵지만, `, end: line`${tile(face)}[은] 이미 ${num(1, "枚")} 나와서 모으기 어려워요.` };
-        return clause(line`${tile(face)}[은] 이미 ${num(seen, "枚")} 나와서 ${seen === 2 ? "머리로만" : "머리로도"} `, seen === 2 ? "쓸 수 있" : "쓸 수 없", seen === 2 ? "쓸 수 있어요" : "쓸 수 없어요");
+        return clause(line`${tile(face)}[은] 이미 ${num(seen, "枚")} 나와서 머리로만 쓸 수 `, "있", "있어요");
       }
       case "VALUE_KEPT": return merit.isMade ? clause(line`${tile(merit.yaku)}[으로] ${YAKU}[이] 이미 있어서 울어도 날 수 `, "있", "있어요") : clause(line`남은 ${tile(merit.yaku)}[을] 퐁하면 ${YAKU}[이] `, "되", "돼요");
       case "ISOLATED": return clause(line`다른 패와 안 이어진 패라 버려도 모양이 `, "안 깨지", "안 깨져요");
